@@ -392,6 +392,8 @@ ALTER TABLE companies ADD COLUMN IF NOT EXISTS licitante_administracoes TEXT[] N
 
 -- Palavras especiais (perfil de oportunidades): estrela azul / "A ser verificado".
 ALTER TABLE companies ADD COLUMN IF NOT EXISTS palavras_especiais TEXT[] NOT NULL DEFAULT '{}';
+-- Combinações de palavras (uma regra por linha, palavras separadas por &, em qualquer parte do texto).
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS palavras_combinadas TEXT[] NOT NULL DEFAULT '{}';
 ALTER TABLE aderencias ADD COLUMN IF NOT EXISTS especiais TEXT[] NOT NULL DEFAULT '{}';
 ALTER TABLE aderencias ADD COLUMN IF NOT EXISTS verificar BOOLEAN NOT NULL DEFAULT false;
 CREATE INDEX IF NOT EXISTS aderencias_verificar_idx ON aderencias (company_id) WHERE verificar;

@@ -96,18 +96,52 @@ function especiaisNoTexto(conj, perfil) {
   return (perfil.especiais || []).filter((e) => { const ws = tokens(e); return ws.length && ws.every((w) => contem(conj, w)); });
 }
 
+// Combinações: "switch & gerenciável & PoE" casa quando TODAS as partes aparecem em qualquer parte do texto.
+function partesCombinacao(linha) {
+  return String(linha || '').split('&').map((s) => s.replace(/\s+/g, ' ').trim()).filter(Boolean);
+}
+function combinacoesNoTexto(conj, perfil) {
+  return (perfil.combinacoes || []).filter((c) => {
+    // Palavras muito comuns (ex.: "materiais", "de") são ignoradas na comparação.
+    const partes = partesCombinacao(c).filter((p) => tokens(p).length);
+    return partes.length && partes.every((p) => tokens(p).every((w) => contem(conj, w)));
+  });
+}
+// Normaliza a caixa do Perfil: uma regra por linha, partes separadas por " & ".
+function parseCombinacoes(texto) {
+  const vistas = new Set();
+  const out = [];
+  for (const linha of String(texto || '').split(/\r?\n/)) {
+    const partes = partesCombinacao(linha);
+    if (!partes.length) continue;
+    const norm = partes.join(' & ').slice(0, 200);
+    if (vistas.has(sem(norm))) continue;
+    vistas.add(sem(norm));
+    out.push(norm);
+  }
+  return out.slice(0, 100);
+}
+
 function calcularNota(edital, perfil) {
   const r = calcularBase(edital, perfil);
   if (r.final) return { nota: r.nota, termos: r.termos, motivo: r.motivo, especiais: [], verificar: false };
-  const achadas = especiaisNoTexto(new Set([...radicais(edital.objeto), ...radicais(edital.informacao_complementar)]), perfil);
-  if (achadas.length) {
-    const lista = achadas.map((e) => `"${e}"`).join(', ');
-    if (r.notaBase >= 3) {
-      return { nota: 5, termos: r.termos, especiais: achadas, verificar: false,
-        motivo: `⭐ 5+: palavra especial ${lista} com produto/serviço confirmado. ${r.motivoBase}` };
-    }
-    return { nota: r.nota, termos: r.termos, especiais: achadas, verificar: true,
-      motivo: `A ser verificado: palavra de interesse ${lista} localizada, sem produto/serviço confirmado.` };
+  const conj = new Set([...radicais(edital.objeto), ...radicais(edital.informacao_complementar)]);
+  const palavrasEsp = especiaisNoTexto(conj, perfil);
+  const combos = combinacoesNoTexto(conj, perfil);
+  const listaEsp = palavrasEsp.map((e) => `"${e}"`).join(', ');
+  // Palavra especial + produto confirmado: 5+ com estrela (vale mais que a combinação).
+  if (palavrasEsp.length && r.notaBase >= 3) {
+    return { nota: 5, termos: r.termos, especiais: palavrasEsp, verificar: false,
+      motivo: `⭐ 5+: palavra especial ${listaEsp} com produto/serviço confirmado. ${r.motivoBase}` };
+  }
+  // Combinação de palavras (Perfil): quando a linha bate, nota 5 direto (pedido do Roberto).
+  if (combos.length) {
+    return { nota: 5, termos: r.termos, especiais: [], verificar: false,
+      motivo: `Nota 5: combinação ${combos.map((e) => `"${e}"`).join(', ')} encontrada no texto do edital.` };
+  }
+  if (palavrasEsp.length) {
+    return { nota: r.nota, termos: r.termos, especiais: palavrasEsp, verificar: true,
+      motivo: `A ser verificado: palavra de interesse ${listaEsp} localizada, sem produto/serviço confirmado.` };
   }
   return { nota: r.nota, termos: r.termos, motivo: r.motivo, especiais: [], verificar: false };
 }
@@ -183,7 +217,7 @@ async function carregarPerfis(companyId) {
   const { rows } = await db.query(
     `SELECT e.id, e.company_id, e.cnpj, e.razao_social, e.cnaes, e.palavras_chave AS p_cnpj, e.pontuado_ate,
             e.termos_fracos, e.palavras_excluir AS excluir_cnpj,
-            c.palavras_chave AS p_emp, c.palavras_excluir, c.ufs_interesse, c.palavras_especiais,
+            c.palavras_chave AS p_emp, c.palavras_excluir, c.ufs_interesse, c.palavras_especiais, c.palavras_combinadas,
             c.licitante_classificacoes, c.licitante_esferas, c.licitante_administracoes,
             (SELECT coalesce(array_agg(i.objeto), '{}') FROM irrelevantes i WHERE i.cnpj_id = e.id) AS rejeitados
        FROM empresa_cnpjs e JOIN companies c ON c.id = e.company_id
@@ -201,6 +235,7 @@ async function carregarPerfis(companyId) {
         genericas: new Set((r.termos_fracos || []).flatMap(tokens).map(raiz)),
         rejeitados: (r.rejeitados || []).filter(Boolean).map((o) => ({ objeto: o, radicais: radicais(o) })),
         especiais: r.palavras_especiais || [],
+        combinacoes: r.palavras_combinadas || [],
         licitante: { classificacoes: r.licitante_classificacoes || [], esferas: r.licitante_esferas || [], administracoes: r.licitante_administracoes || [] },
       },
     };
@@ -248,7 +283,7 @@ async function pontuarAgora({ companyId = null, recalcular = false, log = () => 
   let total = 0;
   for (const p of perfis) {
     // Palavras candidatas: produtos/serviços confirmados + palavras especiais (a nota é calculada em JS).
-    const palavras = [...new Set([...p.perfil.palavras.flatMap(tokens), ...p.perfil.especiais.flatMap(tokens)])].slice(0, 300);
+    const palavras = [...new Set([...p.perfil.palavras.flatMap(tokens), ...p.perfil.especiais.flatMap(tokens), ...p.perfil.combinacoes.flatMap(tokens)])].slice(0, 300);
     if (!palavras.length) continue;
     const desde = p.pontuadoAte || new Date(Date.now() - JANELA_DIAS * 86400000);
     if (!p.pontuadoAte) await db.query('DELETE FROM aderencias WHERE cnpj_id = $1', [p.cnpjId]);
@@ -311,4 +346,4 @@ async function explicar(companyId, licitacaoId) {
   return out;
 }
 
-module.exports = { explicar, calcularNota, pontuar, tokens, radicais, raiz, prefixQuery, generica, semelhanca, carregarPerfis, marcarGenericas, GENERICAS };
+module.exports = { explicar, calcularNota, parseCombinacoes, combinacoesNoTexto, pontuar, tokens, radicais, raiz, prefixQuery, generica, semelhanca, carregarPerfis, marcarGenericas, GENERICAS };

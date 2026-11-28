@@ -171,3 +171,23 @@ test('filtros de lista aceitam várias opções e buscas salvas antigas', () => 
   assert.match(where, /l\.fontes && \$\d+::text\[\]/);
   assert.ok(values.some((v) => Array.isArray(v) && v.includes('Municipal')));
 });
+
+test('combinações de palavras: todas as partes em qualquer parte do texto', () => {
+  const { parseCombinacoes } = require('../src/aderencia');
+  assert.deepEqual(parseCombinacoes('switch&gerenciável &  PoE\n\n  merenda & agricultura  familiar \nSWITCH & gerenciável & poe\nlimpeza & materiais'),
+    ['switch & gerenciável & PoE', 'merenda & agricultura familiar', 'limpeza & materiais']);
+  const base = { palavras: ['switch'], excluir: [], ufs: [], cnaes: [], especiais: [], combinacoes: ['switch & gerenciável & PoE'] };
+  const casa = calcularNota({ objeto: 'Aquisição de switches gerenciáveis de 24 portas', informacao_complementar: 'Alimentação PoE+ em todas as portas', uf: 'SP' }, base);
+  assert.equal(casa.nota, 5);
+  assert.equal(casa.especiais.length, 0); // nota 5 comum, sem estrela
+  assert.match(casa.motivo, /Nota 5: combinação "switch & gerenciável & PoE"/);
+  const falta = calcularNota({ objeto: 'Aquisição de switches gerenciáveis de 24 portas', uf: 'SP' }, base);
+  assert.notEqual(falta.nota, 5);
+  assert.equal(falta.especiais.length, 0);
+  // Vale mesmo sem produto/serviço confirmado.
+  const semProduto = calcularNota({ objeto: 'Rede com equipamento gerenciável PoE e switch', uf: 'SP' }, { ...base, palavras: ['notebook'] });
+  assert.equal(semProduto.nota, 5);
+  assert.equal(semProduto.verificar, false);
+  // Palavra de exclusão continua valendo.
+  assert.equal(calcularNota({ objeto: 'Switch gerenciável PoE para a marinha', uf: 'SP' }, { ...base, excluir: ['marinha'] }).nota, 1);
+});

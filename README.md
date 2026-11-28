@@ -150,3 +150,7 @@ npm run atualizar
 
 O comando baixa a versão mais recente do GitHub, descartando alterações locais (`git fetch` + `git reset --hard origin/main`), e reinstala as dependências (`npm ci`). **Depois, pare e rode o app de novo (Stop/Run)**. Sem reiniciar, o servidor continua com o código antigo, enquanto as telas já usam o novo, e aparecem erros como "Página não encontrada" ou "Erro inesperado".
 
+
+## Combinações de palavras
+
+Em Perfil → **Combinações de palavras**, cada linha é uma regra independente, com palavras separadas por `&` (ex.: `switch & gerenciável & PoE`). Quando **todas** as partes aparecem no objeto ou nas informações complementares do edital, em qualquer ordem e posição, o edital recebe **nota 5**, mesmo sem produto/serviço confirmado. Palavras excluídas e o perfil do licitante continuam valendo. A explicação da nota mostra qual linha casou.
