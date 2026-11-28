@@ -62,6 +62,26 @@
   </form>
 </section>
 
+<section class="card" id="excluidas">
+  <h2>Palavras excluídas</h2>
+  <p class="muted">Editais que contêm qualquer uma destas palavras no objeto recebem nota 1 e não aparecem nem geram alerta. As palavras escolhidas em "Não tem relevância" entram aqui. Remova as que foram excluídas por engano.</p>
+  <% if (!excluidas.length) { %><p class="muted">Nenhuma palavra excluída.</p><% } %>
+  <div class="chips">
+  <% for (const x of excluidas) { %>
+    <form method="post" action="/empresa/perfil/excluidas/remover" class="chip excluida">
+      <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="palavra" value="<%= x.palavra %>"><% if (x.cnpjId) { %><input type="hidden" name="cnpj_id" value="<%= x.cnpjId %>"><% } %>
+      <span><%= x.palavra %><% if (x.cnpj) { %> <small>(só <%= x.cnpj %>)</small><% } %><% if (x.qtd != null) { %> <small title="licitações da base com esta palavra">· <%= x.qtd %></small><% } %></span>
+      <button title="Remover esta exclusão" aria-label="Remover <%= x.palavra %>">✕</button>
+    </form>
+  <% } %>
+  </div>
+  <form method="post" action="/empresa/perfil/excluidas" class="form inline" style="margin-top:.8rem">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <input name="palavras" placeholder="Adicionar palavra(s) excluída(s), separadas por vírgula">
+    <button class="btn sec">Adicionar</button>
+  </form>
+</section>
+
 <section class="card" id="licitante">
   <h2>Perfil do licitante</h2>
   <form method="post" action="/empresa/perfil/licitante" class="form">
@@ -72,13 +92,11 @@
 </section>
 
 <section class="card">
-  <h2>Palavras comuns a todos os CNPJs, exclusões e UFs</h2>
+  <h2>Palavras comuns a todos os CNPJs e UFs</h2>
   <form method="post" action="/empresa/perfil/palavras" class="form">
     <input type="hidden" name="_csrf" value="<%= csrf %>">
     <label>Produtos/serviços comuns a todos os CNPJs (uma por linha). Um edital casa com uma linha quando contém <em>todas as palavras dela</em>.
       <textarea name="palavras_chave" rows="6"><%= (empresa.palavras_chave || []).join('\n') %></textarea></label>
-    <label>Excluir editais que contenham (uma por linha)
-      <textarea name="palavras_excluir" rows="3" placeholder="Ex.: obra de pavimentação"><%= (empresa.palavras_excluir || []).join('\n') %></textarea></label>
     <fieldset><legend>UFs de interesse (vazio = Brasil todo)</legend>
       <div class="chips"><% for (const u of UFS) { %><label class="chip"><input type="checkbox" name="ufs" value="<%= u %>" <%= (empresa.ufs_interesse || []).includes(u) ? 'checked' : '' %>> <%= u %></label><% } %></div>
     </fieldset>

@@ -119,8 +119,18 @@ router.get('/empresa/perfil', async (req, res, next) => {
     const sugestoes = perfil.sugerirPalavras(cnpjs.flatMap((c) => c.cnaes || []));
     const { sem } = require('../sources/text');
     const atuais = new Set((empresa.palavras_chave || []).map(sem));
+    // Palavras excluídas: da empresa e (versões anteriores) por CNPJ, com quantas licitações da base contêm cada uma.
+    const { prefixQuery, tokens } = require('../aderencia');
+    const excluidas = [
+      ...(empresa.palavras_excluir || []).map((palavra) => ({ palavra })),
+      ...cnpjs.flatMap((c) => (c.palavras_excluir || []).map((palavra) => ({ palavra, cnpjId: c.id, cnpj: c.razao_social || perfil.formatarCnpj(c.cnpj) }))),
+    ];
+    for (const x of excluidas.slice(0, 100)) {
+      const q = prefixQuery(tokens(x.palavra)).replace(/ \| /g, ' & ');
+      x.qtd = q ? (await db.query("SELECT count(*)::int AS n FROM licitacoes WHERE busca_simples @@ to_tsquery('simple', $1)", [q])).rows[0].n : null;
+    }
     res.render('perfil', {
-      empresa, cnpjs, formatarCnpj: perfil.formatarCnpj,
+      empresa, cnpjs, formatarCnpj: perfil.formatarCnpj, excluidas,
       sugestoes: sugestoes.filter((s) => !atuais.has(sem(s))),
       pendentes: cnpjs.some((c) => !c.atualizado_em),
     });
@@ -131,11 +141,45 @@ router.post('/empresa/perfil/palavras', async (req, res, next) => {
   try {
     const { UFS } = require('../sources/modalidades');
     const ufs = [].concat(req.body.ufs || []).filter((u) => UFS.includes(u));
-    await db.query('UPDATE companies SET palavras_chave=$2, palavras_excluir=$3, ufs_interesse=$4 WHERE id=$1',
-      [req.user.company_id, perfil.parsePalavras(req.body.palavras_chave), perfil.parsePalavras(req.body.palavras_excluir), ufs]);
+    await db.query('UPDATE companies SET palavras_chave=$2, ufs_interesse=$3 WHERE id=$1',
+      [req.user.company_id, perfil.parsePalavras(req.body.palavras_chave), ufs]);
     recalcular(req.user.company_id);
     flash(req, 'ok', 'Perfil de busca atualizado. As notas de aderência estão sendo recalculadas.');
     res.redirect('/empresa/perfil');
+  } catch (e) { next(e); }
+});
+
+// ---------- Palavras excluídas (empresa toda; e as antigas por CNPJ) ----------
+router.post('/empresa/perfil/excluidas', async (req, res, next) => {
+  try {
+    const novas = perfil.parsePalavras(req.body.palavras).map((s) => s.toLowerCase());
+    if (novas.length) {
+      await db.query(
+        `UPDATE companies SET palavras_excluir = palavras_excluir || ARRAY(
+           SELECT x FROM unnest($2::text[]) AS x WHERE lower(x) <> ALL (SELECT lower(y) FROM unnest(palavras_excluir) AS y))
+         WHERE id = $1`, [req.user.company_id, novas]);
+      recalcular(req.user.company_id);
+      flash(req, 'ok', `Palavra(s) excluída(s): ${novas.join(', ')}. As notas estão sendo recalculadas.`);
+    }
+    res.redirect('/empresa/perfil#excluidas');
+  } catch (e) { next(e); }
+});
+
+router.post('/empresa/perfil/excluidas/remover', async (req, res, next) => {
+  try {
+    const palavra = String(req.body.palavra || '');
+    const cnpjId = Number(req.body.cnpj_id) || null;
+    if (cnpjId) {
+      await db.query('UPDATE empresa_cnpjs SET palavras_excluir = array_remove(palavras_excluir, $3) WHERE id = $1 AND company_id = $2',
+        [cnpjId, req.user.company_id, palavra]);
+    } else {
+      await db.query('UPDATE companies SET palavras_excluir = array_remove(palavras_excluir, $2) WHERE id = $1', [req.user.company_id, palavra]);
+    }
+    // Editais com a palavra voltam a ser avaliados normalmente.
+    await db.query('UPDATE empresa_cnpjs SET pontuado_ate = NULL WHERE company_id = $1', [req.user.company_id]);
+    recalcular(req.user.company_id);
+    flash(req, 'ok', `"${palavra}" não é mais palavra excluída. As notas estão sendo recalculadas.`);
+    res.redirect('/empresa/perfil#excluidas');
   } catch (e) { next(e); }
 });
 
@@ -294,8 +338,8 @@ router.post('/empresa/cnpjs/:id/aprendizado', async (req, res, next) => {
   try {
     const c = await cnpjDaEmpresa(req);
     if (!c) return res.redirect('/empresa/perfil');
-    await db.query('UPDATE empresa_cnpjs SET termos_fracos=$2, palavras_excluir=$3, pontuado_ate=NULL WHERE id=$1',
-      [c.id, perfil.parsePalavras(req.body.termos_fracos), perfil.parsePalavras(req.body.palavras_excluir)]);
+    await db.query('UPDATE empresa_cnpjs SET termos_fracos=$2, pontuado_ate=NULL WHERE id=$1',
+      [c.id, perfil.parsePalavras(req.body.termos_fracos)]);
     recalcular(req.user.company_id);
     flash(req, 'ok', 'Aprendizado atualizado. As notas de aderência estão sendo recalculadas.');
     res.redirect(`/empresa/cnpjs/${c.id}#aprendizado`);

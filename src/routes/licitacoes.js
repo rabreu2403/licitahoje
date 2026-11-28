@@ -286,9 +286,9 @@ router.post('/licitacoes/:id/irrelevante', requireLogin, async (req, res, next) 
     const { rows: cnpjs } = await db.query(
       `SELECT e.id, a.nota, a.motivo FROM empresa_cnpjs e LEFT JOIN aderencias a ON a.cnpj_id = e.id AND a.licitacao_id = $3
         WHERE e.company_id = $1 AND e.id = ANY($2::int[])`, [req.user.company_id, ids, id]);
-    if (!cnpjs.length) { flash(req, 'erro', 'Escolha pelo menos um CNPJ.'); return res.redirect(`/licitacoes/${id}/irrelevante`); }
     const fracos = lista(req.body.fraco).map((s) => s.slice(0, 80)).slice(0, 20);
     const excluir = lista(req.body.excluir).concat(perfil.parsePalavras(req.body.excluir_outras)).map((s) => s.toLowerCase().slice(0, 80)).slice(0, 20);
+    if (!cnpjs.length && !excluir.length) { flash(req, 'erro', 'Escolha pelo menos um CNPJ ou uma palavra para excluir.'); return res.redirect(`/licitacoes/${id}/irrelevante`); }
     const comentario = String(req.body.comentario || '').slice(0, 1000) || null;
     await db.tx(async (c) => {
       for (const k of cnpjs) {
@@ -299,19 +299,25 @@ router.post('/licitacoes/:id/irrelevante', requireLogin, async (req, res, next) 
              comentario = EXCLUDED.comentario, user_id = EXCLUDED.user_id, criado_em = now()`,
           [req.user.company_id, k.id, id, req.user.id, l.objeto, k.nota || 1, k.motivo || null, fracos, excluir, comentario]);
         await c.query(
-          `UPDATE empresa_cnpjs SET
-             termos_fracos = ARRAY(SELECT DISTINCT unnest(termos_fracos || $2::text[])),
-             palavras_excluir = ARRAY(SELECT DISTINCT unnest(palavras_excluir || $3::text[]))
-           WHERE id = $1`, [k.id, fracos, excluir]);
+          'UPDATE empresa_cnpjs SET termos_fracos = ARRAY(SELECT DISTINCT unnest(termos_fracos || $2::text[])) WHERE id = $1',
+          [k.id, fracos]);
         await c.query('DELETE FROM aderencias WHERE cnpj_id = $1 AND licitacao_id = $2', [k.id, id]);
+      }
+      // Palavras de exclusão: valem para a empresa toda e aparecem em Perfil → Palavras excluídas.
+      if (excluir.length) {
+        await c.query(
+          `UPDATE companies SET palavras_excluir = palavras_excluir || ARRAY(
+             SELECT x FROM unnest($2::text[]) AS x WHERE lower(x) <> ALL (SELECT lower(y) FROM unnest(palavras_excluir) AS y))
+           WHERE id = $1`, [req.user.company_id, [...new Set(excluir)]]);
       }
     });
     // Recalcula as notas da empresa já com o aprendizado (em segundo plano).
     aderencia.pontuar({ companyId: req.user.company_id, recalcular: true }).catch((e) => console.error('[aderencia]', e.message));
     const partes = ['editais parecidos com este passam a ter nota 1'];
     if (fracos.length) partes.push(`${fracos.map((t) => `"${t}"`).join(', ')} não dá(ão) mais nota alta sozinho(s)`);
-    if (excluir.length) partes.push(`editais com ${excluir.map((t) => `"${t}"`).join(', ')} são excluídos`);
-    flash(req, 'ok', `Obrigado! Aprendido para ${cnpjs.length} CNPJ(s): ${partes.join('; ')}. As notas estão sendo recalculadas.`);
+    if (excluir.length) partes.push(`editais com ${excluir.map((t) => `"${t}"`).join(', ')} são excluídos (veja em Perfil → Palavras excluídas)`);
+    if (!cnpjs.length) partes.shift(); // só palavras de exclusão
+    flash(req, 'ok', `Obrigado! Aprendido${cnpjs.length ? ` para ${cnpjs.length} CNPJ(s)` : ''}: ${partes.join('; ')}. As notas estão sendo recalculadas.`);
     res.redirect(`/licitacoes/${id}`);
   } catch (e) { next(e); }
 });
