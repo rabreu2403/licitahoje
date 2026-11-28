@@ -10,12 +10,13 @@ Portal **multiempresa** de busca de licitações públicas. Ele reúne editais d
   | Nota | Significado |
   |---|---|
   | 5 | O objeto do edital cita um produto/serviço do CNPJ descrito com 2 ou mais palavras (ex.: "manutenção predial") ou cita 2 ou mais produtos/serviços |
-  | 4 | O objeto cita um produto/serviço de uma palavra (ex.: "notebook") |
+  | 4 | O objeto cita um produto/serviço de uma palavra específica (ex.: "notebook") |
   | 3 | O produto/serviço aparece só nas informações complementares, ou parte relevante dele aparece no objeto |
-  | 2 | O objeto tem palavras das atividades (CNAE) do CNPJ |
-  | 1 | Sem relação, ou contém uma palavra de exclusão |
+  | 2 | Só palavras genéricas em comum (ex.: "desenvolvimento", "oficinas"), ou palavras das atividades (CNAE) do CNPJ |
+  | 1 | Sem relação, contém uma palavra de exclusão, ou é parecida com uma licitação marcada como sem relevância |
 
-  Fora das UFs de interesse da empresa, a nota cai 1 ponto.
+  Só contam os produtos/serviços **confirmados** pelo usuário (categorias CATMAT/CATSER e palavras-chave). As sugestões dos CNAEs aparecem na página do CNPJ para confirmação, mas não entram sozinhas. Palavras genéricas (lista fixa, mais as que aparecem em mais de 2% dos editais da base) não dão nota alta sozinhas. Fora das UFs de interesse da empresa, a nota cai 1 ponto. A página de cada licitação explica **por que** ela recebeu a nota.
+- **"Não tem relevância":** na página da licitação, o botão mostra por que o sistema a selecionou e pede a confirmação do usuário. O sistema aprende por CNPJ: licitações parecidas passam a ter nota 1, os termos apontados deixam de dar nota alta sozinhos e as palavras escolhidas viram exclusões. Tudo pode ser revisado em Perfil → CNPJ → Aprendizado.
 - **Alertas por WhatsApp:** cada usuário cadastra o próprio número em "Minha conta" e escolhe receber avisos de notas 4 e 5 ou só de nota 5. Cada oportunidade nova e ainda aberta é enviada uma única vez, com o link para abri-la no app.
 - **Busca:** texto livre, UF, modalidade, fonte, esfera, faixa de valor, data e "somente propostas abertas", com abas "Compatíveis com o perfil" e "Todas".
 - **Acompanhamento:** a empresa marca licitações e define uma situação (em análise, vai participar, proposta enviada, ganhou, perdeu, descartada), com anotações visíveis para toda a equipe.

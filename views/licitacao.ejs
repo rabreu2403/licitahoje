@@ -24,13 +24,21 @@
   <% if (notas.length) { %>
   <h2>Aderência aos CNPJs da empresa</h2>
   <table class="tabela">
-    <thead><tr><th>CNPJ</th><th>Nota</th><th>Produtos/serviços encontrados</th></tr></thead>
+    <thead><tr><th>CNPJ</th><th>Nota</th><th>Por que esta nota</th></tr></thead>
     <tbody><% for (const n of notas) { %>
       <tr><td><%= formatarCnpj(n.cnpj) %><br><small class="muted"><%= n.razao_social || '' %></small></td>
         <td><span class="nota n<%= n.nota %>"><%= n.nota %>/5</span></td>
-        <td><%= n.termos.length ? n.termos.join(', ') : '—' %></td></tr>
+        <td><% if (n.irrelevante_em) { %><strong>Marcada como sem relevância</strong> em <%= dataHora(n.irrelevante_em) %>.<% } else { %><%= n.motivo || (n.termos.length ? 'Encontrado: ' + n.termos.join(', ') : 'Nenhum produto/serviço confirmado do CNPJ aparece no edital.') %><% } %></td></tr>
     <% } %></tbody>
   </table>
+  <div class="acoes">
+    <% if (notas.some((n) => n.irrelevante_em)) { %>
+      <form method="post" action="/licitacoes/<%= l.id %>/irrelevante/desfazer">
+        <input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn sec">Desfazer "sem relevância"</button>
+      </form>
+    <% } %>
+    <% if (notas.some((n) => !n.irrelevante_em)) { %><a class="btn perigo" href="/licitacoes/<%= l.id %>/irrelevante">👎 Não tem relevância</a><% } %>
+  </div>
   <% } %>
   <% if (l.informacao_complementar) { %><h2>Informações complementares</h2><p class="pre"><%= l.informacao_complementar %></p><% } %>
   <div class="acoes">

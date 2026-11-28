@@ -39,6 +39,18 @@
 </section>
 <% } %>
 
+<% if (cnaeSug.length) { %>
+<section class="card">
+  <h2>Sugestões a partir das atividades (CNAE)</h2>
+  <p class="muted">Marque só o que este CNPJ realmente vende ou presta. Somente o que você confirmar conta para a nota de aderência.</p>
+  <form method="post" action="/empresa/cnpjs/<%= c.id %>/categorias" class="form">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <div class="chips"><% for (const t of cnaeSug) { %><label class="chip"><input type="checkbox" name="termo" value="<%= t %>"> <%= t %></label><% } %></div>
+    <button class="btn sec">Confirmar selecionadas</button>
+  </form>
+</section>
+<% } %>
+
 <section class="card">
   <h2>Categorias CATMAT / CATSER escolhidas (<%= categorias.length %>)</h2>
   <% if (!categorias.length) { %><p class="muted">Nenhuma categoria escolhida ainda.</p><% } %>
@@ -86,8 +98,37 @@
   <form method="post" action="/empresa/cnpjs/<%= c.id %>/palavras" class="form">
     <input type="hidden" name="_csrf" value="<%= csrf %>">
     <label>Uma por linha. As categorias escolhidas entram aqui automaticamente; você pode incluir, editar ou apagar livremente.
+      <small>Prefira termos específicos ("merenda escolar", "notebook", "manutenção de ar condicionado"). Palavras genéricas sozinhas, como "desenvolvimento" ou "oficinas", não geram nota alta.</small>
       <textarea name="palavras_chave" rows="10"><%= (c.palavras_chave || []).join('\n') %></textarea></label>
     <button class="btn">Salvar</button>
   </form>
+</section>
+
+<section class="card" id="aprendizado">
+  <h2>Aprendizado (licitações reportadas como sem relevância)</h2>
+  <p class="muted">Quando alguém usa o botão "Não tem relevância" em uma licitação, o sistema aprende o que está abaixo. Você pode revisar e corrigir.</p>
+  <form method="post" action="/empresa/cnpjs/<%= c.id %>/aprendizado" class="form">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <label>Termos que não bastam sozinhos (tratados como genéricos), um por linha
+      <textarea name="termos_fracos" rows="3"><%= (c.termos_fracos || []).join('\n') %></textarea></label>
+    <label>Palavras de exclusão deste CNPJ (editais com elas recebem nota 1), uma por linha
+      <textarea name="palavras_excluir" rows="3"><%= (c.palavras_excluir || []).join('\n') %></textarea></label>
+    <button class="btn sec">Salvar aprendizado</button>
+  </form>
+  <% if (irrelevantes.length) { %>
+  <h3>Licitações marcadas como sem relevância (<%= irrelevantes.length %>)</h3>
+  <p class="muted"><small>Licitações parecidas com estas recebem nota 1.</small></p>
+  <div class="cats">
+  <% for (const i of irrelevantes) { %>
+    <div class="cat linha">
+      <span><a href="/licitacoes/<%= i.licitacao_id %>"><%= (i.objeto || '').slice(0, 160) %></a>
+        <br><small class="muted"><%= i.autor || '—' %> · <%= dataHora(i.criado_em) %><%= i.comentario ? ' · ' + i.comentario : '' %></small></span>
+      <form method="post" action="/empresa/cnpjs/<%= c.id %>/irrelevantes/<%= i.licitacao_id %>/remover">
+        <input type="hidden" name="_csrf" value="<%= csrf %>"><button class="link perigo">Remover</button>
+      </form>
+    </div>
+  <% } %>
+  </div>
+  <% } %>
 </section>
 <%- include('partials/footer') %>

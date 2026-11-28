@@ -2,15 +2,24 @@
 /**
  * Nota de aderência (1 a 5) de cada edital para cada CNPJ participante.
  *
- *   5  Aderência máxima: o objeto do edital contém um produto/serviço do CNPJ descrito com 2+ palavras
- *      (ex.: "manutenção predial") ou contém 2+ produtos/serviços diferentes.
- *   4  Alta: o objeto contém um produto/serviço de uma palavra (ex.: "notebook").
+ * Só contam os produtos/serviços CONFIRMADOS do CNPJ (palavras-chave e categorias CATMAT/CATSER
+ * escolhidas). Palavras GENÉRICAS (que aparecem em muitos editais, como "desenvolvimento",
+ * "projetos", "oficinas") não bastam sozinhas para dar nota alta.
+ *
+ *   5  Aderência máxima: o objeto contém um produto/serviço composto (2+ palavras, ex.: "manutenção
+ *      predial") ou 2+ produtos/serviços diferentes — sempre com pelo menos uma palavra específica.
+ *   4  Alta: o objeto contém um produto/serviço de uma palavra específica (ex.: "notebook").
  *   3  Média: o produto/serviço aparece só nas informações complementares, ou o objeto contém
- *      parte relevante (2+ palavras e metade ou mais) de um produto/serviço composto.
- *   2  Baixa: o objeto tem palavras das atividades (CNAEs) do CNPJ, sem casar um produto/serviço.
+ *      parte relevante (2+ palavras específicas) de um produto/serviço composto.
+ *   2  Baixa: o objeto só tem palavras genéricas do perfil ou alguma palavra específica das atividades (CNAEs).
  *   1  Mínima: nenhuma relação encontrada, ou o edital contém uma palavra de exclusão.
  *
  * Fora das UFs de interesse da empresa, a nota cai 1 ponto (mínimo 1).
+ *
+ * Aprendizado: quando um usuário marca um edital como "sem relevância" para um CNPJ, o sistema
+ *   - passa a dar nota 1 a editais parecidos com ele (mesmas palavras no objeto);
+ *   - trata como genéricos os termos que o usuário apontou como insuficientes (termos_fracos);
+ *   - exclui editais com as palavras que o usuário escolheu (palavras_excluir do CNPJ).
  */
 const db = require('./db');
 const { sem } = require('./sources/text');
@@ -22,10 +31,25 @@ const STOP = new Set(`a o as os de da do das dos e em no na nos nas para por com
   conforme termo referencia edital anexo municipio municipal secretaria estado estadual federal publica publico
   lote lotes quantidade unidade unidades demanda atender atendimento necessidades sua seus suas`.split(/\s+/).filter(Boolean));
 
+// Palavras que aparecem em editais de qualquer área. Sozinhas, não indicam aderência.
+// (Além desta lista, o sistema marca como genérica toda palavra presente em muitos editais da base.)
+const GENERICAS = new Set(`desenvolvimento desenvolver projeto projetos gestao apoio sistema sistemas tecnico tecnica tecnicos
+  tecnicas especializado especializados especializadas profissional profissionais pessoa pessoas juridica juridicas fisica
+  fisicas social sociais acoes acao programa programas oficina oficinas curso cursos evento eventos realizacao execucao
+  implantacao operacao suporte manutencao instalacao consultoria assessoria solucao solucoes equipamento equipamentos
+  insumos suprimentos diversos diversas geral gerais publicos publicas populacao municipios estado orgao orgaos
+  credenciamento chamamento interessados interessadas pessoas fisicas atividade atividades obras obra reforma
+  servicos servico locacao aquisicao contratacao emergencial continuado continuados`.split(/\s+/).filter(Boolean).map((w) => w));
+
 // Consulta por prefixo no índice sem acento: "notebooks" -> "notebo:*" (ver busca_simples no schema).
 function prefixQuery(palavras) {
   const rs = [...new Set(palavras.map((w) => raiz(w).replace(/[^a-z0-9]/g, '')).filter((r) => r.length >= 3))];
   return rs.map((r) => `${r}:*`).join(' | ');
+}
+
+// Palavra genérica? (lista fixa ou marcada pela frequência na base, em perfil.genericas)
+function generica(palavra, perfil) {
+  return GENERICAS.has(sem(palavra)) || (perfil && perfil.genericas && perfil.genericas.has(raiz(palavra)));
 }
 
 const raiz = (w) => { const s = sem(w); return s.length <= 5 ? s : s.slice(0, Math.max(5, s.length - 2)); };
@@ -40,7 +64,7 @@ function radicais(texto) {
 function contem(conj, palavra) {
   const r = raiz(palavra);
   if (conj.has(r)) return true;
-  for (const x of conj) if (x.startsWith(r) || r.startsWith(x) && x.length >= 5) return true;
+  for (const x of conj) if (x.startsWith(r)) return true;
   return false;
 }
 
@@ -49,6 +73,15 @@ function contem(conj, palavra) {
  * edital: { objeto, informacao_complementar, uf }
  * Retorna { nota, termos }.
  */
+// Semelhança entre dois conjuntos de radicais (0 a 1).
+function semelhanca(a, b) {
+  if (!a.size || !b.size) return 0;
+  let comuns = 0;
+  for (const x of a) if (b.has(x)) comuns++;
+  return comuns / (a.size + b.size - comuns);
+}
+const LIMITE_PARECIDO = 0.6;
+
 function calcularNota(edital, perfil) {
   const obj = radicais(edital.objeto);
   const info = radicais(edital.informacao_complementar);
@@ -56,32 +89,56 @@ function calcularNota(edital, perfil) {
 
   for (const ex of perfil.excluir || []) {
     const ws = tokens(ex);
-    if (ws.length && ws.every((w) => contem(obj, w))) return { nota: 1, termos: [] };
+    if (ws.length && ws.every((w) => contem(obj, w))) return { nota: 1, termos: [], motivo: `Contém a palavra de exclusão "${ex}".` };
+  }
+  for (const r of perfil.rejeitados || []) {
+    if (semelhanca(obj, r.radicais) >= LIMITE_PARECIDO) {
+      return { nota: 1, termos: [], motivo: `Parecida com uma licitação marcada como sem relevância: "${String(r.objeto || '').slice(0, 120)}".` };
+    }
   }
 
-  const noObjeto = [];
+  const noObjeto = []; // casou inteira no objeto, com pelo menos uma palavra específica
+  const fracas = [];   // casou só com palavras genéricas
   const soInfo = [];
   const parcial = [];
   for (const l of linhas) {
-    const achadas = l.ws.filter((w) => contem(obj, w)).length;
-    if (achadas === l.ws.length) noObjeto.push(l);
-    else if (l.ws.every((w) => contem(info, w) || contem(obj, w))) soInfo.push(l);
-    else if (achadas >= 2 && achadas / l.ws.length >= 0.5) parcial.push(l);
+    const especificas = l.ws.filter((w) => !generica(w, perfil));
+    const achadas = l.ws.filter((w) => contem(obj, w));
+    const achadasEsp = especificas.filter((w) => contem(obj, w));
+    if (achadas.length === l.ws.length) {
+      if (achadasEsp.length) noObjeto.push(l); else fracas.push(l);
+    } else if (especificas.length && l.ws.every((w) => contem(info, w) || contem(obj, w))) soInfo.push(l);
+    else if (achadasEsp.length >= 2 && achadas.length / l.ws.length >= 0.5) parcial.push(l);
   }
 
   let nota;
   let termos;
-  if (noObjeto.length >= 2 || noObjeto.some((l) => l.ws.length >= 2)) { nota = 5; termos = noObjeto; }
-  else if (noObjeto.length === 1) { nota = 4; termos = noObjeto; }
-  else if (soInfo.length || parcial.length) { nota = 3; termos = [...soInfo, ...parcial]; }
-  else {
-    const cnae = new Set((perfil.cnaes || []).flatMap(tokens).map(raiz));
+  let motivo;
+  const lista = (ls) => ls.slice(0, 5).map((l) => `"${l.txt}"`).join(', ');
+  const composta = (l) => l.ws.length >= 2;
+  if (noObjeto.length >= 2 || noObjeto.some(composta)) {
+    nota = 5; termos = noObjeto;
+    motivo = noObjeto.length >= 2 ? `O objeto cita ${noObjeto.length} produtos/serviços do CNPJ: ${lista(noObjeto)}.`
+      : `O objeto cita o produto/serviço ${lista(noObjeto.filter(composta))} por completo.`;
+  } else if (noObjeto.length === 1) {
+    nota = 4; termos = noObjeto; motivo = `O objeto cita o produto/serviço ${lista(noObjeto)}.`;
+  } else if (soInfo.length || parcial.length) {
+    nota = 3; termos = [...soInfo, ...parcial];
+    motivo = soInfo.length ? `${lista(soInfo)} aparece só nas informações complementares.`
+      : `O objeto cita parte de ${lista(parcial)}.`;
+  } else {
+    const cnae = new Set((perfil.cnaes || []).flatMap(tokens).filter((w) => !generica(w, perfil)).map(raiz));
     const comuns = [...cnae].filter((r) => obj.has(r));
-    nota = comuns.length >= 2 ? 2 : 1;
-    termos = [];
+    nota = fracas.length || comuns.length ? 2 : 1;
+    termos = fracas;
+    motivo = fracas.length ? `Só palavras genéricas em comum: ${lista(fracas)}.`
+      : comuns.length ? 'Algumas palavras das atividades (CNAE) aparecem no objeto, mas nenhum produto/serviço confirmado.'
+        : 'Nenhum produto/serviço confirmado do CNPJ aparece no edital.';
   }
-  if (nota > 1 && perfil.ufs && perfil.ufs.length && edital.uf && !perfil.ufs.includes(edital.uf)) nota -= 1;
-  return { nota, termos: termos.map((l) => l.txt).slice(0, 8) };
+  if (nota > 1 && perfil.ufs && perfil.ufs.length && edital.uf && !perfil.ufs.includes(edital.uf)) {
+    nota -= 1; motivo += ` Nota reduzida em 1 por estar fora das UFs de interesse (${edital.uf}).`;
+  }
+  return { nota, termos: termos.map((l) => l.txt).slice(0, 8), motivo };
 }
 
 // ----------------------------------------------------------------------------------------------
@@ -92,7 +149,9 @@ const JANELA_DIAS = 60; // ao (re)calcular do zero, considera editais atualizado
 async function carregarPerfis(companyId) {
   const { rows } = await db.query(
     `SELECT e.id, e.company_id, e.cnpj, e.razao_social, e.cnaes, e.palavras_chave AS p_cnpj, e.pontuado_ate,
-            c.palavras_chave AS p_emp, c.palavras_excluir, c.ufs_interesse
+            e.termos_fracos, e.palavras_excluir AS excluir_cnpj,
+            c.palavras_chave AS p_emp, c.palavras_excluir, c.ufs_interesse,
+            (SELECT coalesce(array_agg(i.objeto), '{}') FROM irrelevantes i WHERE i.cnpj_id = e.id) AS rejeitados
        FROM empresa_cnpjs e JOIN companies c ON c.id = e.company_id
       ${companyId ? 'WHERE e.company_id = $1' : ''}`,
     companyId ? [companyId] : [],
@@ -103,8 +162,10 @@ async function carregarPerfis(companyId) {
     return {
       cnpjId: r.id, companyId: r.company_id, pontuadoAte: r.pontuado_ate,
       perfil: {
-        palavras: [...mapa.values()], excluir: r.palavras_excluir || [], ufs: r.ufs_interesse || [],
+        palavras: [...mapa.values()], excluir: [...(r.palavras_excluir || []), ...(r.excluir_cnpj || [])], ufs: r.ufs_interesse || [],
         cnaes: (r.cnaes || []).map((c) => c.descricao),
+        genericas: new Set((r.termos_fracos || []).flatMap(tokens).map(raiz)),
+        rejeitados: (r.rejeitados || []).filter(Boolean).map((o) => ({ objeto: o, radicais: radicais(o) })),
       },
     };
   });
@@ -122,9 +183,32 @@ function pontuar(opts = {}) {
   return run;
 }
 
+// Uma palavra presente em mais que esta fração dos editais da base é tratada como genérica.
+const LIMITE_GENERICA = 0.02;
+const MIN_BASE = 500; // abaixo disso a base é pequena demais para medir frequência
+
+async function marcarGenericas(perfis) {
+  const { rows: [{ n }] } = await db.query('SELECT count(*)::int AS n FROM licitacoes');
+  if (n < MIN_BASE) return;
+  const cache = new Map();
+  for (const p of perfis) {
+    p.perfil.genericas = p.perfil.genericas || new Set();
+    for (const w of new Set(p.perfil.palavras.flatMap(tokens))) {
+      const r = raiz(w).replace(/[^a-z0-9]/g, '');
+      if (r.length < 3) continue;
+      if (!cache.has(r)) {
+        const { rows: [c] } = await db.query("SELECT count(*)::int AS n FROM licitacoes WHERE busca_simples @@ to_tsquery('simple', $1)", [`${r}:*`]);
+        cache.set(r, c.n / n);
+      }
+      if (cache.get(r) > LIMITE_GENERICA) p.perfil.genericas.add(raiz(w));
+    }
+  }
+}
+
 async function pontuarAgora({ companyId = null, recalcular = false, log = () => {} } = {}) {
   if (recalcular && companyId) await db.query('UPDATE empresa_cnpjs SET pontuado_ate = NULL WHERE company_id = $1', [companyId]);
   const perfis = await carregarPerfis(companyId);
+  await marcarGenericas(perfis);
   let total = 0;
   for (const p of perfis) {
     // Palavras candidatas: produtos/serviços + palavras dos CNAEs (busca ampla no índice; a nota é calculada em JS).
@@ -146,12 +230,13 @@ async function pontuarAgora({ companyId = null, recalcular = false, log = () => 
       if (!rows.length) break;
       await db.tx(async (c) => {
         for (const r of rows) {
-          const { nota, termos } = calcularNota(r, p.perfil);
+          const { nota, termos, motivo } = calcularNota(r, p.perfil);
           if (nota >= 2) {
             await c.query(
-              `INSERT INTO aderencias (licitacao_id, cnpj_id, company_id, nota, termos) VALUES ($1, $2, $3, $4, $5)
-               ON CONFLICT (licitacao_id, cnpj_id) DO UPDATE SET nota = EXCLUDED.nota, termos = EXCLUDED.termos, calculado_em = now()`,
-              [r.id, p.cnpjId, p.companyId, nota, termos]);
+              `INSERT INTO aderencias (licitacao_id, cnpj_id, company_id, nota, termos, motivo) VALUES ($1, $2, $3, $4, $5, $6)
+               ON CONFLICT (licitacao_id, cnpj_id) DO UPDATE SET nota = EXCLUDED.nota, termos = EXCLUDED.termos,
+                 motivo = EXCLUDED.motivo, calculado_em = now()`,
+              [r.id, p.cnpjId, p.companyId, nota, termos, motivo]);
             total++;
           } else {
             await c.query('DELETE FROM aderencias WHERE licitacao_id = $1 AND cnpj_id = $2', [r.id, p.cnpjId]);
@@ -170,4 +255,4 @@ async function pontuarAgora({ companyId = null, recalcular = false, log = () => 
   return total;
 }
 
-module.exports = { calcularNota, pontuar, tokens, prefixQuery };
+module.exports = { calcularNota, pontuar, tokens, radicais, raiz, prefixQuery, generica, semelhanca, carregarPerfis, marcarGenericas, GENERICAS };

@@ -79,3 +79,33 @@ test('Site: termos frequentes', () => {
   const t = catalogo.termosFrequentes(catalogo.textoUtil('<title>Acme Notebooks</title><h2>Notebooks corporativos</h2><p>Venda de notebooks e impressoras</p><footer>contato</footer>'));
   assert.strictEqual(t[0], 'notebooks');
 });
+
+// ---- Correção: editais de credenciamento sem relação não podem ter nota alta ----
+const PG = { palavras: ['desenvolvimento de projetos', 'oficinas', 'gestão de sistemas', 'software'], excluir: [], cnaes: ['Desenvolvimento de programas de computador sob encomenda'] };
+test('aderência: credenciamento sem relação com palavras genéricas fica ≤ 2', () => {
+  for (const objeto of [
+    'Credenciamento de oficineiros para desenvolvimento de oficinas culturais de capoeira',
+    'Credenciamento de pessoas jurídicas para fornecimento de 1.500 refeições (café da manhã)',
+    'Credenciamento de profissionais de saúde para atendimento nos hospitais universitários',
+    'Credenciamento de empresas para serviços de georreferenciamento de imóveis rurais',
+  ]) assert.ok(calcularNota({ objeto }, PG).nota <= 2, objeto);
+});
+test('aderência: termo específico ainda dá nota alta', () => {
+  assert.strictEqual(calcularNota({ objeto: 'Aquisição de licenças de software de gestão' }, PG).nota, 4);
+  assert.strictEqual(calcularNota({ objeto: 'Contratação de manutenção predial e notebooks' }, P).nota, 5);
+});
+test('aderência: explica o motivo da nota', () => {
+  assert.match(calcularNota({ objeto: 'Aquisição de notebooks para escolas' }, P).motivo, /notebook/);
+  assert.match(calcularNota({ objeto: 'Credenciamento para oficinas de capoeira' }, PG).motivo, /genéricas/);
+});
+test('aprendizado: edital parecido com um rejeitado recebe nota 1; termo fraco perde força', () => {
+  const { radicais } = require('../src/aderencia');
+  const rej = 'Aquisição de software para gestão hospitalar do hospital universitário';
+  const perfil = { ...PG, rejeitados: [{ objeto: rej, radicais: radicais(rej) }] };
+  const r = calcularNota({ objeto: 'Aquisição de software de gestão hospitalar para hospital universitário' }, perfil);
+  assert.strictEqual(r.nota, 1);
+  assert.match(r.motivo, /sem relevância/);
+  assert.strictEqual(calcularNota({ objeto: 'Aquisição de licenças de software antivírus' }, perfil).nota, 4);
+  const fraco = { ...PG, genericas: new Set([require('../src/aderencia').raiz('software')]) };
+  assert.ok(calcularNota({ objeto: 'Aquisição de licenças de software antivírus' }, fraco).nota <= 2);
+});

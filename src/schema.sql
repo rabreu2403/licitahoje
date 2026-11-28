@@ -348,3 +348,24 @@ CREATE TABLE IF NOT EXISTS contestacoes (
   created_by    INTEGER REFERENCES users(id) ON DELETE SET NULL,
   created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Aprendizado com "não tem relevância" (por CNPJ).
+ALTER TABLE aderencias ADD COLUMN IF NOT EXISTS motivo TEXT;
+ALTER TABLE empresa_cnpjs ADD COLUMN IF NOT EXISTS termos_fracos TEXT[] NOT NULL DEFAULT '{}';
+ALTER TABLE empresa_cnpjs ADD COLUMN IF NOT EXISTS palavras_excluir TEXT[] NOT NULL DEFAULT '{}';
+CREATE TABLE IF NOT EXISTS irrelevantes (
+  id            SERIAL PRIMARY KEY,
+  company_id    INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  cnpj_id       INTEGER NOT NULL REFERENCES empresa_cnpjs(id) ON DELETE CASCADE,
+  licitacao_id  BIGINT NOT NULL REFERENCES licitacoes(id) ON DELETE CASCADE,
+  user_id       INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  objeto        TEXT,
+  nota_anterior SMALLINT,
+  motivo_anterior TEXT,
+  termos_fracos TEXT[] NOT NULL DEFAULT '{}',
+  excluir       TEXT[] NOT NULL DEFAULT '{}',
+  comentario    TEXT,
+  criado_em     TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (cnpj_id, licitacao_id)
+);
+CREATE INDEX IF NOT EXISTS irrelevantes_company ON irrelevantes (company_id, criado_em DESC);

@@ -111,7 +111,7 @@ async function atualizarCnpj(companyId, cnpj) {
  * Adiciona CNPJs à empresa, consulta a Receita e (opcionalmente) acrescenta as palavras sugeridas ao perfil.
  * Retorna { adicionados, invalidos, consultados }.
  */
-async function adicionarCnpjs(companyId, cnpjs, { sugerir = true } = {}) {
+async function adicionarCnpjs(companyId, cnpjs) {
   const validos = cnpjs.filter(cnpjValido);
   const invalidos = cnpjs.filter((c) => !cnpjValido(c));
   for (const c of validos) {
@@ -122,12 +122,8 @@ async function adicionarCnpjs(companyId, cnpjs, { sugerir = true } = {}) {
     const d = await atualizarCnpj(companyId, c);
     if (!d) continue;
     consultados++;
-    // Sugestões a partir dos CNAEs viram as palavras-chave iniciais do CNPJ (somente se ainda não tiver nenhuma).
-    if (sugerir) {
-      await db.query(`UPDATE empresa_cnpjs SET palavras_chave = $3
-                       WHERE company_id = $1 AND cnpj = $2 AND cardinality(palavras_chave) = 0`,
-      [companyId, c, sugerirPalavras(d.cnaes).slice(0, 15)]);
-    }
+    // As palavras sugeridas pelos CNAEs NÃO entram sozinhas no perfil: aparecem como sugestão
+    // na tela do CNPJ para o usuário confirmar (só o que for confirmado conta para a aderência).
   }
   // Recalcula a aderência da empresa com o novo perfil.
   require('./aderencia').pontuar({ companyId, recalcular: true }).catch((e) => console.error('[aderencia]', e.message));
