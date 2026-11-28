@@ -93,7 +93,6 @@ Escolha o provedor em `WHATSAPP_PROVIDER`:
 
 Enquanto não houver uma conta oficial, dá para usar um número comum, do mesmo jeito que o WhatsApp Web:
 
-0. Instale o pacote opcional do WhatsApp Web (ele não vem no `npm ci`, para o app instalar mesmo onde o pacote é bloqueado). No Replit, abra **Tools → Shell** e rode `npm run whatsapp:instalar`, depois reinicie o app. Na publicação (Reserved VM), a instalação é tentada automaticamente. Se o firewall do Replit bloquear, use a Z-API (abaixo).
 1. Entre como administrador da plataforma e abra **Plataforma → WhatsApp → Gerar QR code**.
 2. No celular, abra **Configurações → Aparelhos conectados → Conectar um aparelho** e leia o QR code.
 3. Use **Enviar teste** para conferir.
