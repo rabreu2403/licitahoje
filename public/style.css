@@ -200,3 +200,10 @@ details.multi .opcoes { position: absolute; z-index: 20; left: 0; right: 0; min-
 details.multi .opcoes .check { font-weight: 400; display: flex; gap: .4rem; align-items: center; }
 details.multi .opcoes input { width: auto; }
 details.multi .limpar { align-self: flex-start; margin-top: .2rem; }
+/* Listas longas em 2 ou 3 colunas (quando cabe na tela) */
+details.multi .opcoes.col2, details.multi .opcoes.col3 { display: grid; gap: .3rem 1rem; right: auto; width: max-content; max-width: calc(100vw - 2rem); max-height: 24rem; }
+details.multi .opcoes.col3 { grid-template-columns: repeat(3, minmax(4.5rem, max-content)); }
+details.multi .opcoes.col2 { grid-template-columns: repeat(2, minmax(10rem, max-content)); }
+details.multi .opcoes.col2 .limpar, details.multi .opcoes.col3 .limpar { grid-column: 1 / -1; justify-self: start; }
+details.multi .opcoes.a-direita { left: auto; right: 0; }
+@media (max-width: 600px) { details.multi .opcoes.col2 { grid-template-columns: 1fr; width: auto; left: 0; right: 0; } }
