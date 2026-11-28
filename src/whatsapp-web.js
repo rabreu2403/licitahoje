@@ -64,7 +64,8 @@ async function temSessao() {
 // ---------- Conexão ----------
 async function conectar() {
   if (sock && ['conectando', 'aguardando_qr', 'conectado'].includes(estado.status)) return estado;
-  baileys = baileys || require('@whiskeysockets/baileys');
+  // Baileys é um pacote ESM: import() funciona no Node 20 (require() de ESM só no Node 22+).
+  baileys = baileys || await import('@whiskeysockets/baileys');
   const logger = require('pino')({ level: 'silent' });
   set({ status: 'conectando', qr: null, erro: null });
   const { state, salvarCreds } = await authState();
