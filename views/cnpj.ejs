@@ -111,8 +111,7 @@
     <input type="hidden" name="_csrf" value="<%= csrf %>">
     <label>Termos que não bastam sozinhos (tratados como genéricos), um por linha
       <textarea name="termos_fracos" rows="3"><%= (c.termos_fracos || []).join('\n') %></textarea></label>
-    <label>Palavras de exclusão deste CNPJ (editais com elas recebem nota 1), uma por linha
-      <textarea name="palavras_excluir" rows="3"><%= (c.palavras_excluir || []).join('\n') %></textarea></label>
+    <p class="muted"><small>As palavras de exclusão ficam em <a href="/empresa/perfil#excluidas">Perfil → Palavras excluídas</a>.</small></p>
     <button class="btn sec">Salvar aprendizado</button>
   </form>
   <% if (irrelevantes.length) { %>
