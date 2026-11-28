@@ -62,6 +62,16 @@
   </form>
 </section>
 
+<section class="card" id="combinacoes">
+  <h2>Combinações de palavras</h2>
+  <p class="muted">Uma combinação por linha, com as palavras separadas por <strong>&amp;</strong>. A linha vale quando <strong>todas</strong> as palavras dela aparecem no texto do edital (objeto ou informações complementares), em qualquer ordem e sem precisar estarem próximas. Cada linha é independente das outras. Quando uma linha bate, o edital recebe <strong>nota 5</strong> (mesmo sem produto/serviço confirmado; palavras excluídas e perfil do licitante continuam valendo). A explicação da nota mostra qual linha casou.</p>
+  <form method="post" action="/empresa/perfil/combinacoes" class="form">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <textarea name="palavras_combinadas" rows="4" placeholder="Ex.: switch &amp; gerenciável &amp; PoE&#10;merenda &amp; agricultura familiar&#10;manutenção &amp; ar condicionado &amp; hospital"><%= (empresa.palavras_combinadas || []).join('\n') %></textarea>
+    <button class="btn">Salvar combinações</button>
+  </form>
+</section>
+
 <section class="card" id="excluidas">
   <h2>Palavras excluídas</h2>
   <p class="muted">Editais que contêm qualquer uma destas palavras no objeto recebem nota 1 e não aparecem nem geram alerta. As palavras escolhidas em "Não tem relevância" entram aqui. Remova as que foram excluídas por engano: as notas são recalculadas na hora e a marcação "sem relevância" feita com a palavra também é desfeita. Para desfazer uma marcação sem palavra, veja <a href="#marcados">Editais marcados como "sem relevância"</a>.</p>

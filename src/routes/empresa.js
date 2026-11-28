@@ -207,6 +207,16 @@ router.post('/empresa/perfil/especiais', async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+router.post('/empresa/perfil/combinacoes', async (req, res, next) => {
+  try {
+    const linhas = aderencia.parseCombinacoes(req.body.palavras_combinadas);
+    await db.query('UPDATE companies SET palavras_combinadas=$2 WHERE id=$1', [req.user.company_id, linhas]);
+    const pronto = await require('../aprendizado').recalcularAgora(req.user.company_id);
+    flash(req, 'ok', `${linhas.length} combinação(ões) salva(s). ${pronto ? 'Notas recalculadas.' : 'As notas estão sendo recalculadas.'}`);
+    res.redirect('/empresa/perfil#combinacoes');
+  } catch (e) { next(e); }
+});
+
 router.post('/empresa/perfil/licitante', async (req, res, next) => {
   try {
     const p = require('../licitante').prefsDoForm(req.body);
