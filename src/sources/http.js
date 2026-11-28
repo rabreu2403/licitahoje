@@ -14,7 +14,7 @@ async function getText(url, { retries = 3, timeoutMs = 45000, accept = '*/*' } =
     const timer = setTimeout(() => ctrl.abort(), timeoutMs);
     try {
       const res = await fetch(url, {
-        headers: { Accept: accept, 'User-Agent': 'Mozilla/5.0 (compatible; licitahoje-sync/1.0)' },
+        headers: { Accept: accept, 'User-Agent': 'Mozilla/5.0 (compatible; licitaok-sync/1.0)' },
         signal: ctrl.signal,
       });
       if (res.status === 204) return null; // sem conteúdo

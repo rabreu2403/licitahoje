@@ -9,7 +9,7 @@
 <div class="conversa">
 <% for (const m of msgs) { %>
   <div class="msg <%= m.do_suporte ? 'suporte' : 'usuario' %>">
-    <div class="msg-topo"><strong><%= m.do_suporte ? 'Suporte licitahoje' + (modoSuporte && m.autor ? ` (${m.autor})` : '') : (m.autor || 'Usuário') %></strong> <small class="muted"><%= dataHora(m.criado_em) %></small></div>
+    <div class="msg-topo"><strong><%= m.do_suporte ? 'Suporte LicitaOK' + (modoSuporte && m.autor ? ` (${m.autor})` : '') : (m.autor || 'Usuário') %></strong> <small class="muted"><%= dataHora(m.criado_em) %></small></div>
     <% if (m.texto) { %><div class="msg-texto"><%= m.texto %></div><% } %>
     <% if (m.anexos.length) { %><div class="msg-anexos"><% for (const a of m.anexos) { %>
       <% if (a.imagem) { %><a href="/ajuda/anexos/<%= a.id %>" target="_blank" rel="noopener"><img src="/ajuda/anexos/<%= a.id %>" alt="<%= a.nome %>" loading="lazy"></a>

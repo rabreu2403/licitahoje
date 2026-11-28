@@ -173,7 +173,7 @@ router.post('/plataforma/whatsapp/teste', async (req, res) => {
   const tel = w.normalizarTelefone(req.body.telefone);
   if (!tel) { flash(req, 'erro', 'Número inválido.'); return res.redirect('/plataforma/whatsapp'); }
   try {
-    await w.enviar(tel, { texto: '✅ licitahoje: mensagem de teste. Os alertas de oportunidades chegarão por aqui.', params: ['5/5', 'teste', 'Mensagem de teste', '-', require('../alertas').appUrl()] });
+    await w.enviar(tel, { texto: '✅ LicitaOK: mensagem de teste. Os alertas de oportunidades chegarão por aqui.', params: ['5/5', 'teste', 'Mensagem de teste', '-', require('../alertas').appUrl()] });
     flash(req, 'ok', `Mensagem de teste enviada para +${tel} (provedor: ${w.provedor()}).`);
   } catch (e) { flash(req, 'erro', `Falha no envio: ${e.message}`); }
   res.redirect('/plataforma/whatsapp');

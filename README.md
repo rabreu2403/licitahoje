@@ -1,4 +1,6 @@
-# licitahoje
+# LicitaOK
+
+> Antigo nome: licitahoje. O repositório e os nomes internos (banco, cookie de sessão) continuam como `licitahoje` para não quebrar o Replit.
 
 Portal **multiempresa** de busca de licitações públicas. Ele reúne editais de várias fontes e dá a cada edital uma **nota de aderência de 1 a 5** para cada CNPJ da empresa. Quando surge uma oportunidade nova com nota 4 ou 5, o usuário recebe um aviso **por WhatsApp**.
 
@@ -103,7 +105,7 @@ Enquanto não houver uma conta oficial, dá para usar um número comum, do mesmo
 
 Com `WHATSAPP_PROVIDER` vazio, os alertas passam a sair por esse número automaticamente. A sessão fica salva no banco e reconecta sozinha quando o servidor reinicia.
 
-> ⚠️ **Não oficial.** Esse modo usa a biblioteca Baileys, que imita o WhatsApp Web. O WhatsApp não autoriza envio automatizado por números comuns e **pode bloquear o número**. Para reduzir o risco, use de preferência um número exclusivo para o licitahoje e mantenha o volume baixo (as mensagens já saem com intervalo de alguns segundos entre si). Funciona só com o deploy **Reserved VM**, porque apenas um processo pode manter a sessão aberta. Migre para Meta, Twilio ou Z-API quando puder.
+> ⚠️ **Não oficial.** Esse modo usa a biblioteca Baileys, que imita o WhatsApp Web. O WhatsApp não autoriza envio automatizado por números comuns e **pode bloquear o número**. Para reduzir o risco, use de preferência um número exclusivo para o LicitaOK e mantenha o volume baixo (as mensagens já saem com intervalo de alguns segundos entre si). Funciona só com o deploy **Reserved VM**, porque apenas um processo pode manter a sessão aberta. Migre para Meta, Twilio ou Z-API quando puder.
 
 Os alertas saem ao fim de cada sincronização. Cada usuário recebe até 10 mensagens por rodada; o que passar disso chega num resumo com link para a lista completa.
 
