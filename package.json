@@ -10,7 +10,8 @@
     "sync": "node scripts/sync.js",
     "seed:demo": "node scripts/seed-demo.js",
     "test": "node --test test/*.test.js",
-    "catalogo": "node scripts/catalogo.js"
+    "catalogo": "node scripts/catalogo.js",
+    "atualizar": "git fetch origin && git reset --hard origin/main && npm ci"
   },
   "license": "UNLICENSED",
   "dependencies": {
