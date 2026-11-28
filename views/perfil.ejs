@@ -64,7 +64,7 @@
 
 <section class="card" id="excluidas">
   <h2>Palavras excluídas</h2>
-  <p class="muted">Editais que contêm qualquer uma destas palavras no objeto recebem nota 1 e não aparecem nem geram alerta. As palavras escolhidas em "Não tem relevância" entram aqui. Remova as que foram excluídas por engano.</p>
+  <p class="muted">Editais que contêm qualquer uma destas palavras no objeto recebem nota 1 e não aparecem nem geram alerta. As palavras escolhidas em "Não tem relevância" entram aqui. Remova as que foram excluídas por engano: as notas são recalculadas na hora e a marcação "sem relevância" feita com a palavra também é desfeita. Para desfazer uma marcação sem palavra, veja <a href="#marcados">Editais marcados como "sem relevância"</a>.</p>
   <% if (!excluidas.length) { %><p class="muted">Nenhuma palavra excluída.</p><% } %>
   <div class="chips">
   <% for (const x of excluidas) { %>
@@ -80,6 +80,26 @@
     <input name="palavras" placeholder="Adicionar palavra(s) excluída(s), separadas por vírgula">
     <button class="btn sec">Adicionar</button>
   </form>
+</section>
+
+<section class="card" id="marcados">
+  <h2>Editais marcados como "sem relevância"</h2>
+  <p class="muted">Cada marcação dá nota 1 ao próprio edital e aos parecidos com ele, mesmo que você remova as palavras excluídas. Para trazer um edital de volta, desfaça a marcação aqui (isso também retira as palavras excluídas e os termos fracos que vieram dela).</p>
+  <% if (!marcados.length) { %><p class="muted">Nenhum edital marcado.</p><% } else { %>
+  <table class="tabela">
+    <thead><tr><th>Edital</th><th>CNPJ(s)</th><th>O que ensinou</th><th></th></tr></thead>
+    <tbody><% for (const m of marcados) { %>
+      <tr>
+        <td><a href="/licitacoes/<%= m.licitacao_id %>"><%= String(m.objeto || 'Sem descrição').slice(0, 140) %></a><br><small class="muted"><%= new Date(m.criado_em).toLocaleDateString('pt-BR') %></small></td>
+        <td><small><%= m.cnpjs.join(', ') %></small></td>
+        <td><small><% if (m.excluir.length) { %>Excluídas: <%= m.excluir.join(', ') %><br><% } %><% if (m.fracos.length) { %>Não bastam sozinhos: <%= m.fracos.join(', ') %><br><% } %>Editais parecidos: nota 1</small></td>
+        <td><form method="post" action="/licitacoes/<%= m.licitacao_id %>/irrelevante/desfazer">
+          <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="voltar" value="perfil">
+          <button class="btn sec">Desfazer</button></form></td>
+      </tr>
+    <% } %></tbody>
+  </table>
+  <% } %>
 </section>
 
 <section class="card" id="licitante">

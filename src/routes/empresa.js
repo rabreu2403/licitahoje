@@ -14,6 +14,7 @@ router.use('/empresa', requireLogin);
 
 const emailOk = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 const senhaTemporaria = () => crypto.randomBytes(6).toString('base64url');
+const aprendizado = require('../aprendizado');
 const recalcular = (companyId) => aderencia.pontuar({ companyId, recalcular: true }).catch((e) => console.error('[aderencia]', e.message));
 
 // ---------- Usuários ----------
@@ -129,8 +130,20 @@ router.get('/empresa/perfil', async (req, res, next) => {
       const q = prefixQuery(tokens(x.palavra)).replace(/ \| /g, ' & ');
       x.qtd = q ? (await db.query("SELECT count(*)::int AS n FROM licitacoes WHERE busca_simples @@ to_tsquery('simple', $1)", [q])).rows[0].n : null;
     }
+    // Editais marcados como "sem relevância" (um por edital), para desfazer daqui.
+    const { rows: marc } = await db.query(
+      `SELECT i.licitacao_id, i.objeto, i.criado_em, i.excluir, i.termos_fracos, coalesce(e.razao_social, e.cnpj) AS cnpj
+         FROM irrelevantes i JOIN empresa_cnpjs e ON e.id = i.cnpj_id
+        WHERE i.company_id = $1 ORDER BY i.criado_em DESC LIMIT 500`, [req.user.company_id]);
+    const porEdital = new Map();
+    for (const r of marc) {
+      const m = porEdital.get(r.licitacao_id) || { licitacao_id: r.licitacao_id, objeto: r.objeto, criado_em: r.criado_em, cnpjs: new Set(), excluir: new Set(), fracos: new Set() };
+      m.cnpjs.add(r.cnpj); (r.excluir || []).forEach((x) => m.excluir.add(x)); (r.termos_fracos || []).forEach((x) => m.fracos.add(x));
+      porEdital.set(r.licitacao_id, m);
+    }
+    const marcados = [...porEdital.values()].map((m) => ({ ...m, cnpjs: [...m.cnpjs], excluir: [...m.excluir], fracos: [...m.fracos] }));
     res.render('perfil', {
-      empresa, cnpjs, formatarCnpj: perfil.formatarCnpj, excluidas,
+      empresa, cnpjs, formatarCnpj: perfil.formatarCnpj, excluidas, marcados,
       sugestoes: sugestoes.filter((s) => !atuais.has(sem(s))),
       pendentes: cnpjs.some((c) => !c.atualizado_em),
     });
@@ -175,10 +188,12 @@ router.post('/empresa/perfil/excluidas/remover', async (req, res, next) => {
     } else {
       await db.query('UPDATE companies SET palavras_excluir = array_remove(palavras_excluir, $2) WHERE id = $1', [req.user.company_id, palavra]);
     }
-    // Editais com a palavra voltam a ser avaliados normalmente.
-    await db.query('UPDATE empresa_cnpjs SET pontuado_ate = NULL WHERE company_id = $1', [req.user.company_id]);
-    recalcular(req.user.company_id);
-    flash(req, 'ok', `"${palavra}" não é mais palavra excluída. As notas estão sendo recalculadas.`);
+    // As marcações "sem relevância" que excluíram esta palavra também são desfeitas; senão o próprio
+    // edital (e os parecidos com ele) continuariam com nota 1 mesmo sem a palavra.
+    const d = await aprendizado.desfazer(req.user.company_id, { palavra });
+    const pronto = await aprendizado.recalcularAgora(req.user.company_id);
+    const extra = d.marcacoes.length ? ` Também foram desfeitas ${new Set(d.marcacoes.map((m) => m.licitacao_id)).size} marcação(ões) "sem relevância" feitas com ela.` : '';
+    flash(req, 'ok', `"${palavra}" não é mais palavra excluída.${extra} ${pronto ? 'Notas recalculadas: os editais com esta palavra voltaram.' : 'As notas estão sendo recalculadas (pode levar alguns instantes).'}`);
     res.redirect('/empresa/perfil#excluidas');
   } catch (e) { next(e); }
 });
@@ -351,9 +366,8 @@ router.post('/empresa/cnpjs/:id/irrelevantes/:lic/remover', async (req, res, nex
     const c = await cnpjDaEmpresa(req);
     if (!c) return res.redirect('/empresa/perfil');
     await db.query('DELETE FROM irrelevantes WHERE cnpj_id=$1 AND licitacao_id=$2', [c.id, Number(req.params.lic) || 0]);
-    await db.query('UPDATE empresa_cnpjs SET pontuado_ate=NULL WHERE id=$1', [c.id]);
-    recalcular(req.user.company_id);
-    flash(req, 'ok', 'Licitação removida do aprendizado.');
+    const pronto = await aprendizado.recalcularAgora(req.user.company_id);
+    flash(req, 'ok', `Licitação removida do aprendizado.${pronto ? ' Notas recalculadas.' : ' As notas estão sendo recalculadas.'}`);
     res.redirect(`/empresa/cnpjs/${c.id}#aprendizado`);
   } catch (e) { next(e); }
 });
