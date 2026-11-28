@@ -211,3 +211,20 @@ test('palavra inteira: "SAP" casa "Sistema SAP." mas não "SAPATO"', () => {
   const P0 = { palavras: ['sapato de segurança'], excluir: ['sap'], ufs: [], cnaes: [], especiais: [], combinacoes: [] };
   assert.notEqual(calcularNota({ objeto: 'Aquisição de sapato de segurança', uf: 'SP' }, P0).nota, 1);
 });
+
+test('nome do órgão escrito no objeto não conta para combinações (e a explicação mostra o trecho)', () => {
+  const perf = { palavras: [], excluir: [], ufs: [], cnaes: [], especiais: [], combinacoes: ['desenvolvimento & software'] };
+  const ed = {
+    objeto: 'Registro de preços para aquisição de licenças de software de gestão para os municípios que compõem o CODEMM Consorcio de Desenvolvimento dos Municipios Mineiros',
+    orgao_nome: 'CONSORCIO DE DESENVOLVIMENTO DOS MUNICIPIOS MINEIROS - CODEMM',
+    unidade_nome: 'CODEMM - Consórcio de Desenvolvimento dos Municípios Mineiros', uf: 'MG',
+  };
+  assert.notEqual(calcularNota(ed, perf).nota, 5);
+  // Se o objeto fala de desenvolvimento de verdade, continua valendo, com o trecho na explicação.
+  const ok = calcularNota({ ...ed, objeto: `Contratação de desenvolvimento de software sob demanda para ${ed.objeto.split('para os ')[1]}` }, perf);
+  assert.equal(ok.nota, 5);
+  assert.match(ok.motivo, /desenvolvimento: ".*Contratação de desenvolvimento de software/);
+  assert.match(ok.motivo, /software: "/);
+  // Exclusão continua olhando o texto completo (inclusive o nome do órgão).
+  assert.equal(calcularNota(ed, { ...perf, excluir: ['codemm'] }).nota, 1);
+});

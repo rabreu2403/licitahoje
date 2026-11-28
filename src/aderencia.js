@@ -152,7 +152,67 @@ function parseCombinacoes(texto) {
   return out.slice(0, 100);
 }
 
-function calcularNota(edital, perfil) {
+// Normaliza caractere a caractere (minúsculas, sem acento) mantendo as posições do texto original,
+// para poder mostrar o trecho original onde cada palavra foi encontrada.
+function normalizarAlinhado(texto) {
+  return String(texto || '').split('').map((c) => (sem(c) || ' ')[0]).join('');
+}
+// Partes do nome do órgão e da unidade com 2+ palavras ("Consórcio de Desenvolvimento dos Municípios Mineiros").
+function nomesDoOrgao(edital) {
+  const out = new Set();
+  for (const nome of [edital.orgao_nome, edital.unidade_nome]) {
+    for (const parte of String(nome || '').split(/\s+[-–—|/]\s+|[()]/)) {
+      const ws = sem(parte).split(/[^a-z0-9]+/).filter(Boolean);
+      if (ws.length >= 2) out.add(ws.join(' '));
+    }
+  }
+  return [...out].sort((a, b) => b.length - a.length);
+}
+// Apaga do texto (normalizado) o nome do órgão/unidade quando ele aparece no objeto:
+// "…que compõem o CODEMM Consórcio de Desenvolvimento dos Municípios Mineiros" não conta "desenvolvimento".
+function semNomeDoOrgao(textoNorm, nomes) {
+  let t = textoNorm;
+  for (const n of nomes) {
+    const re = new RegExp(`(^|[^a-z0-9])(${n.split(' ').join('[^a-z0-9]+')})(?=[^a-z0-9]|$)`, 'g');
+    t = t.replace(re, (m, a, b) => a + ' '.repeat(b.length));
+  }
+  return t;
+}
+// Trecho original em volta da primeira ocorrência (palavra inteira) de `palavra`.
+function trechoDe(original, limpo, palavra) {
+  const alvo = tokens(palavra).map(raiz);
+  if (!alvo.length) return null;
+  const re = /[a-z0-9]+/g;
+  let m;
+  while ((m = re.exec(limpo))) {
+    if (raiz(m[0]) !== alvo[0]) continue;
+    const ini = Math.max(0, m.index - 35);
+    const fim = Math.min(original.length, m.index + m[0].length + 35);
+    return `${ini > 0 ? '…' : ''}${original.slice(ini, fim).replace(/\s+/g, ' ').trim()}${fim < original.length ? '…' : ''}`;
+  }
+  return null;
+}
+function ondeAchou(edital, partes) {
+  const out = [];
+  for (const p of partes) {
+    let t = null;
+    for (const campo of ['objeto', 'informacao_complementar']) {
+      t = trechoDe(String(edital[`${campo}_original`] ?? edital[campo] ?? ''), edital[`${campo}_limpo`] || '', p);
+      if (t) break;
+    }
+    if (t) out.push(`${p}: "${t}"`);
+  }
+  return out.length ? ` Onde: ${out.join('; ')}.` : '';
+}
+
+function calcularNota(edital0, perfil) {
+  // O nome do órgão/unidade escrito dentro do objeto não conta para produtos, especiais e combinações.
+  const nomes = nomesDoOrgao(edital0);
+  const limpoObj = semNomeDoOrgao(normalizarAlinhado(edital0.objeto), nomes);
+  const limpoInfo = semNomeDoOrgao(normalizarAlinhado(edital0.informacao_complementar), nomes);
+  const edital = { ...edital0, objeto: limpoObj, informacao_complementar: limpoInfo,
+    objeto_original: edital0.objeto || '', informacao_complementar_original: edital0.informacao_complementar || '',
+    objeto_limpo: limpoObj, informacao_complementar_limpo: limpoInfo };
   const r = calcularBase(edital, perfil);
   if (r.final) return { nota: r.nota, termos: r.termos, motivo: r.motivo, especiais: [], verificar: false };
   const conj = new Set([...radicais(edital.objeto), ...radicais(edital.informacao_complementar)]);
@@ -162,34 +222,36 @@ function calcularNota(edital, perfil) {
   // Palavra especial + produto confirmado: 5+ com estrela (vale mais que a combinação).
   if (palavrasEsp.length && r.notaBase >= 3) {
     return { nota: 5, termos: r.termos, especiais: palavrasEsp, verificar: false,
-      motivo: `⭐ 5+: palavra especial ${listaEsp} com produto/serviço confirmado. ${r.motivoBase}` };
+      motivo: `⭐ 5+: palavra especial ${listaEsp} com produto/serviço confirmado. ${r.motivoBase}${ondeAchou(edital, palavrasEsp)}` };
   }
   // Combinação de palavras (Perfil): quando a linha bate, nota 5 direto (pedido do Roberto).
   if (combos.length) {
     return { nota: 5, termos: r.termos, especiais: [], verificar: false,
-      motivo: `Nota 5: combinação ${combos.map((e) => `"${e}"`).join(', ')} encontrada no texto do edital.` };
+      motivo: `Nota 5: combinação ${combos.map((e) => `"${e}"`).join(', ')} encontrada no texto do edital.${ondeAchou(edital, [...new Set(combos.flatMap((c) => partesCombinacao(c).filter((p) => tokens(p).length)))])}` };
   }
   if (palavrasEsp.length) {
     return { nota: r.nota, termos: r.termos, especiais: palavrasEsp, verificar: true,
-      motivo: `A ser verificado: palavra de interesse ${listaEsp} localizada, sem produto/serviço confirmado.` };
+      motivo: `A ser verificado: palavra de interesse ${listaEsp} localizada, sem produto/serviço confirmado.${ondeAchou(edital, palavrasEsp)}` };
   }
   return { nota: r.nota, termos: r.termos, motivo: r.motivo, especiais: [], verificar: false };
 }
 
 function calcularBase(edital, perfil) {
   const obj = radicais(edital.objeto);
+  // Exclusões e "parecida com rejeitada" olham o texto completo (inclusive o nome do órgão).
+  const objCompleto = radicais(edital.objeto_original ?? edital.objeto);
   const info = radicais(edital.informacao_complementar);
   const linhas = (perfil.palavras || []).map((l) => ({ txt: l, ws: tokens(l) })).filter((l) => l.ws.length);
 
   for (const ex of perfil.excluir || []) {
     const ws = tokens(ex);
-    if (ws.length && ws.every((w) => contem(obj, w))) return { final: true, nota: 1, termos: [], motivo: `Contém a palavra de exclusão "${ex}".` };
+    if (ws.length && ws.every((w) => contem(objCompleto, w))) return { final: true, nota: 1, termos: [], motivo: `Contém a palavra de exclusão "${ex}".` };
   }
   if (perfil.licitante && edital.licitante && !licitante.dentroDoPerfil(edital.licitante, perfil.licitante)) {
     return { final: true, nota: 1, termos: [], motivo: `Licitante fora do perfil da empresa: ${licitante.rotulo(edital.licitante)}.` };
   }
   for (const r of perfil.rejeitados || []) {
-    if (semelhanca(obj, r.radicais) >= LIMITE_PARECIDO) {
+    if (semelhanca(objCompleto, r.radicais) >= LIMITE_PARECIDO) {
       return { final: true, nota: 1, termos: [], motivo: `Parecida com uma licitação marcada como sem relevância: "${String(r.objeto || '').slice(0, 120)}".` };
     }
   }
@@ -323,7 +385,7 @@ async function pontuarAgora({ companyId = null, recalcular = false, log = () => 
     let maxVisto = desde;
     for (;;) {
       const { rows } = await db.query(
-        `SELECT l.id, l.objeto, l.informacao_complementar, l.uf, l.updated_at,
+        `SELECT l.id, l.objeto, l.informacao_complementar, l.orgao_nome, l.unidade_nome, l.uf, l.updated_at,
                 o.classificacao, coalesce(o.esfera, l.esfera) AS esfera, o.administracao
            FROM licitacoes l LEFT JOIN orgaos o ON o.cnpj = l.orgao_cnpj
           WHERE l.updated_at > $1 AND l.busca_simples @@ to_tsquery('simple', $2)
@@ -365,7 +427,7 @@ async function pontuarAgora({ companyId = null, recalcular = false, log = () => 
  */
 async function explicar(companyId, licitacaoId) {
   const { rows: [l] } = await db.query(
-    `SELECT l.objeto, l.informacao_complementar, l.uf, o.classificacao, coalesce(o.esfera, l.esfera) AS esfera, o.administracao
+    `SELECT l.objeto, l.informacao_complementar, l.orgao_nome, l.unidade_nome, l.uf, o.classificacao, coalesce(o.esfera, l.esfera) AS esfera, o.administracao
        FROM licitacoes l LEFT JOIN orgaos o ON o.cnpj = l.orgao_cnpj WHERE l.id = $1`, [licitacaoId]);
   const out = new Map();
   if (!l) return out;
