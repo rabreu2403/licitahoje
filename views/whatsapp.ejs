@@ -2,7 +2,7 @@
 <% if (['conectando', 'aguardando_qr', 'reconectando'].includes(st.status)) { %><meta http-equiv="refresh" content="4"><% } %>
 <h1>Plataforma</h1>
 <%- include('partials/plataforma-nav') %>
-<div class="flash aviso"><strong>Solução provisória e não oficial.</strong> Este modo conecta um número comum como aparelho (igual ao WhatsApp Web) para enviar os alertas. O WhatsApp não autoriza esse uso automatizado e pode <strong>bloquear o número</strong>. Prefira um número exclusivo para o licitahoje, mantenha o volume baixo e migre depois para a API oficial (Meta), Twilio ou Z-API.</div>
+<div class="flash aviso"><strong>Solução provisória e não oficial.</strong> Este modo conecta um número comum como aparelho (igual ao WhatsApp Web) para enviar os alertas. O WhatsApp não autoriza esse uso automatizado e pode <strong>bloquear o número</strong>. Prefira um número exclusivo para o LicitaOK, mantenha o volume baixo e migre depois para a API oficial (Meta), Twilio ou Z-API.</div>
 <section class="card">
   <h2>Número conectado por QR code</h2>
   <p>Situação: <strong><%= ({ desconectado: 'Desconectado', conectando: 'Conectando…', aguardando_qr: 'Aguardando leitura do QR code', conectado: 'Conectado', reconectando: 'Reconectando…', parado: 'Parado', erro: 'Erro', nao_instalado: 'Pacote do WhatsApp Web não instalado' })[st.status] || st.status %></strong>

@@ -3,14 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title><%= typeof titulo !== 'undefined' && titulo ? titulo + ' · ' : '' %>licitahoje</title>
+  <title><%= typeof titulo !== 'undefined' && titulo ? titulo + ' · ' : '' %>LicitaOK</title>
   <link rel="stylesheet" href="/static/style.css">
   <link rel="stylesheet" href="/static/ajuda.css">
 </head>
 <body>
 <header class="topo">
   <div class="wrap topo-in">
-    <a class="marca" href="/">licita<span>hoje</span></a>
+    <a class="marca" href="/">Licita<span>OK</span></a>
     <% if (user) { %>
     <nav class="menu">
       <a href="/licitacoes" class="<%= path.startsWith('/licitacoes') && !path.startsWith('/a-verificar') ? 'on' : '' %>">Licitações</a>

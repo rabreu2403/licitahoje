@@ -57,7 +57,7 @@ app.use((err, req, res, next) => {
   await db.migrate();
   await require('./migracoes').rodar();
   if (config.sessionSecret === 'dev-inseguro-troque-isto') console.warn('[aviso] Defina SESSION_SECRET nos Secrets do Replit.');
-  app.listen(config.port, '0.0.0.0', () => console.log(`licitahoje rodando na porta ${config.port}`));
+  app.listen(config.port, '0.0.0.0', () => console.log(`LicitaOK rodando na porta ${config.port}`));
   startScheduler();
   require('./whatsapp-web').iniciarSeHouverSessao();
 })().catch((e) => { console.error('Falha ao iniciar:', e); process.exit(1); });

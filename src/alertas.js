@@ -25,7 +25,7 @@ function montarMensagem(o) {
   const prazo = o.data_encerramento ? `Propostas até ${dataHora(o.data_encerramento)}` : '';
   const nota = o.especial ? '5+ ⭐' : `${o.nota}/5`;
   const texto = [
-    `🔔 *licitahoje* · Nova oportunidade · aderência *${nota}*`,
+    `🔔 *LicitaOK* · Nova oportunidade · aderência *${nota}*`,
     `Para: ${empresa}`,
     '',
     resumo(o.objeto, 300),
@@ -73,7 +73,7 @@ async function enviarAlertas({ log = console.log } = {}) {
     }
     const resto = rows.slice(MAX_POR_USUARIO);
     if (resto.length) {
-      const texto = `🔔 *licitahoje* · Mais ${resto.length} oportunidade(s) com aderência ${u.alerta_nota_minima}+ para sua empresa.\nVer todas: ${appUrl()}/licitacoes?compat=1&aderencia_min=${u.alerta_nota_minima}&abertas=1&ordem=aderencia`;
+      const texto = `🔔 *LicitaOK* · Mais ${resto.length} oportunidade(s) com aderência ${u.alerta_nota_minima}+ para sua empresa.\nVer todas: ${appUrl()}/licitacoes?compat=1&aderencia_min=${u.alerta_nota_minima}&abertas=1&ordem=aderencia`;
       const link = `${appUrl()}/licitacoes?compat=1&aderencia_min=${u.alerta_nota_minima}&abertas=1&ordem=aderencia`;
       try { await whatsapp.enviar(u.whatsapp, { texto, params: [`${u.alerta_nota_minima}+`, 'sua empresa', `Mais ${resto.length} oportunidade(s) compatíveis`, 'Veja a lista completa no app', link] }); } catch (e) { log(`[alertas] resumo falhou: ${e.message}`); }
       for (const o of resto) {
