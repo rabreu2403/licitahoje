@@ -4,6 +4,8 @@ const { MODALIDADES, UFS } = require('./sources/modalidades');
 
 const CAMPOS = ['compat', 'aderencia_min', 'q', 'uf', 'modalidade', 'fonte', 'esfera', 'classificacao', 'administracao', 'valor_min', 'valor_max', 'abertas', 'publicado_desde', 'ordem'];
 
+const MULTIPLOS = ['uf', 'modalidade', 'fonte', 'esfera', 'classificacao', 'administracao'];
+
 function limparParams(input) {
   const p = {};
   for (const k of CAMPOS) {
@@ -11,10 +13,15 @@ function limparParams(input) {
     if (v === undefined || v === null || v === '') continue;
     p[k] = Array.isArray(v) ? v.filter(Boolean).map(String) : String(v).trim();
   }
-  if (p.uf && !Array.isArray(p.uf)) p.uf = [p.uf];
+  // Filtros de lista aceitam várias opções (buscas salvas antigas, com um valor só, viram lista).
+  for (const k of MULTIPLOS) {
+    if (p[k] === undefined) continue;
+    if (!Array.isArray(p[k])) p[k] = [p[k]];
+    p[k] = [...new Set(p[k].map((v) => String(v).trim()).filter(Boolean))].slice(0, 50);
+  }
   if (p.uf) p.uf = p.uf.map((u) => u.toUpperCase()).filter((u) => UFS.includes(u));
-  if (p.uf && !p.uf.length) delete p.uf;
-  if (p.modalidade && !MODALIDADES[p.modalidade]) delete p.modalidade;
+  if (p.modalidade) p.modalidade = p.modalidade.filter((m) => MODALIDADES[m]);
+  for (const k of MULTIPLOS) if (p[k] && !p[k].length) delete p[k];
   return p;
 }
 
@@ -36,12 +43,12 @@ function montarWhere(p, values = []) {
     w.push(`(l.busca @@ websearch_to_tsquery('portuguese', ${a}) OR l.objeto ILIKE ${b} OR l.orgao_nome ILIKE ${b} OR l.numero_controle_pncp = ${a}${c})`);
   }
   if (p.uf) w.push(`l.uf = ANY(${add(p.uf)}::text[])`);
-  if (p.modalidade) w.push(`l.modalidade_id = ${add(Number(p.modalidade))}`);
-  if (p.fonte) w.push(`${add(p.fonte)} = ANY(l.fontes)`);
+  if (p.modalidade) w.push(`l.modalidade_id = ANY(${add(p.modalidade.map(Number))}::int[])`);
+  if (p.fonte) w.push(`l.fontes && ${add(p.fonte)}::text[]`);
   const org = (campo) => `(SELECT o.${campo} FROM orgaos o WHERE o.cnpj = l.orgao_cnpj)`;
-  if (p.esfera) w.push(`coalesce(${org('esfera')}, l.esfera) = ${add(p.esfera)}`);
-  if (p.classificacao) w.push(`${org('classificacao')} = ${add(p.classificacao)}`);
-  if (p.administracao) w.push(`${org('administracao')} = ${add(p.administracao)}`);
+  if (p.esfera) w.push(`coalesce(${org('esfera')}, l.esfera) = ANY(${add(p.esfera)}::text[])`);
+  if (p.classificacao) w.push(`${org('classificacao')} = ANY(${add(p.classificacao)}::text[])`);
+  if (p.administracao) w.push(`${org('administracao')} = ANY(${add(p.administracao)}::text[])`);
   if (p.valor_min && moeda(p.valor_min) !== null) w.push(`l.valor_estimado >= ${add(moeda(p.valor_min))}`);
   if (p.valor_max && moeda(p.valor_max) !== null) w.push(`l.valor_estimado <= ${add(moeda(p.valor_max))}`);
   if (p.abertas) w.push('(l.data_encerramento IS NULL OR l.data_encerramento >= now())');
@@ -66,4 +73,4 @@ function toQuery(p, extra = {}) {
   return qs.toString();
 }
 
-module.exports = { limparParams, montarWhere, ORDENS, toQuery };
+module.exports = { MULTIPLOS, limparParams, montarWhere, ORDENS, toQuery };

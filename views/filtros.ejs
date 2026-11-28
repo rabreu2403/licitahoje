@@ -7,7 +7,7 @@
   <div class="card linha">
     <div>
       <h3><a href="/filtros/<%= f.id %>/abrir"><%= f.nome %></a> <% if (f.novos) { %><span class="tag ok"><%= f.novos %> nova(s)</span><% } %></h3>
-      <p class="muted"><small><%= f.params.compat ? 'Compatíveis com o perfil · ' : '' %><%= f.params.q ? '"' + f.params.q + '" · ' : '' %><%= (f.params.uf || []).join(', ') %> · criada por <%= f.autor || '—' %></small></p>
+      <p class="muted"><small><%= f.params.compat ? 'Compatíveis com o perfil · ' : '' %><%= f.params.q ? '"' + f.params.q + '" · ' : '' %><% const fp = f.params; const partes = [['UF', fp.uf], ['Modalidade', (fp.modalidade || []).map((m) => MODALIDADES[m] || m)], ['Fonte', fp.fonte], ['Esfera', fp.esfera], ['Classificação', fp.classificacao], ['Administração', fp.administracao]].filter(([, v]) => v && v.length); %><%= partes.map(([k, v]) => k + ': ' + v.join(', ')).join(' · ') %><%= partes.length ? ' · ' : '' %>criada por <%= f.autor || '—' %></small></p>
     </div>
     <form method="post" action="/filtros/<%= f.id %>/excluir"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="link perigo">Excluir</button></form>
   </div>

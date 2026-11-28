@@ -157,3 +157,17 @@ test('palavra especial sem produto confirmado = A ser verificado', () => {
   // exclusão continua valendo
   assert.strictEqual(calcularNota({ objeto: 'Pavimentação no entorno das escolas' }, pe).verificar, false);
 });
+
+test('filtros de lista aceitam várias opções e buscas salvas antigas', () => {
+  const { limparParams, montarWhere } = require('../src/busca');
+  const p = limparParams({ uf: ['sp', 'RJ', 'XX'], modalidade: ['6', '8', '999'], esfera: ['Federal', 'Municipal'], fonte: 'pncp', administracao: '' });
+  assert.deepEqual(p.uf, ['SP', 'RJ']);
+  assert.deepEqual(p.modalidade, ['6', '8']);
+  assert.deepEqual(p.esfera, ['Federal', 'Municipal']);
+  assert.deepEqual(p.fonte, ['pncp']); // valor único (busca salva antiga) vira lista
+  assert.equal(p.administracao, undefined);
+  const { where, values } = montarWhere(p);
+  assert.match(where, /modalidade_id = ANY\(\$\d+::int\[\]\)/);
+  assert.match(where, /l\.fontes && \$\d+::text\[\]/);
+  assert.ok(values.some((v) => Array.isArray(v) && v.includes('Municipal')));
+});

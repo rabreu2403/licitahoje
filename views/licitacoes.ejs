@@ -10,30 +10,12 @@
   <% if (p.compat) { %><input type="hidden" name="compat" value="1"><% } %>
   <input class="busca" name="q" value="<%= p.q || '' %>" placeholder="Buscar no objeto ou órgão (ex.: merenda escolar, notebook, manutenção predial)">
   <div class="grade">
-    <label>UF
-      <select name="uf"><option value="">Todas</option>
-        <% for (const u of UFS) { %><option <%= (p.uf || []).includes(u) ? 'selected' : '' %>><%= u %></option><% } %>
-      </select></label>
-    <label>Modalidade
-      <select name="modalidade"><option value="">Todas</option>
-        <% for (const [id, nome] of Object.entries(MODALIDADES)) { %><option value="<%= id %>" <%= p.modalidade == id ? 'selected' : '' %>><%= nome %></option><% } %>
-      </select></label>
-    <label>Fonte
-      <select name="fonte"><option value="">Todas</option>
-        <% for (const f of fontes) { %><option value="<%= f.slug %>" <%= p.fonte === f.slug ? 'selected' : '' %>><%= f.nome %></option><% } %>
-      </select></label>
-    <label>Esfera
-      <select name="esfera"><option value="">Todas</option>
-        <% for (const e of LICITANTE.ESFERAS) { %><option <%= p.esfera === e ? 'selected' : '' %>><%= e %></option><% } %>
-      </select></label>
-    <label>Classificação do licitante
-      <select name="classificacao"><option value="">Todas</option>
-        <% for (const e of LICITANTE.CLASSIFICACOES) { %><option <%= p.classificacao === e ? 'selected' : '' %>><%= e %></option><% } %>
-      </select></label>
-    <label>Administração
-      <select name="administracao"><option value="">Todas</option>
-        <% for (const e of LICITANTE.ADMINISTRACOES) { %><option <%= p.administracao === e ? 'selected' : '' %>><%= e %></option><% } %>
-      </select></label>
+    <%- include('partials/multi', { nome: 'uf', rotulo: 'UF', sel: p.uf, opcoes: UFS.map((u) => ({ v: u, t: u })) }) %>
+    <%- include('partials/multi', { nome: 'modalidade', rotulo: 'Modalidade', sel: p.modalidade, opcoes: Object.entries(MODALIDADES).map(([v, t]) => ({ v, t })) }) %>
+    <%- include('partials/multi', { nome: 'fonte', rotulo: 'Fonte', sel: p.fonte, opcoes: fontes.map((f) => ({ v: f.slug, t: f.nome })) }) %>
+    <%- include('partials/multi', { nome: 'esfera', rotulo: 'Esfera', sel: p.esfera, opcoes: LICITANTE.ESFERAS.map((e) => ({ v: e, t: e })) }) %>
+    <%- include('partials/multi', { nome: 'classificacao', rotulo: 'Classificação do licitante', sel: p.classificacao, opcoes: LICITANTE.CLASSIFICACOES.map((e) => ({ v: e, t: e })) }) %>
+    <%- include('partials/multi', { nome: 'administracao', rotulo: 'Administração', sel: p.administracao, opcoes: LICITANTE.ADMINISTRACOES.map((e) => ({ v: e, t: e })) }) %>
     <label>Valor mín. (R$) <input name="valor_min" value="<%= p.valor_min || '' %>" inputmode="decimal"></label>
     <label>Valor máx. (R$) <input name="valor_max" value="<%= p.valor_max || '' %>" inputmode="decimal"></label>
     <label>Publicado desde <input type="date" name="publicado_desde" value="<%= p.publicado_desde || '' %>"></label>
