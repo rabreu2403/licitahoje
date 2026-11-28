@@ -14,5 +14,5 @@ externalPort = 80
 
 [deployment]
 deploymentTarget = "vm"
-build = ["npm", "install", "--omit=dev"]
+build = ["sh", "-c", "npm ci --omit=dev && (npm run whatsapp:instalar || echo '[aviso] WhatsApp Web (Baileys) nao instalado')"]
 run = ["npm", "start"]

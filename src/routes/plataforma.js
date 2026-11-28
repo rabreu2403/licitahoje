@@ -155,6 +155,8 @@ router.post('/plataforma/catalogo', (req, res) => {
 // ---------- WhatsApp (número conectado por QR code) ----------
 router.get('/plataforma/whatsapp', (req, res) => {
   const wweb = require('../whatsapp-web');
+  if (!wweb.instalado()) Object.assign(wweb.estado, { status: 'nao_instalado' });
+  else if (wweb.estado.status === 'nao_instalado') Object.assign(wweb.estado, { status: 'desconectado' });
   res.render('whatsapp', { st: wweb.estado, provedor: require('../whatsapp').provedor(), envFixo: process.env.WHATSAPP_PROVIDER || null });
 });
 router.post('/plataforma/whatsapp/conectar', async (req, res) => {

@@ -10,6 +10,9 @@
  * A sessão fica salva no PostgreSQL (tabela whatsapp_auth), então sobrevive a reinícios
  * e novas publicações no Replit. Só UM processo pode usar a sessão por vez: publique como
  * Reserved VM (a sincronização roda dentro do próprio servidor).
+ *
+ * O pacote @whiskeysockets/baileys é OPCIONAL (não está em package.json, para o app instalar mesmo
+ * onde ele é bloqueado). Para usar: npm run whatsapp:instalar
  */
 const QRCode = require('qrcode');
 const db = require('./db');
@@ -62,10 +65,31 @@ async function temSessao() {
 }
 
 // ---------- Conexão ----------
+async function carregarBaileys() {
+  if (baileys) return baileys;
+  try {
+    // Baileys é um pacote ESM: import() funciona em qualquer Node 20.
+    baileys = await import('@whiskeysockets/baileys');
+    return baileys;
+  } catch (e) {
+    if (e.code === 'ERR_MODULE_NOT_FOUND' || e.code === 'MODULE_NOT_FOUND') {
+      set({ status: 'nao_instalado', qr: null, erro: null });
+      const err = new Error('O pacote do WhatsApp Web não está instalado. No Shell do Replit, rode: npm run whatsapp:instalar');
+      err.naoInstalado = true;
+      throw err;
+    }
+    throw e;
+  }
+}
+
+// O pacote opcional está instalado? (sem carregá-lo)
+function instalado() {
+  try { require.resolve('@whiskeysockets/baileys'); return true; } catch { return false; }
+}
+
 async function conectar() {
   if (sock && ['conectando', 'aguardando_qr', 'conectado'].includes(estado.status)) return estado;
-  // Baileys é um pacote ESM: import() funciona no Node 20 (require() de ESM só no Node 22+).
-  baileys = baileys || await import('@whiskeysockets/baileys');
+  await carregarBaileys();
   const logger = require('pino')({ level: 'silent' });
   set({ status: 'conectando', qr: null, erro: null });
   const { state, salvarCreds } = await authState();
@@ -118,7 +142,8 @@ async function desconectar() {
 
 // Reconecta automaticamente ao subir o servidor, se já houver sessão salva.
 async function iniciarSeHouverSessao() {
-  try { if (await temSessao()) await conectar(); } catch (e) { set({ status: 'erro', erro: e.message }); }
+  if (!instalado()) { set({ status: 'nao_instalado' }); return; }
+  try { if (await temSessao()) await conectar(); } catch (e) { if (!e.naoInstalado) set({ status: 'erro', erro: e.message }); }
 }
 
 // ---------- Envio (fila com intervalo, para parecer uso humano e reduzir risco de bloqueio) ----------
@@ -143,4 +168,4 @@ function enviar(telefone, texto) {
 
 const conectado = () => estado.status === 'conectado';
 
-module.exports = { conectar, desconectar, iniciarSeHouverSessao, enviar, estado, conectado };
+module.exports = { conectar, desconectar, iniciarSeHouverSessao, enviar, estado, conectado, instalado };

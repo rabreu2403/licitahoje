@@ -1,6 +1,7 @@
 'use strict';
-// Garante que a biblioteca de criptografia do WhatsApp (libsignal, do registro npm) funciona com o Baileys:
+// Garante que o pacote OPCIONAL do WhatsApp Web (Baileys + libsignal do registro npm) funciona:
 // dois aparelhos fictícios trocam uma mensagem cifrada, sem rede.
+// Só roda quando o pacote está instalado (npm run whatsapp:instalar).
 const test = require('node:test');
 const assert = require('node:assert');
 
@@ -12,10 +13,19 @@ function memoria() {
   };
 }
 
-test('WhatsApp: libsignal do npm cifra e decifra com o Baileys', async () => {
+let instalado = true;
+try { require.resolve('@whiskeysockets/baileys'); } catch { instalado = false; }
+
+test('WhatsApp Web: Baileys cifra e decifra entre dois aparelhos', { skip: !instalado && 'pacote opcional não instalado (npm run whatsapp:instalar)' }, async () => {
   const b = await import('@whiskeysockets/baileys');
   const { makeLibSignalRepository } = await import('@whiskeysockets/baileys/lib/Signal/libsignal.js');
-  const aparelho = () => { const creds = b.initAuthCreds(); const keys = memoria(); return { creds, keys, repo: makeLibSignalRepository({ creds, keys }) }; };
+  const logger = { child: () => logger, trace() {}, debug() {}, info() {}, warn() {}, error() {}, level: 'silent' };
+  // Mesmo empilhamento de chaves usado pelo socket do Baileys (cache + transações).
+  const aparelho = () => {
+    const creds = b.initAuthCreds();
+    const keys = b.addTransactionCapability(b.makeCacheableSignalKeyStore(memoria(), logger), logger, { maxCommitRetries: 1, delayBetweenTriesMs: 10 });
+    return { creds, keys, repo: makeLibSignalRepository({ creds, keys }, logger, async () => []) };
+  };
   const ana = aparelho();
   const bia = aparelho();
   // Bia publica um pre-key; Ana inicia a sessão com o "bundle" dela.
