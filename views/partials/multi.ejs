@@ -1,0 +1,12 @@
+<%# Lista suspensa com seleção múltipla (caixas de marcação). Parâmetros: nome, rotulo, opcoes [{v, t}], sel (array) %>
+<% const marcadas = (sel || []).map(String); const nomes = opcoes.filter((o) => marcadas.includes(String(o.v))).map((o) => o.t); %>
+<div class="campo">
+  <span class="rotulo"><%= rotulo %></span>
+  <details class="multi" data-vazio="Todas">
+    <summary><span class="resumo"><%= nomes.length ? (nomes.length <= 2 ? nomes.join(', ') : nomes.length + ' selecionadas') : 'Todas' %></span></summary>
+    <div class="opcoes">
+      <% for (const o of opcoes) { %><label class="check"><input type="checkbox" name="<%= nome %>" value="<%= o.v %>" data-t="<%= o.t %>" <%= marcadas.includes(String(o.v)) ? 'checked' : '' %>> <%= o.t %></label><% } %>
+      <button type="button" class="link limpar">Limpar</button>
+    </div>
+  </details>
+</div>

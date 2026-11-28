@@ -165,13 +165,14 @@ router.get('/filtros', requireLogin, async (req, res, next) => {
       `SELECT f.*, u.name AS autor FROM filtros_salvos f LEFT JOIN users u ON u.id = f.user_id
         WHERE f.company_id=$1 ORDER BY f.nome`, [req.user.company_id]);
     for (const f of rows) {
+      f.params = limparParams(f.params || {}); // buscas antigas guardavam um valor só por filtro
       const { where, values } = whereCompleto(f.params, req.user.company_id);
       values.push(f.last_seen_at);
       const cond = `${where ? `${where} AND` : 'WHERE'} l.created_at > $${values.length}`;
       f.novos = (await db.query(`SELECT count(*)::int AS n FROM licitacoes l ${cond}`, values)).rows[0].n;
       f.query = toQuery(f.params);
     }
-    res.render('filtros', { filtros: rows });
+    res.render('filtros', { filtros: rows, MODALIDADES });
   } catch (e) { next(e); }
 });
 

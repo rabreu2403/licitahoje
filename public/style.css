@@ -189,3 +189,14 @@ details.incluir[open] summary { margin-bottom: .8rem; }
 .caixa-exclusao { border: 1px solid #fecdca; background: #fffbfa; border-radius: 8px; padding: .8rem 1rem; margin: .6rem 0 1rem; }
 .chip.excluida { background: #fee4e2; color: #912018; }
 .chip.excluida button { background: none; border: 0; color: #912018; cursor: pointer; font-weight: 700; padding: 0 0 0 .2rem; }
+/* Lista suspensa com seleção múltipla */
+.campo { display: flex; flex-direction: column; gap: .25rem; font-weight: 500; font-size: .9rem; min-width: 0; }
+details.multi { position: relative; font-weight: 400; }
+details.multi summary { list-style: none; cursor: pointer; padding: .5rem 2rem .5rem .6rem; border: 1px solid #cdd2da; border-radius: 7px; background: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; position: relative; }
+details.multi summary::-webkit-details-marker { display: none; }
+details.multi summary::after { content: '⌄'; position: absolute; right: .7rem; top: .3rem; }
+details.multi[open] summary { border-color: #2563eb; }
+details.multi .opcoes { position: absolute; z-index: 20; left: 0; right: 0; min-width: 14rem; max-height: 18rem; overflow: auto; background: #fff; border: 1px solid #cdd2da; border-radius: 7px; box-shadow: 0 6px 18px rgba(0,0,0,.12); padding: .4rem .6rem; margin-top: .2rem; display: flex; flex-direction: column; gap: .3rem; }
+details.multi .opcoes .check { font-weight: 400; display: flex; gap: .4rem; align-items: center; }
+details.multi .opcoes input { width: auto; }
+details.multi .limpar { align-self: flex-start; margin-top: .2rem; }
