@@ -2,7 +2,7 @@
 // Monta a consulta de licitações a partir dos filtros da tela (também usada pelos filtros salvos).
 const { MODALIDADES, UFS } = require('./sources/modalidades');
 
-const CAMPOS = ['compat', 'aderencia_min', 'q', 'uf', 'modalidade', 'fonte', 'esfera', 'valor_min', 'valor_max', 'abertas', 'publicado_desde', 'ordem'];
+const CAMPOS = ['compat', 'aderencia_min', 'q', 'uf', 'modalidade', 'fonte', 'esfera', 'classificacao', 'administracao', 'valor_min', 'valor_max', 'abertas', 'publicado_desde', 'ordem'];
 
 function limparParams(input) {
   const p = {};
@@ -38,7 +38,10 @@ function montarWhere(p, values = []) {
   if (p.uf) w.push(`l.uf = ANY(${add(p.uf)}::text[])`);
   if (p.modalidade) w.push(`l.modalidade_id = ${add(Number(p.modalidade))}`);
   if (p.fonte) w.push(`${add(p.fonte)} = ANY(l.fontes)`);
-  if (p.esfera) w.push(`l.esfera = ${add(p.esfera)}`);
+  const org = (campo) => `(SELECT o.${campo} FROM orgaos o WHERE o.cnpj = l.orgao_cnpj)`;
+  if (p.esfera) w.push(`coalesce(${org('esfera')}, l.esfera) = ${add(p.esfera)}`);
+  if (p.classificacao) w.push(`${org('classificacao')} = ${add(p.classificacao)}`);
+  if (p.administracao) w.push(`${org('administracao')} = ${add(p.administracao)}`);
   if (p.valor_min && moeda(p.valor_min) !== null) w.push(`l.valor_estimado >= ${add(moeda(p.valor_min))}`);
   if (p.valor_max && moeda(p.valor_max) !== null) w.push(`l.valor_estimado <= ${add(moeda(p.valor_max))}`);
   if (p.abertas) w.push('(l.data_encerramento IS NULL OR l.data_encerramento >= now())');

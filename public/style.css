@@ -179,3 +179,5 @@ details.incluir[open] summary { margin-bottom: .8rem; }
 }
 .qr { display: flex; gap: 1.5rem; align-items: center; flex-wrap: wrap; margin: 1rem 0; }
 .qr img { border: 1px solid var(--borda); border-radius: 8px; background: #fff; }
+.lado3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; margin: .5rem 0; }
+.chips.col { flex-direction: column; align-items: flex-start; margin-top: .4rem; }

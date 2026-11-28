@@ -24,7 +24,15 @@
       </select></label>
     <label>Esfera
       <select name="esfera"><option value="">Todas</option>
-        <% for (const e of ['Federal','Estadual','Municipal','Distrital']) { %><option <%= p.esfera === e ? 'selected' : '' %>><%= e %></option><% } %>
+        <% for (const e of LICITANTE.ESFERAS) { %><option <%= p.esfera === e ? 'selected' : '' %>><%= e %></option><% } %>
+      </select></label>
+    <label>Classificação do licitante
+      <select name="classificacao"><option value="">Todas</option>
+        <% for (const e of LICITANTE.CLASSIFICACOES) { %><option <%= p.classificacao === e ? 'selected' : '' %>><%= e %></option><% } %>
+      </select></label>
+    <label>Administração
+      <select name="administracao"><option value="">Todas</option>
+        <% for (const e of LICITANTE.ADMINISTRACOES) { %><option <%= p.administracao === e ? 'selected' : '' %>><%= e %></option><% } %>
       </select></label>
     <label>Valor mín. (R$) <input name="valor_min" value="<%= p.valor_min || '' %>" inputmode="decimal"></label>
     <label>Valor máx. (R$) <input name="valor_max" value="<%= p.valor_max || '' %>" inputmode="decimal"></label>

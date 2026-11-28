@@ -177,6 +177,54 @@ router.post('/plataforma/whatsapp/teste', async (req, res) => {
   res.redirect('/plataforma/whatsapp');
 });
 
+// ---------- Órgãos licitantes (perfil do licitante) ----------
+router.get('/plataforma/orgaos', async (req, res, next) => {
+  try {
+    const q = String(req.query.q || '').trim();
+    const sem = req.query.sem === '1';
+    const v = [];
+    const w = [];
+    if (q) { v.push(`%${q}%`, q.replace(/\D/g, '') || '-'); w.push(`(o.nome ILIKE $1 OR o.cnpj = $2)`); }
+    if (sem) w.push('o.classificacao IS NULL');
+    const { rows } = await db.query(
+      `SELECT o.*, (SELECT count(*)::int FROM licitacoes l WHERE l.orgao_cnpj = o.cnpj) AS licitacoes
+         FROM orgaos o ${w.length ? 'WHERE ' + w.join(' AND ') : ''} ORDER BY licitacoes DESC, o.nome LIMIT 200`, v);
+    const { rows: [tot] } = await db.query(
+      `SELECT count(*)::int AS n, count(*) FILTER (WHERE fonte = 'receita')::int AS receita,
+              count(*) FILTER (WHERE fonte = 'manual')::int AS manual, count(*) FILTER (WHERE classificacao IS NULL)::int AS sem
+         FROM orgaos`);
+    res.render('orgaos', { orgaos: rows, q, sem, tot });
+  } catch (e) { next(e); }
+});
+
+router.post('/plataforma/orgaos/:cnpj', async (req, res, next) => {
+  try {
+    const lic = require('../licitante');
+    const val = (x, lista) => (lista.includes(x) ? x : null);
+    const { rows: [o] } = await db.query('SELECT nome FROM orgaos WHERE cnpj = $1', [req.params.cnpj]);
+    if (!o) return res.redirect('/plataforma/orgaos');
+    await lic.salvar(req.params.cnpj, o.nome, {
+      classificacao: val(req.body.classificacao, lic.CLASSIFICACOES), esfera: val(req.body.esfera, lic.ESFERAS),
+      administracao: val(req.body.administracao, lic.ADMINISTRACOES), fonte: 'manual',
+    });
+    require('../aderencia').pontuar({}).catch((e) => console.error('[aderencia]', e.message));
+    flash(req, 'ok', `Classificação de ${o.nome} salva.`);
+    res.redirect(`/plataforma/orgaos?q=${encodeURIComponent(String(req.body.q || ''))}`);
+  } catch (e) { next(e); }
+});
+
+router.post('/plataforma/orgaos-classificar', async (req, res, next) => {
+  try {
+    const lic = require('../licitante');
+    const aderencia = require('../aderencia');
+    // Pelo nome agora (rápido); a consulta à Receita continua em segundo plano.
+    const r = await lic.enriquecer({ limite: 0 });
+    lic.enriquecer({ limite: 40, log: console.log }).then(() => aderencia.pontuar({})).catch((e) => console.error('[licitante]', e.message));
+    flash(req, 'ok', `${r.novos} órgão(s) novo(s) classificado(s) pelo nome. A consulta da natureza jurídica na Receita continua em segundo plano.`);
+    res.redirect('/plataforma/orgaos');
+  } catch (e) { next(e); }
+});
+
 // ---------- Empresas ----------
 router.get('/plataforma/empresas', async (req, res, next) => {
   try {

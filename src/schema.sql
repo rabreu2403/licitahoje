@@ -369,3 +369,23 @@ CREATE TABLE IF NOT EXISTS irrelevantes (
   UNIQUE (cnpj_id, licitacao_id)
 );
 CREATE INDEX IF NOT EXISTS irrelevantes_company ON irrelevantes (company_id, criado_em DESC);
+
+-- Perfil do licitante: classificação de cada órgão (por CNPJ) e preferências da empresa.
+CREATE TABLE IF NOT EXISTS orgaos (
+  cnpj               TEXT PRIMARY KEY,
+  nome               TEXT,
+  classificacao      TEXT,
+  esfera             TEXT,
+  administracao      TEXT,
+  fonte              TEXT,               -- receita | nome | manual
+  natureza_codigo    TEXT,
+  natureza_descricao TEXT,
+  consultado_em      TIMESTAMPTZ,
+  tentativas         INTEGER NOT NULL DEFAULT 0,
+  criado_em          TIMESTAMPTZ NOT NULL DEFAULT now(),
+  atualizado_em      TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS licitacoes_orgao_cnpj ON licitacoes (orgao_cnpj);
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS licitante_classificacoes TEXT[] NOT NULL DEFAULT '{}';
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS licitante_esferas TEXT[] NOT NULL DEFAULT '{}';
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS licitante_administracoes TEXT[] NOT NULL DEFAULT '{}';

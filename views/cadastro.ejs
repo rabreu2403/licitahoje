@@ -18,6 +18,10 @@
       </label>
     </fieldset>
     <fieldset>
+      <legend>Perfil do licitante (opcional)</legend>
+      <%- include('partials/perfil-licitante', { sel: v.licitante || {} }) %>
+    </fieldset>
+    <fieldset>
       <legend>Administrador</legend>
       <label>Seu nome <input name="nome" value="<%= v.nome || '' %>" required></label>
       <label>E-mail <input type="email" name="email" value="<%= v.email || '' %>" required autocomplete="username"></label>

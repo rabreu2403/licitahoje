@@ -5,6 +5,7 @@
     <span class="tag"><%= it.modalidade || 'Modalidade não informada' %></span>
     <% if (it.uf) { %><span class="tag claro"><%= it.municipio ? it.municipio + '/' : '' %><%= it.uf %></span><% } %>
     <% if (pz) { %><span class="tag <%= pz.cls %>"><%= pz.txt %></span><% } %>
+    <% if (it.org_classificacao) { %><span class="tag claro" title="Perfil do licitante"><%= LICITANTE.rotulo({ classificacao: it.org_classificacao, esfera: it.org_esfera, administracao: it.org_administracao }) %></span><% } %>
     <% if (it.fav_status) { %><span class="tag fav">★ <%= STATUS[it.fav_status] %></span><% } %>
   </div>
   <h3><a href="/licitacoes/<%= it.id %>"><%= resumo(it.objeto, 260) || 'Sem descrição' %></a></h3>

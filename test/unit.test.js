@@ -109,3 +109,29 @@ test('aprendizado: edital parecido com um rejeitado recebe nota 1; termo fraco p
   const fraco = { ...PG, genericas: new Set([require('../src/aderencia').raiz('software')]) };
   assert.ok(calcularNota({ objeto: 'Aquisição de licenças de software antivírus' }, fraco).nota <= 2);
 });
+
+// ---- Perfil do licitante ----
+const licitante = require('../src/licitante');
+test('licitante: classifica pela natureza jurídica da Receita', () => {
+  const c = (descricao, nome, esferaPncp) => licitante.classificar({ nome, esferaPncp, receita: { natureza_descricao: descricao } });
+  assert.deepStrictEqual(licitante.rotulo(c('Empresa Pública', 'EMPRESA BRASILEIRA DE PESQUISA AGROPECUARIA', 'Federal')), 'Empresa Pública · Federal · Indireta');
+  assert.strictEqual(licitante.rotulo(c('Sociedade de Economia Mista', 'PETROLEO BRASILEIRO S A PETROBRAS', null)), 'Sociedade de Economia Mista · Federal · Indireta');
+  assert.strictEqual(licitante.rotulo(c('Órgão Público do Poder Judiciário Federal', 'TRIBUNAL REGIONAL DO TRABALHO DA 2A REGIAO', 'Federal')), 'Órgão Público · Federal · Direta');
+  assert.strictEqual(licitante.rotulo(c('Serviço Social Autônomo', 'SERVICO SOCIAL DA INDUSTRIA - SESI', null)), 'Serviço Social Autônomo (Sistema S) · Paraestatal · Não integra (Terceiro Setor)');
+  assert.strictEqual(licitante.rotulo(c('Autarquia Federal', 'UNIVERSIDADE FEDERAL DE ALFENAS', 'Federal')), 'Autarquia · Federal · Indireta');
+  assert.strictEqual(licitante.rotulo(c('Órgão Público do Poder Executivo Municipal', 'MUNICIPIO DE CAMPINAS', 'Municipal')), 'Órgão Público · Municipal · Direta');
+});
+test('licitante: classificação provisória pelo nome', () => {
+  assert.strictEqual(licitante.rotulo(licitante.classificar({ nome: 'BANCO NACIONAL DE DESENVOLVIMENTO ECONOMICO E SOCIAL', esferaPncp: 'Federal' })), 'Empresa Pública · Federal · Indireta');
+  assert.strictEqual(licitante.rotulo(licitante.classificar({ nome: 'SERVICO NACIONAL DE APRENDIZAGEM INDUSTRIAL' })), 'Serviço Social Autônomo (Sistema S) · Paraestatal · Não integra (Terceiro Setor)');
+  assert.strictEqual(licitante.classificar({ nome: 'PREFEITURA MUNICIPAL DE SANTOS', esferaPncp: 'Municipal' }).administracao, 'Direta');
+  assert.strictEqual(licitante.classificar({ nome: 'HOSPITAL XPTO' }).classificacao, null);
+});
+test('licitante: fora do perfil recebe nota 1; desconhecido não penaliza', () => {
+  const pf = { ...P, licitante: { classificacoes: [], esferas: ['Federal'], administracoes: ['Direta'] } };
+  const fora = calcularNota({ objeto: 'Aquisição de notebooks', licitante: { classificacao: 'Empresa Pública', esfera: 'Federal', administracao: 'Indireta' } }, pf);
+  assert.strictEqual(fora.nota, 1);
+  assert.match(fora.motivo, /fora do perfil/);
+  assert.strictEqual(calcularNota({ objeto: 'Aquisição de notebooks', licitante: { classificacao: 'Órgão Público', esfera: 'Federal', administracao: 'Direta' } }, pf).nota, 4);
+  assert.strictEqual(calcularNota({ objeto: 'Aquisição de notebooks', licitante: {} }, pf).nota, 4);
+});
