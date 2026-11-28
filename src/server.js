@@ -43,8 +43,11 @@ app.use(require('./routes/processo'));
 app.use((req, res) => res.status(404).render('erro', { titulo: 'Página não encontrada', mensagem: 'O endereço acessado não existe.' }));
 // eslint-disable-next-line no-unused-vars
 app.use((err, req, res, next) => {
-  console.error(err);
-  res.status(500).render('erro', { titulo: 'Erro inesperado', mensagem: 'Algo deu errado. Tente novamente em instantes.' });
+  const codigo = require('crypto').randomBytes(3).toString('hex');
+  console.error(`[erro ${codigo}] ${req.method} ${req.originalUrl}`, err);
+  // Para o administrador da plataforma, mostra o detalhe técnico (ajuda a diagnosticar sem abrir o console).
+  const detalhe = req.user && req.user.is_platform_admin ? String(err && (err.stack || err.message) || err).split('\n').slice(0, 6).join('\n') : null;
+  res.status(500).render('erro', { titulo: 'Erro inesperado', mensagem: `Algo deu errado. Tente novamente em instantes. (código ${codigo})`, detalhe });
 });
 
 (async () => {

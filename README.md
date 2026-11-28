@@ -139,3 +139,14 @@ scripts/               sync, catalogo, migrate, seed-demo
 - As APIs públicas (PNCP, Compras.gov.br, in.gov.br) oscilam bastante. Os conectores tentam de novo automaticamente, e o histórico fica em **Plataforma → Sincronização**.
 - Os nomes de campos da API do catálogo CATMAT/CATSER variam entre versões. Se a importação vier vazia, veja o console do Replit e ajuste os campos em `src/catalogo.js`.
 - Sempre confira o edital na fonte oficial antes de participar.
+
+## Atualizar no Replit
+
+No Replit, abra **Tools → Shell** e rode:
+
+```
+npm run atualizar
+```
+
+O comando baixa a versão mais recente do GitHub, descartando alterações locais (`git fetch` + `git reset --hard origin/main`), e reinstala as dependências (`npm ci`). **Depois, pare e rode o app de novo (Stop/Run)**. Sem reiniciar, o servidor continua com o código antigo, enquanto as telas já usam o novo, e aparecem erros como "Página não encontrada" ou "Erro inesperado".
+
