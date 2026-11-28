@@ -1,4 +1,18 @@
 </main>
+<% if (locals.user) { %>
+<details class="ajuda-flutuante">
+  <summary title="Ajuda: dúvidas, sugestões e erros" aria-label="Ajuda">?<% const nAj = (locals.ajudaNovas || 0) + (locals.suporteNovas || 0); if (nAj) { %><span class="badge"><%= nAj %></span><% } %></summary>
+  <div class="ajuda-menu">
+    <strong>Como podemos ajudar?</strong>
+    <a href="/ajuda/novo?tipo=duvida&pagina=<%= encodeURIComponent(path) %>">❓ Tirar uma dúvida</a>
+    <a href="/ajuda/novo?tipo=sugestao&pagina=<%= encodeURIComponent(path) %>">💡 Sugerir uma funcionalidade</a>
+    <a href="/ajuda/novo?tipo=erro&pagina=<%= encodeURIComponent(path) %>">🐞 Reportar um erro</a>
+    <a href="/ajuda">📥 Meus chamados<% if (locals.ajudaNovas) { %> <span class="badge"><%= ajudaNovas %></span><% } %></a>
+    <% if (locals.ehSuporte) { %><a href="/suporte">🎧 Fila do suporte<% if (locals.suporteNovas) { %> <span class="badge"><%= suporteNovas %></span><% } %></a><% } %>
+  </div>
+</details>
+<script src="/static/ajuda.js" defer></script>
+<% } %>
 <footer class="wrap rodape">Dados públicos: PNCP, Compras.gov.br, Diário Oficial da União e outras fontes cadastradas. Sempre confira o edital na fonte oficial.</footer>
 </body>
 </html>

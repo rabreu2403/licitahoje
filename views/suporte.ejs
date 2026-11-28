@@ -1,0 +1,43 @@
+<%- include('partials/header', { titulo: 'Suporte' }) %>
+<h1>Fila do suporte</h1>
+<form method="get" action="/suporte" class="form inline filtros-suporte">
+  <label>Situação <select name="status">
+    <option value="pendentes" <%= filtro.status === 'pendentes' ? 'selected' : '' %>>Pendentes (não resolvidos)</option>
+    <% for (const [k, t] of Object.entries(STATUS)) { %><option value="<%= k %>" <%= filtro.status === k ? 'selected' : '' %>><%= t %></option><% } %>
+    <option value="todos" <%= filtro.status === 'todos' ? 'selected' : '' %>>Todos</option></select></label>
+  <label>Tipo <select name="tipo"><option value="">Todos</option>
+    <% for (const [k, t] of Object.entries(TIPOS)) { %><option value="<%= k %>" <%= filtro.tipo === k ? 'selected' : '' %>><%= t %></option><% } %></select></label>
+  <button class="btn sec">Filtrar</button>
+</form>
+<% if (!chamados.length) { %><div class="card vazio">Nenhum chamado nesta lista.</div><% } %>
+<div class="lista">
+<% for (const c of chamados) { %>
+  <a class="card linha chamado-item <%= c.nova ? 'nova' : '' %>" href="/suporte/<%= c.id %>">
+    <div>
+      <h3><% if (c.nova) { %><span class="badge">nova</span> <% } %>#<%= c.id %> · <%= c.assunto %></h3>
+      <p class="muted"><small><%= TIPOS[c.tipo] %> · <%= c.autor || '—' %> (<%= c.empresa %>) · <%= c.mensagens %> mensagem(ns) · atualizado em <%= dataHora(c.atualizado_em) %></small></p>
+    </div>
+    <span class="tag st-<%= c.status %>"><%= STATUS[c.status] %></span>
+  </a>
+<% } %>
+</div>
+
+<% if (user.is_platform_admin) { %>
+<section class="card" id="equipe" style="margin-top:1.5rem">
+  <h2>Equipe de suporte</h2>
+  <p class="muted">Administradores da plataforma sempre veem a fila. Inclua outras pessoas pelo e-mail de login delas.</p>
+  <ul>
+  <% for (const p of equipe) { %>
+    <li><%= p.name %> · <%= p.email %> <small class="muted">(<%= p.empresa %>)</small>
+      <% if (p.is_platform_admin) { %><small class="muted">· administrador da plataforma</small><% } else { %>
+      <form method="post" action="/suporte/equipe" style="display:inline"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="remover" value="<%= p.id %>"><button class="link perigo">remover</button></form><% } %></li>
+  <% } %>
+  </ul>
+  <form method="post" action="/suporte/equipe" class="form inline">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <input name="email" type="email" placeholder="e-mail do usuário" required>
+    <button class="btn sec">Incluir no suporte</button>
+  </form>
+</section>
+<% } %>
+<%- include('partials/footer') %>

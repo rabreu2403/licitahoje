@@ -395,3 +395,42 @@ ALTER TABLE companies ADD COLUMN IF NOT EXISTS palavras_especiais TEXT[] NOT NUL
 ALTER TABLE aderencias ADD COLUMN IF NOT EXISTS especiais TEXT[] NOT NULL DEFAULT '{}';
 ALTER TABLE aderencias ADD COLUMN IF NOT EXISTS verificar BOOLEAN NOT NULL DEFAULT false;
 CREATE INDEX IF NOT EXISTS aderencias_verificar_idx ON aderencias (company_id) WHERE verificar;
+
+-- Central de ajuda: dúvidas, sugestões e reporte de erros, respondidos pela equipe de suporte da plataforma.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS is_suporte BOOLEAN NOT NULL DEFAULT false;
+CREATE TABLE IF NOT EXISTS chamados (
+  id               SERIAL PRIMARY KEY,
+  company_id       INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  user_id          INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  tipo             TEXT NOT NULL CHECK (tipo IN ('duvida', 'sugestao', 'erro')),
+  assunto          TEXT NOT NULL,
+  status           TEXT NOT NULL DEFAULT 'aberto' CHECK (status IN ('aberto', 'em_andamento', 'respondido', 'resolvido')),
+  pagina           TEXT,
+  navegador        TEXT,
+  criado_em        TIMESTAMPTZ NOT NULL DEFAULT now(),
+  atualizado_em    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  lido_usuario_em  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  lido_suporte_em  TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS chamados_usuario ON chamados (user_id, atualizado_em DESC);
+CREATE INDEX IF NOT EXISTS chamados_fila ON chamados (status, atualizado_em DESC);
+CREATE TABLE IF NOT EXISTS chamado_mensagens (
+  id          SERIAL PRIMARY KEY,
+  chamado_id  INTEGER NOT NULL REFERENCES chamados(id) ON DELETE CASCADE,
+  user_id     INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  do_suporte  BOOLEAN NOT NULL DEFAULT false,
+  texto       TEXT NOT NULL DEFAULT '',
+  criado_em   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS chamado_mensagens_chamado ON chamado_mensagens (chamado_id, criado_em);
+CREATE TABLE IF NOT EXISTS chamado_anexos (
+  id           SERIAL PRIMARY KEY,
+  chamado_id   INTEGER NOT NULL REFERENCES chamados(id) ON DELETE CASCADE,
+  mensagem_id  INTEGER NOT NULL REFERENCES chamado_mensagens(id) ON DELETE CASCADE,
+  nome         TEXT NOT NULL,
+  tipo         TEXT NOT NULL,
+  tamanho      INTEGER NOT NULL,
+  dados        BYTEA NOT NULL,
+  criado_em    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS chamado_anexos_msg ON chamado_anexos (mensagem_id);
