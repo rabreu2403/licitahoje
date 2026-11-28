@@ -1,0 +1,21 @@
+<%- include('partials/header', { titulo: 'Ajuda' }) %>
+<h1>Ajuda</h1>
+<p class="muted">Tire dúvidas, sugira funcionalidades ou reporte erros. A equipe de suporte responde aqui mesmo; o ícone <strong>?</strong> no canto da tela e o menu Ajuda mostram quando há mensagem nova.</p>
+<div class="acoes" style="justify-content:flex-start;margin-bottom:1rem">
+  <a class="btn" href="/ajuda/novo?tipo=duvida">❓ Tirar dúvida</a>
+  <a class="btn sec" href="/ajuda/novo?tipo=sugestao">💡 Sugerir</a>
+  <a class="btn sec" href="/ajuda/novo?tipo=erro">🐞 Reportar erro</a>
+</div>
+<% if (!chamados.length) { %><div class="card vazio">Você ainda não abriu nenhum chamado.</div><% } %>
+<div class="lista">
+<% for (const c of chamados) { %>
+  <a class="card linha chamado-item <%= c.nova ? 'nova' : '' %>" href="/ajuda/<%= c.id %>">
+    <div>
+      <h3><% if (c.nova) { %><span class="badge">nova</span> <% } %>#<%= c.id %> · <%= c.assunto %></h3>
+      <p class="muted"><small><%= TIPOS[c.tipo] %> · <%= c.mensagens %> mensagem(ns) · atualizado em <%= dataHora(c.atualizado_em) %></small></p>
+    </div>
+    <span class="tag st-<%= c.status %>"><%= STATUS[c.status] %></span>
+  </a>
+<% } %>
+</div>
+<%- include('partials/footer') %>

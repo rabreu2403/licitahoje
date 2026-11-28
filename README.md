@@ -151,3 +151,12 @@ npm run atualizar
 
 O comando baixa a versão mais recente do GitHub, descartando alterações locais (`git fetch` + `git reset --hard origin/main`), e reinstala as dependências (`npm ci`). **Depois, pare e rode o app de novo (Stop/Run)**. Sem reiniciar, o servidor continua com o código antigo, enquanto as telas já usam o novo, e aparecem erros como "Página não encontrada" ou "Erro inesperado".
 
+
+## Ajuda e suporte
+
+- O ícone **?** no canto inferior direito (em todas as telas) abre: tirar dúvida, sugerir funcionalidade, reportar erro e "Meus chamados".
+- O chamado aceita texto e prints colados com Ctrl+V (ou arquivos escolhidos/arrastados): até 6 arquivos de 8 MB, guardados no PostgreSQL.
+- A conversa de cada chamado fica em **Ajuda**. Quando o suporte responde, o menu Ajuda e o ícone **?** mostram um contador vermelho.
+- **Suporte** (menu visível para a equipe): fila com filtros por situação e tipo, chamados com mensagem nova no topo, resposta com prints e mudança de situação (Aberto, Em andamento, Respondido, Resolvido).
+- Administradores da plataforma fazem parte do suporte e podem incluir outras pessoas pelo e-mail em Suporte → Equipe de suporte.
+- Na tela "Erro inesperado" há o link "Reportar este erro ao suporte", que já leva o código do erro e a página.

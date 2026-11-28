@@ -3,6 +3,6 @@
   <h1><%= titulo %></h1>
   <p><%= mensagem %></p>
   <% if (locals.detalhe) { %><details open><summary class="muted"><small>Detalhe técnico (visível só para o administrador da plataforma)</small></summary><pre class="pre"><%= locals.detalhe %></pre></details><% } %>
-  <p><a href="/">Voltar ao início</a></p>
+  <p><a href="/">Voltar ao início</a><% if (locals.codigo && locals.user) { %> · <a href="/ajuda/novo?tipo=erro&codigo=<%= encodeURIComponent(codigo) %>&pagina=<%= encodeURIComponent(locals.paginaErro || '') %>">Reportar este erro ao suporte</a><% } %></p>
 </section>
 <%- include('partials/footer') %>

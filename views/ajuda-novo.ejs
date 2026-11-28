@@ -1,0 +1,18 @@
+<%- include('partials/header', { titulo: 'Novo chamado' }) %>
+<p><a href="/ajuda" class="muted">« Meus chamados</a></p>
+<h1>Como podemos ajudar?</h1>
+<form method="post" action="/ajuda/novo?_csrf=<%= csrf %>" enctype="multipart/form-data" class="form card ajuda-form">
+  <fieldset class="tipos">
+    <% for (const [k, t] of Object.entries(TIPOS)) { %>
+      <label class="tipo-op"><input type="radio" name="tipo" value="<%= k %>" <%= k === tipo ? 'checked' : '' %>> <span><%= { duvida: '❓', sugestao: '💡', erro: '🐞' }[k] %> <%= t %></span></label>
+    <% } %>
+  </fieldset>
+  <label>Assunto <input name="assunto" maxlength="200" placeholder="Resumo em poucas palavras"></label>
+  <label>Explique
+    <textarea name="texto" rows="7" class="colar" placeholder="<%= tipo === 'erro' ? 'O que você fez, o que esperava e o que aconteceu. Cole aqui um print da tela.' : tipo === 'sugestao' ? 'Qual funcionalidade você gostaria e como ela ajudaria no seu trabalho.' : 'Qual é a sua dúvida?' %>"><%= codigo ? `Erro na página ${pagina} (código ${codigo}).\n\n` : '' %></textarea></label>
+  <%- include('partials/anexos-campo') %>
+  <input type="hidden" name="pagina" value="<%= pagina %>">
+  <% if (pagina) { %><p class="muted"><small>Página de onde você veio: <%= pagina %></small></p><% } %>
+  <div class="acoes"><button class="btn">Enviar ao suporte</button></div>
+</form>
+<%- include('partials/footer') %>

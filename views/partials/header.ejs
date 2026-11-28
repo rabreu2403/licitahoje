@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title><%= typeof titulo !== 'undefined' && titulo ? titulo + ' · ' : '' %>licitahoje</title>
   <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/ajuda.css">
 </head>
 <body>
 <header class="topo">
@@ -18,6 +19,8 @@
       <a href="/filtros" class="<%= path.startsWith('/filtros') ? 'on' : '' %>">Buscas salvas</a>
       <a href="/empresa/perfil" class="<%= path.startsWith('/empresa/perfil') ? 'on' : '' %>">Perfil</a>
       <% if (user.role === 'admin') { %><a href="/empresa/usuarios" class="<%= path.startsWith('/empresa/usuarios') ? 'on' : '' %>">Usuários</a><% } %>
+      <a href="/ajuda" class="<%= path.startsWith('/ajuda') ? 'on' : '' %>">Ajuda<% if (locals.ajudaNovas) { %> <span class="badge" title="mensagens novas do suporte"><%= ajudaNovas %></span><% } %></a>
+      <% if (locals.ehSuporte) { %><a href="/suporte" class="<%= path.startsWith('/suporte') ? 'on' : '' %>">Suporte<% if (locals.suporteNovas) { %> <span class="badge" title="chamados com mensagem nova"><%= suporteNovas %></span><% } %></a><% } %>
       <% if (user.is_platform_admin) { %><a href="/plataforma/fontes" class="<%= path.startsWith('/plataforma') ? 'on' : '' %>">Plataforma</a><% } %>
     </nav>
     <div class="quem">

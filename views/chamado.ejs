@@ -1,0 +1,39 @@
+<%- include('partials/header', { titulo: `Chamado #${c.id}` }) %>
+<p><a href="<%= modoSuporte ? '/suporte' : '/ajuda' %>" class="muted">« <%= modoSuporte ? 'Fila do suporte' : 'Meus chamados' %></a></p>
+<h1>#<%= c.id %> · <%= c.assunto %></h1>
+<p class="muted"><%= TIPOS[c.tipo] %> · <span class="tag st-<%= c.status %>"><%= STATUS[c.status] %></span> · aberto em <%= dataHora(c.criado_em) %>
+  <% if (modoSuporte) { %> · por <strong><%= c.autor || '—' %></strong> (<%= c.autor_email || '' %>, <%= c.empresa %>)<% } %>
+  <% if (c.pagina) { %> · página: <a href="<%= c.pagina.startsWith('/') ? c.pagina : '#' %>"><%= c.pagina %></a><% } %></p>
+<% if (modoSuporte && c.navegador) { %><p class="muted"><small>Navegador: <%= c.navegador %></small></p><% } %>
+
+<div class="conversa">
+<% for (const m of msgs) { %>
+  <div class="msg <%= m.do_suporte ? 'suporte' : 'usuario' %>">
+    <div class="msg-topo"><strong><%= m.do_suporte ? 'Suporte licitahoje' + (modoSuporte && m.autor ? ` (${m.autor})` : '') : (m.autor || 'Usuário') %></strong> <small class="muted"><%= dataHora(m.criado_em) %></small></div>
+    <% if (m.texto) { %><div class="msg-texto"><%= m.texto %></div><% } %>
+    <% if (m.anexos.length) { %><div class="msg-anexos"><% for (const a of m.anexos) { %>
+      <% if (a.imagem) { %><a href="/ajuda/anexos/<%= a.id %>" target="_blank" rel="noopener"><img src="/ajuda/anexos/<%= a.id %>" alt="<%= a.nome %>" loading="lazy"></a>
+      <% } else { %><a class="chip" href="/ajuda/anexos/<%= a.id %>">📎 <%= a.nome %></a><% } %>
+    <% } %></div><% } %>
+  </div>
+<% } %>
+</div>
+<span id="fim"></span>
+
+<form method="post" action="<%= modoSuporte ? '/suporte' : '/ajuda' %>/<%= c.id %>/responder?_csrf=<%= csrf %>" enctype="multipart/form-data" class="form card ajuda-form">
+  <label><%= modoSuporte ? 'Responder ao usuário' : (c.status === 'resolvido' ? 'Escrever de novo (reabre o chamado)' : 'Responder') %>
+    <textarea name="texto" rows="4" class="colar" placeholder="Escreva sua mensagem. Você pode colar prints com Ctrl+V."></textarea></label>
+  <%- include('partials/anexos-campo') %>
+  <div class="acoes">
+    <% if (modoSuporte) { %>
+      <label class="inline">Situação
+        <select name="status"><option value="">Respondido (padrão ao enviar mensagem)</option>
+          <% for (const [k, t] of Object.entries(STATUS)) { %><option value="<%= k %>"><%= t %></option><% } %></select></label>
+    <% } %>
+    <button class="btn">Enviar</button>
+  </div>
+</form>
+<% if (!modoSuporte && c.status !== 'resolvido') { %>
+  <form method="post" action="/ajuda/<%= c.id %>/resolvido"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="link">Minha dúvida foi resolvida: encerrar chamado</button></form>
+<% } %>
+<%- include('partials/footer') %>
