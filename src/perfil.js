@@ -161,9 +161,13 @@ function compatWhere(perfil, values) {
 
 // Quais palavras do perfil aparecem no texto (para destacar na lista).
 function termosEncontrados(texto, palavras) {
-  const t = sem(texto);
-  const raiz = (w) => sem(w).slice(0, Math.max(4, sem(w).length - 2)); // aproximação do radical
-  return (palavras || []).filter((p) => sem(p).split(/\s+/).filter((w) => w.length > 2).every((w) => t.includes(raiz(w))));
+  // Palavra inteira (com plural/gênero), nunca pedaço de outra palavra.
+  const { raiz } = require('./aderencia');
+  const t = new Set(sem(texto).split(/[^a-z0-9]+/).filter(Boolean).map(raiz));
+  return (palavras || []).filter((p) => {
+    const ws = sem(p).split(/[^a-z0-9]+/).filter((w) => w.length > 2);
+    return ws.length && ws.every((w) => t.has(raiz(w)));
+  });
 }
 
 module.exports = {

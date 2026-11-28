@@ -191,3 +191,23 @@ test('combinações de palavras: todas as partes em qualquer parte do texto', ()
   // Palavra de exclusão continua valendo.
   assert.equal(calcularNota({ objeto: 'Switch gerenciável PoE para a marinha', uf: 'SP' }, { ...base, excluir: ['marinha'] }).nota, 1);
 });
+
+test('palavra inteira: "SAP" casa "Sistema SAP." mas não "SAPATO"', () => {
+  const { radicais, contem, raiz, formas, prefixQuery } = require('../src/aderencia');
+  for (const t of ['Sistema SAP.', 'Sistema SAP,', 'Sistema SAP ', 'licença do sap']) assert.ok(contem(radicais(t), 'SAP'), t);
+  for (const t of ['Sistema SAPATO ', 'sapatos de segurança', 'SAPUCAIA']) assert.ok(!contem(radicais(t), 'SAP'), t);
+  // Plural, gênero e acento continuam tolerados, sempre palavra inteira.
+  const pares = [['notebooks', 'notebook'], ['computadores', 'computador'], ['gerenciáveis', 'gerenciável'], ['escolas', 'escola'],
+    ['manutenções', 'manutenção'], ['switches', 'switch'], ['MERENDA', 'merenda'], ['papéis', 'papel']];
+  for (const [a, b] of pares) assert.equal(raiz(a), raiz(b), `${a} ~ ${b}`);
+  assert.notEqual(raiz('notebook'), raiz('note'));
+  assert.ok(!contem(radicais('Aquisição de notebooks'), 'note'));
+  // Consulta SQL só com palavras inteiras (sem ":*").
+  assert.ok(!prefixQuery(['sap']).includes(':*'));
+  assert.ok(formas('computador').includes('computadores'));
+  assert.ok(formas('manutenção').includes('manutencoes'));
+  assert.equal(prefixQuery(['sap', 'erp'], '&'), '(sap | saps) & (erp | erps)');
+  // Exclusão também é por palavra inteira.
+  const P0 = { palavras: ['sapato de segurança'], excluir: ['sap'], ufs: [], cnaes: [], especiais: [], combinacoes: [] };
+  assert.notEqual(calcularNota({ objeto: 'Aquisição de sapato de segurança', uf: 'SP' }, P0).nota, 1);
+});

@@ -35,12 +35,15 @@ function montarWhere(p, values = []) {
   const add = (v) => { values.push(v); return `$${values.length}`; };
   if (p.q) {
     const a = add(p.q);
-    const b = add(`%${p.q}%`);
-    // Também casa por prefixo sem acento (todas as palavras): "manutencao predial" ~ "manutenção predial".
+    // Palavra inteira, sem acento, com plural/gênero (todas as palavras): "SAP" acha "Sistema SAP." mas não "SAPATO".
     const { prefixQuery, tokens } = require('./aderencia');
-    const pq = prefixQuery(tokens(p.q)).replace(/ \| /g, ' & ');
+    const { sem } = require('./sources/text');
+    const pq = prefixQuery(tokens(p.q), '&');
     const c = pq ? ` OR l.busca_simples @@ to_tsquery('simple', ${add(pq)})` : '';
-    w.push(`(l.busca @@ websearch_to_tsquery('portuguese', ${a}) OR l.objeto ILIKE ${b} OR l.orgao_nome ILIKE ${b} OR l.numero_controle_pncp = ${a}${c})`);
+    // Nome do órgão: a expressão digitada como palavra(s) inteira(s).
+    const frase = sem(p.q).replace(/[^a-z0-9]+/g, ' ').trim();
+    const re = frase ? ` OR translate(lower(l.orgao_nome), 'áàâãäéèêëíìîïóòôõöúùûüçñ', 'aaaaaeeeeiiiiooooouuuucn') ~ ${add(`(^|[^a-z0-9])${frase.replace(/ /g, '[^a-z0-9]+')}([^a-z0-9]|$)`)}` : '';
+    w.push(`(l.busca @@ websearch_to_tsquery('portuguese', ${a}) OR l.numero_controle_pncp = ${a}${c}${re})`);
   }
   if (p.uf) w.push(`l.uf = ANY(${add(p.uf)}::text[])`);
   if (p.modalidade) w.push(`l.modalidade_id = ANY(${add(p.modalidade.map(Number))}::int[])`);

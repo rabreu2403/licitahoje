@@ -127,7 +127,7 @@ router.get('/empresa/perfil', async (req, res, next) => {
       ...cnpjs.flatMap((c) => (c.palavras_excluir || []).map((palavra) => ({ palavra, cnpjId: c.id, cnpj: c.razao_social || perfil.formatarCnpj(c.cnpj) }))),
     ];
     for (const x of excluidas.slice(0, 100)) {
-      const q = prefixQuery(tokens(x.palavra)).replace(/ \| /g, ' & ');
+      const q = prefixQuery(tokens(x.palavra), '&');
       x.qtd = q ? (await db.query("SELECT count(*)::int AS n FROM licitacoes WHERE busca_simples @@ to_tsquery('simple', $1)", [q])).rows[0].n : null;
     }
     // Editais marcados como "sem relevância" (um por edital), para desfazer daqui.
