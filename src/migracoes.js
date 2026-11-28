@@ -5,6 +5,12 @@ const { sugerirPalavras } = require('./perfil');
 const { sem } = require('./sources/text');
 
 const MIGRACOES = {
+  // O nome do órgão escrito dentro do objeto deixou de contar para as regras: recalcula todas as notas.
+  async '2026-11-28-nome-orgao-no-objeto'() {
+    await db.query('UPDATE empresa_cnpjs SET pontuado_ate = NULL');
+    require('./aderencia').pontuar({ log: console.log }).catch((e) => console.error('[aderencia]', e.message));
+    return 'recálculo iniciado';
+  },
   // As palavras passaram a casar só inteiras ("SAP" não casa mais "SAPATO"): recalcula todas as notas.
   async '2026-11-28-palavra-inteira'() {
     await db.query('UPDATE empresa_cnpjs SET pontuado_ate = NULL');
