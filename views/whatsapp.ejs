@@ -11,8 +11,8 @@
   <% if (st.erro) { %><p class="perigo"><small><%= st.erro %></small></p><% } %>
   <% if (st.status === 'nao_instalado') { %>
     <div class="flash aviso">
-      <p>O pacote do WhatsApp Web é opcional e ainda não foi instalado. No Replit, abra <strong>Tools → Shell</strong> e rode:</p>
-      <p><code>npm run whatsapp:instalar</code></p>
+      <p>O pacote do WhatsApp Web não está instalado. No Replit, abra <strong>Tools → Shell</strong> e rode:</p>
+      <p><code>npm ci</code></p>
       <p>Depois reinicie o app (Stop/Run). Se o firewall do Replit bloquear a instalação, use um provedor por API (Z-API, Twilio ou Meta) definido em <code>WHATSAPP_PROVIDER</code> nos Secrets.</p>
     </div>
   <% } %>

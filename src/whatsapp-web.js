@@ -11,8 +11,8 @@
  * e novas publicações no Replit. Só UM processo pode usar a sessão por vez: publique como
  * Reserved VM (a sincronização roda dentro do próprio servidor).
  *
- * O pacote @whiskeysockets/baileys é OPCIONAL (não está em package.json, para o app instalar mesmo
- * onde ele é bloqueado). Para usar: npm run whatsapp:instalar
+ * Usa @whiskeysockets/baileys 7 (sem dependências via Git, aceito pelo firewall de pacotes do Replit).
+ * Se o pacote faltar (ex.: removido de package.json), o app segue funcionando sem este provedor.
  */
 const QRCode = require('qrcode');
 const db = require('./db');
@@ -74,7 +74,7 @@ async function carregarBaileys() {
   } catch (e) {
     if (e.code === 'ERR_MODULE_NOT_FOUND' || e.code === 'MODULE_NOT_FOUND') {
       set({ status: 'nao_instalado', qr: null, erro: null });
-      const err = new Error('O pacote do WhatsApp Web não está instalado. No Shell do Replit, rode: npm run whatsapp:instalar');
+      const err = new Error('O pacote do WhatsApp Web não está instalado. No Shell do Replit, rode: npm ci');
       err.naoInstalado = true;
       throw err;
     }

@@ -1,7 +1,6 @@
 'use strict';
-// Garante que o pacote OPCIONAL do WhatsApp Web (Baileys + libsignal do registro npm) funciona:
+// Garante que o pacote do WhatsApp Web (Baileys 7 + libsignal do registro npm) funciona:
 // dois aparelhos fictícios trocam uma mensagem cifrada, sem rede.
-// Só roda quando o pacote está instalado (npm run whatsapp:instalar).
 const test = require('node:test');
 const assert = require('node:assert');
 
@@ -16,7 +15,7 @@ function memoria() {
 let instalado = true;
 try { require.resolve('@whiskeysockets/baileys'); } catch { instalado = false; }
 
-test('WhatsApp Web: Baileys cifra e decifra entre dois aparelhos', { skip: !instalado && 'pacote opcional não instalado (npm run whatsapp:instalar)' }, async () => {
+test('WhatsApp Web: Baileys cifra e decifra entre dois aparelhos', { skip: !instalado && 'pacote não instalado (npm ci)' }, async () => {
   const b = await import('@whiskeysockets/baileys');
   const { makeLibSignalRepository } = await import('@whiskeysockets/baileys/lib/Signal/libsignal.js');
   const logger = { child: () => logger, trace() {}, debug() {}, info() {}, warn() {}, error() {}, level: 'silent' };

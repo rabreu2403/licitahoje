@@ -10,11 +10,11 @@
     "sync": "node scripts/sync.js",
     "seed:demo": "node scripts/seed-demo.js",
     "test": "node --test test/*.test.js",
-    "catalogo": "node scripts/catalogo.js",
-    "whatsapp:instalar": "npm install --no-save @whiskeysockets/baileys@7.0.0-rc14"
+    "catalogo": "node scripts/catalogo.js"
   },
   "license": "UNLICENSED",
   "dependencies": {
+    "@whiskeysockets/baileys": "7.0.0-rc14",
     "bcryptjs": "^3.0.3",
     "connect-pg-simple": "^10.0.0",
     "ejs": "^3.1.10",
