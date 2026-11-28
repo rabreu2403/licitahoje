@@ -1,6 +1,6 @@
 <%- include('partials/header', { titulo: 'Perfil da empresa' }) %>
 <% const admin = user.role === 'admin'; const UFS = ['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG','PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO']; %>
-<h1>Perfil de busca · <%= empresa.name %></h1>
+<h1>Perfil de oportunidades · <%= empresa.name %></h1>
 <p class="muted">Cada edital recebe uma nota de aderência de 1 (mínima) a 5 (máxima) para cada CNPJ participante, com base nos produtos e serviços do CNPJ (categorias CATMAT/CATSER e palavras-chave). Somente o administrador inclui ou remove CNPJs; qualquer usuário da empresa pode refinar os produtos e serviços.</p>
 
 <section class="card">
@@ -51,6 +51,16 @@
   </form>
 </section>
 <% } %>
+
+<section class="card" id="especiais">
+  <h2><span class="nota especial">★</span> Palavras especiais</h2>
+  <p class="muted">Palavras de grande interesse (uma por linha). Se o edital tiver uma delas <strong>e</strong> um produto/serviço confirmado de um CNPJ, ganha estrela azul e aderência <strong>5+</strong> (e alerta no WhatsApp). Se tiver a palavra mas nenhum produto/serviço confirmado, vai para a lista <a href="/a-verificar">A ser verificado</a>.</p>
+  <form method="post" action="/empresa/perfil/especiais" class="form">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <textarea name="palavras_especiais" rows="4" placeholder="Ex.: inteligência artificial&#10;data center&#10;ata de registro de preços nacional"><%= (empresa.palavras_especiais || []).join('\n') %></textarea>
+    <button class="btn">Salvar palavras especiais</button>
+  </form>
+</section>
 
 <section class="card" id="licitante">
   <h2>Perfil do licitante</h2>

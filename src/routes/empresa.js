@@ -139,6 +139,15 @@ router.post('/empresa/perfil/palavras', async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+router.post('/empresa/perfil/especiais', async (req, res, next) => {
+  try {
+    await db.query('UPDATE companies SET palavras_especiais=$2 WHERE id=$1', [req.user.company_id, perfil.parsePalavras(req.body.palavras_especiais)]);
+    recalcular(req.user.company_id);
+    flash(req, 'ok', 'Palavras especiais salvas. As notas de aderência estão sendo recalculadas.');
+    res.redirect('/empresa/perfil#especiais');
+  } catch (e) { next(e); }
+});
+
 router.post('/empresa/perfil/licitante', async (req, res, next) => {
   try {
     const p = require('../licitante').prefsDoForm(req.body);

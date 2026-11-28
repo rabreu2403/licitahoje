@@ -181,3 +181,7 @@ details.incluir[open] summary { margin-bottom: .8rem; }
 .qr img { border: 1px solid var(--borda); border-radius: 8px; background: #fff; }
 .lado3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; margin: .5rem 0; }
 .chips.col { flex-direction: column; align-items: flex-start; margin-top: .4rem; }
+
+.nota.especial { background: #1d4ed8; color: #fff; }
+.tag.verificar { background: #fff4e5; color: #b54708; }
+.tag.especial-palavra { background: #e0e7ff; color: #1d4ed8; }
