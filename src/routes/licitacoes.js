@@ -64,9 +64,11 @@ router.get('/licitacoes', requireLogin, async (req, res, next) => {
       `SELECT * FROM (
          SELECT l.id, l.objeto, l.modalidade, l.situacao, l.orgao_nome, l.unidade_nome, l.uf, l.municipio, l.valor_estimado,
                 l.data_publicacao, l.data_abertura, l.data_encerramento, l.fontes, l.link, l.numero,
-                f.status AS fav_status, ${NOTA_SQL(ci)} AS nota
+                f.status AS fav_status, ${NOTA_SQL(ci)} AS nota,
+                o.classificacao AS org_classificacao, coalesce(o.esfera, l.esfera) AS org_esfera, o.administracao AS org_administracao
            FROM licitacoes l
            LEFT JOIN favoritos f ON f.licitacao_id = l.id AND f.company_id = $${ci}
+           LEFT JOIN orgaos o ON o.cnpj = l.orgao_cnpj
            ${where}) l
          ORDER BY ${ORDENS[ordem]}
          LIMIT ${POR_PAGINA} OFFSET ${(pagina - 1) * POR_PAGINA}`,
@@ -91,13 +93,20 @@ router.get('/licitacoes/:id', requireLogin, async (req, res, next) => {
         WHERE f.company_id=$1 AND f.licitacao_id=$2`, [req.user.company_id, id]);
     // Nota de aderência para cada CNPJ da empresa (sem registro = nota 1).
     const { rows: notas } = await db.query(
-      `SELECT e.cnpj, e.razao_social, coalesce(a.nota, 1) AS nota, coalesce(a.termos, '{}') AS termos, a.motivo,
+      `SELECT e.id, e.cnpj, e.razao_social, coalesce(a.nota, 1) AS nota, coalesce(a.termos, '{}') AS termos, a.motivo,
               i.criado_em AS irrelevante_em
          FROM empresa_cnpjs e LEFT JOIN aderencias a ON a.cnpj_id = e.id AND a.licitacao_id = $2
          LEFT JOIN irrelevantes i ON i.cnpj_id = e.id AND i.licitacao_id = $2
         WHERE e.company_id = $1 ORDER BY nota DESC, e.id`, [req.user.company_id, id]);
+    // Sem nota gravada (nota 1): explica na hora o motivo.
+    if (notas.some((n) => !n.motivo)) {
+      const ex = await aderencia.explicar(req.user.company_id, id);
+      for (const n of notas) if (!n.motivo && ex.has(n.id)) n.motivo = ex.get(n.id).motivo;
+    }
     const nomes = Object.fromEntries((await listaFontes()).map((f) => [f.slug, f.nome]));
-    res.render('licitacao', { l, fav, STATUS, nomesFontes: nomes, notas, formatarCnpj: perfil.formatarCnpj });
+    const { rows: [org] } = await db.query('SELECT * FROM orgaos WHERE cnpj = $1', [l.orgao_cnpj || '']);
+    const orgao = org ? { ...org, esfera: org.esfera || l.esfera } : null;
+    res.render('licitacao', { l, fav, STATUS, nomesFontes: nomes, notas, formatarCnpj: perfil.formatarCnpj, orgao });
   } catch (e) { next(e); }
 });
 
@@ -225,14 +234,13 @@ async function dadosIrrelevante(req, id) {
        LEFT JOIN irrelevantes i ON i.cnpj_id = e.id AND i.licitacao_id = $2
       WHERE e.company_id = $1 ORDER BY nota DESC, e.id`, [req.user.company_id, id]);
   // Explica também quais palavras de cada termo encontrado são genéricas.
-  const perfis = await aderencia.carregarPerfis(req.user.company_id);
-  await aderencia.marcarGenericas(perfis);
+  const ex = await aderencia.explicar(req.user.company_id, id);
   for (const c of cnpjs) {
-    const p = perfis.find((x) => x.cnpjId === c.id);
-    if (!c.motivo) c.motivo = p ? aderencia.calcularNota(l, p.perfil).motivo : 'Nenhum produto/serviço confirmado do CNPJ aparece no edital.';
-    c.detalhe = c.termos.map((t) => ({ termo: t, genericas: aderencia.tokens(t).filter((w) => aderencia.generica(w, p && p.perfil)) }));
+    const e = ex.get(c.id);
+    if (!c.motivo) c.motivo = e ? e.motivo : 'Nenhum produto/serviço confirmado do CNPJ aparece no edital.';
+    c.detalhe = c.termos.map((t) => ({ termo: t, genericas: aderencia.tokens(t).filter((w) => aderencia.generica(w, e && e.perfil)) }));
   }
-  const noPerfil = new Set(perfis.flatMap((p) => p.perfil.palavras.flatMap(aderencia.tokens)).map(aderencia.raiz));
+  const noPerfil = new Set([...ex.values()].flatMap((e) => e.perfil.palavras.flatMap(aderencia.tokens)).map(aderencia.raiz));
   return { l, cnpjs, sugestoesExcluir: palavrasDoObjeto(l.objeto, noPerfil) };
 }
 

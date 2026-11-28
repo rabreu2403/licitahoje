@@ -52,6 +52,7 @@ router.post('/cadastro', async (req, res, next) => {
     produtos: String(req.body.produtos || ''),
     nome: String(req.body.nome || '').trim(),
     email: String(req.body.email || '').trim().toLowerCase(),
+    licitante: require('../licitante').prefsDoForm(req.body),
   };
   const senha = String(req.body.senha || '');
   let erro = null;
@@ -68,8 +69,10 @@ router.post('/cadastro', async (req, res, next) => {
     const hash = await bcrypt.hash(senha, 10);
     const userId = await db.tx(async (c) => {
       const { rows: [{ n }] } = await c.query('SELECT count(*)::int AS n FROM users');
-      const { rows: [comp] } = await c.query('INSERT INTO companies (name, palavras_chave) VALUES ($1, $2) RETURNING id',
-        [v.empresa, perfil.parsePalavras(v.produtos)]);
+      const { rows: [comp] } = await c.query(
+        `INSERT INTO companies (name, palavras_chave, licitante_classificacoes, licitante_esferas, licitante_administracoes)
+         VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+        [v.empresa, perfil.parsePalavras(v.produtos), v.licitante.classificacoes, v.licitante.esferas, v.licitante.administracoes]);
       for (const cnpj of cnpjs) await c.query('INSERT INTO empresa_cnpjs (company_id, cnpj) VALUES ($1, $2)', [comp.id, cnpj]);
       // O primeiro usuário da instalação também vira administrador da plataforma.
       const plat = n === 0 || config.platformAdmins.includes(v.email);

@@ -11,6 +11,9 @@
   <h1 class="objeto"><%= l.objeto || 'Sem descrição' %></h1>
   <dl class="dados">
     <dt>Órgão</dt><dd><%= l.orgao_nome || '—' %><%= l.orgao_cnpj ? ' (CNPJ ' + l.orgao_cnpj + ')' : '' %></dd>
+    <dt>Perfil do licitante</dt><dd><%= orgao && LICITANTE.rotulo(orgao) ? LICITANTE.rotulo(orgao) : 'Ainda não classificado' %>
+      <% if (orgao && orgao.fonte) { %><small class="muted">(<%= orgao.fonte === 'receita' ? 'natureza jurídica na Receita: ' + (orgao.natureza_descricao || orgao.natureza_codigo) : orgao.fonte === 'manual' ? 'corrigido manualmente' : 'provisório, pelo nome do órgão' %>)</small><% } %>
+      <% if (orgao && user && user.is_platform_admin) { %><a class="muted" href="/plataforma/orgaos?q=<%= l.orgao_cnpj %>"><small>corrigir</small></a><% } %></dd>
     <dt>Unidade</dt><dd><%= l.unidade_nome || '—' %></dd>
     <dt>Local</dt><dd><%= [l.municipio, l.uf].filter(Boolean).join('/') || '—' %><%= l.esfera ? ' · ' + l.esfera : '' %></dd>
     <dt>Número / processo</dt><dd><%= l.numero || '—' %><%= l.processo ? ' · Processo ' + l.processo : '' %></dd>

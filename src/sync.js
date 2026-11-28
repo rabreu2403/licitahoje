@@ -94,6 +94,7 @@ async function runSync({ sources, log = console.log } = {}) {
     }
     // Depois da coleta: calcula a aderência dos editais novos para cada CNPJ e envia os alertas de WhatsApp.
     try {
+      resumo.licitantes = await require('./licitante').enriquecer({ log }).catch((e) => { log(`[licitante] ${e.message}`); return null; });
       resumo.aderencias = await aderencia.pontuar({ log });
       resumo.alertas = await alertas.enviarAlertas({ log });
     } catch (e) {

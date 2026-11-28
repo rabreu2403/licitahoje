@@ -26,7 +26,9 @@ app.use(session({
   name: 'licitahoje.sid',
   cookie: { httpOnly: true, sameSite: 'lax', secure: config.isProd, maxAge: 1000 * 60 * 60 * 24 * 7 },
 }));
-app.use((req, res, next) => { Object.assign(res.locals, fmt, { allowSignup: config.allowSignup }); next(); });
+const licitante = require('./licitante');
+const LICITANTE = { CLASSIFICACOES: licitante.CLASSIFICACOES, ESFERAS: licitante.ESFERAS, ADMINISTRACOES: licitante.ADMINISTRACOES, rotulo: licitante.rotulo };
+app.use((req, res, next) => { Object.assign(res.locals, fmt, { allowSignup: config.allowSignup, LICITANTE }); next(); });
 app.use(csrf);
 app.use(flashLocals);
 app.use(loadUser);

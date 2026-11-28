@@ -43,6 +43,8 @@ function normalizarReceita(d) {
     uf: d.uf || null,
     municipio: d.municipio || null,
     situacao: d.descricao_situacao_cadastral || d.situacao_cadastral || null,
+    natureza_codigo: d.codigo_natureza_juridica ? String(d.codigo_natureza_juridica) : null,
+    natureza_descricao: d.natureza_juridica || null,
     cnaes,
   };
 }

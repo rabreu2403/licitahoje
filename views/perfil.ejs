@@ -52,6 +52,15 @@
 </section>
 <% } %>
 
+<section class="card" id="licitante">
+  <h2>Perfil do licitante</h2>
+  <form method="post" action="/empresa/perfil/licitante" class="form">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <%- include('partials/perfil-licitante', { sel: { classificacoes: empresa.licitante_classificacoes, esferas: empresa.licitante_esferas, administracoes: empresa.licitante_administracoes } }) %>
+    <button class="btn">Salvar perfil do licitante</button>
+  </form>
+</section>
+
 <section class="card">
   <h2>Palavras comuns a todos os CNPJs, exclusões e UFs</h2>
   <form method="post" action="/empresa/perfil/palavras" class="form">

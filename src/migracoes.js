@@ -30,6 +30,12 @@ const MIGRACOES = {
   },
 };
 
+MIGRACOES['2026-11-28-perfil-licitante'] = async () => {
+  const r = await require('./licitante').enriquecer({ limite: 0 });
+  await db.query('UPDATE empresa_cnpjs SET pontuado_ate = NULL');
+  return `${r.novos} órgão(s) classificado(s) pelo nome`;
+};
+
 async function rodar() {
   await db.query('CREATE TABLE IF NOT EXISTS migracoes_dados (nome TEXT PRIMARY KEY, executada_em TIMESTAMPTZ NOT NULL DEFAULT now(), resultado TEXT)');
   for (const [nome, fn] of Object.entries(MIGRACOES)) {

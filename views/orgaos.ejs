@@ -1,0 +1,29 @@
+<%- include('partials/header', { titulo: 'Órgãos licitantes' }) %>
+<h1>Plataforma</h1>
+<%- include('partials/plataforma-nav') %>
+<section class="card">
+  <h2>Órgãos licitantes (<%= tot.n %>)</h2>
+  <p class="muted">Classificação jurídica, esfera e administração de cada órgão. <%= tot.receita %> pela natureza jurídica na Receita, <%= tot.manual %> corrigido(s) manualmente, <%= tot.sem %> sem classificação. A cada sincronização, novos órgãos são classificados e até 40 são consultados na Receita.</p>
+  <div class="linha">
+    <form method="get" action="/plataforma/orgaos" class="form inline">
+      <input name="q" value="<%= q %>" placeholder="Nome ou CNPJ do órgão">
+      <label class="chip"><input type="checkbox" name="sem" value="1" <%= sem ? 'checked' : '' %>> só sem classificação</label>
+      <button class="btn sec">Buscar</button>
+    </form>
+    <form method="post" action="/plataforma/orgaos-classificar"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn sec">Classificar agora</button></form>
+  </div>
+  <table class="tabela">
+    <thead><tr><th>Órgão</th><th>Licitações</th><th>Classificação · Esfera · Administração</th></tr></thead>
+    <tbody><% for (const o of orgaos) { %>
+      <tr><td><%= o.nome || '—' %><br><small class="muted"><%= o.cnpj %><%= o.natureza_descricao ? ' · ' + o.natureza_descricao : '' %> · <%= o.fonte === 'receita' ? 'Receita' : o.fonte === 'manual' ? 'manual' : 'pelo nome' %></small></td>
+        <td><%= o.licitacoes %></td>
+        <td><form method="post" action="/plataforma/orgaos/<%= o.cnpj %>" class="form inline">
+          <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="q" value="<%= q %>">
+          <select name="classificacao"><option value="">—</option><% for (const v of LICITANTE.CLASSIFICACOES) { %><option <%= o.classificacao === v ? 'selected' : '' %>><%= v %></option><% } %></select>
+          <select name="esfera"><option value="">—</option><% for (const v of LICITANTE.ESFERAS) { %><option <%= o.esfera === v ? 'selected' : '' %>><%= v %></option><% } %></select>
+          <select name="administracao"><option value="">—</option><% for (const v of LICITANTE.ADMINISTRACOES) { %><option <%= o.administracao === v ? 'selected' : '' %>><%= v %></option><% } %></select>
+          <button class="btn sec">Salvar</button></form></td></tr>
+    <% } %></tbody>
+  </table>
+</section>
+<%- include('partials/footer') %>

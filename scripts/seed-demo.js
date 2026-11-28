@@ -8,7 +8,7 @@ const { upsertBatch, plataformaTagger } = require('../src/sync');
 
 const d = (dias) => new Date(Date.now() + dias * 86400000);
 const L = (i, o) => ({
-  chave: `demo:${i}`, fontes: [o.fonte || 'pncp'], numero: `${90000 + i}/2026`, situacao: 'Divulgada no PNCP',
+  chave: `demo:${i}`, orgao_cnpj: String(i).padStart(14, '9'), fontes: [o.fonte || 'pncp'], numero: `${90000 + i}/2026`, situacao: 'Divulgada no PNCP',
   esfera: o.esfera || 'Municipal', data_publicacao: d(-(i % 5)), data_abertura: d(1), link: null, raw: { demo: true }, ...o,
 });
 
