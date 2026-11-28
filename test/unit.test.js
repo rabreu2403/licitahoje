@@ -228,3 +228,11 @@ test('nome do órgão escrito no objeto não conta para combinações (e a expli
   // Exclusão continua olhando o texto completo (inclusive o nome do órgão).
   assert.equal(calcularNota(ed, { ...perf, excluir: ['codemm'] }).nota, 1);
 });
+
+test('e-mail: layout escapa o texto e mostra o botão', () => {
+  const email = require('../src/email');
+  const h = email.html({ titulo: 'Oi <b>', paragrafos: ['ok'], botao: { href: 'https://x.test/a?b=1&c=2', texto: 'Abrir' } });
+  assert.match(h, /Oi &lt;b&gt;/);
+  assert.match(h, /href="https:\/\/x\.test\/a\?b=1&amp;c=2"/);
+  assert.equal(email.esc(`"'<>&`), '&quot;&#39;&lt;&gt;&amp;');
+});

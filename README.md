@@ -161,3 +161,20 @@ O comando baixa a versão mais recente do GitHub, descartando alterações locai
 - **Suporte** (menu visível para a equipe): fila com filtros por situação e tipo, chamados com mensagem nova no topo, resposta com prints e mudança de situação (Aberto, Em andamento, Respondido, Resolvido).
 - Administradores da plataforma fazem parte do suporte e podem incluir outras pessoas pelo e-mail em Suporte → Equipe de suporte.
 - Na tela "Erro inesperado" há o link "Reportar este erro ao suporte", que já leva o código do erro e a página.
+
+## Equipes, gerente do bid e Análise Inicial
+
+- **Equipes:** em Usuários, o administrador marca para cada pessoa: Análise Inicial, Jurídica e/ou Gerente do bid. Cada usuário vê as próprias equipes em Minha conta.
+- **Gerente do bid:** quem começa a acompanhar um edital e é "Gerente do bid" vira o gerente dele. No fluxo do edital, o gerente (ou o administrador) pode delegar a gerência a outro usuário da empresa.
+- **Análise Inicial:** no fluxo do edital, o botão "Solicitar avaliação da Análise Inicial" manda um e-mail para cada membro da equipe (menos quem pediu), com o resumo do edital e o link para registrar a opinião (Participar / Não participar / Precisa de mais informações + parecer). Quem não responder em 24h recebe um e-mail de urgência (uma vez).
+- **Novo usuário:** recebe por e-mail a senha temporária e troca no primeiro acesso. Sem e-mail configurado, a senha aparece na tela para o administrador repassar.
+
+### Configurar o envio de e-mail (Resend)
+
+1. Crie uma conta em https://resend.com e, em **Domains**, adicione o domínio (ex.: `licitaok.com.br`). Cadastre no seu provedor de DNS os registros que a Resend mostrar e espere ficar "Verified".
+2. Em **API Keys**, crie uma chave com permissão de envio.
+3. No Replit, em **Secrets**, preencha:
+   - `RESEND_API_KEY` = a chave (começa com `re_`)
+   - `EMAIL_FROM` = o remetente, ex.: `LicitaOK <avisos@licitaok.com.br>`
+   - `APP_URL` = o endereço público do app (ex.: `https://licitaok.com.br`), usado nos links dos e-mails
+4. Pare e rode o app (Stop/Run). Todo envio fica registrado na tabela `emails_enviados`.

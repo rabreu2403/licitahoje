@@ -17,6 +17,8 @@
   <p class="muted"><small><%= prog.feitas %> de <%= prog.total %> etapas concluídas</small></p>
 </section>
 
+<%- include('partials/equipe-bid') %>
+
 <nav class="etapas">
   <% for (const e of etapas) { %>
     <a href="<%= base %>?etapa=<%= e.etapa %>" class="etp <%= e.status %> <%= e.etapa === etapa ? 'on' : '' %>">

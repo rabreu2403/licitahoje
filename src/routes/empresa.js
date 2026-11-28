@@ -21,10 +21,10 @@ const recalcular = (companyId) => aderencia.pontuar({ companyId, recalcular: tru
 router.get('/empresa/usuarios', requireCompanyAdmin, async (req, res, next) => {
   try {
     const { rows } = await db.query(
-      'SELECT id, name, email, role, active, last_login_at, created_at FROM users WHERE company_id=$1 ORDER BY role, name',
+      'SELECT id, name, email, role, active, last_login_at, created_at, equipe_analise, equipe_juridica, gerente_bid FROM users WHERE company_id=$1 ORDER BY role, name',
       [req.user.company_id],
     );
-    res.render('usuarios', { usuarios: rows, novaSenha: req.session.novaSenha || null });
+    res.render('usuarios', { usuarios: rows, novaSenha: req.session.novaSenha || null, emailConfigurado: require('../email').configurado() });
     delete req.session.novaSenha;
   } catch (e) { next(e); }
 });
@@ -35,18 +35,41 @@ router.post('/empresa/usuarios', requireCompanyAdmin, async (req, res, next) => 
   if (!nome || !emailOk(email)) { flash(req, 'erro', 'Informe nome e e-mail válidos.'); return res.redirect('/empresa/usuarios'); }
   try {
     const senha = senhaTemporaria();
+    const eq = equipesDoForm(req.body);
     await db.query(
-      `INSERT INTO users (company_id, name, email, password_hash, role, must_change_password)
-       VALUES ($1, $2, $3, $4, 'member', true)`,
-      [req.user.company_id, nome, email, await bcrypt.hash(senha, 10)],
+      `INSERT INTO users (company_id, name, email, password_hash, role, must_change_password, equipe_analise, equipe_juridica, gerente_bid)
+       VALUES ($1, $2, $3, $4, 'member', true, $5, $6, $7)`,
+      [req.user.company_id, nome, email, await bcrypt.hash(senha, 10), eq.analise, eq.juridica, eq.gerente],
     );
-    req.session.novaSenha = { email, senha };
-    flash(req, 'ok', `Usuário ${email} criado.`);
+    // E-mail de boas-vindas com a senha temporária (troca obrigatória no primeiro acesso).
+    const env = await require('../notificacoes').boasVindas({ nome, email, senha, empresa: req.user.company_name, por: req.user.name });
+    if (env.ok) flash(req, 'ok', `Usuário ${email} criado. Enviamos a senha temporária por e-mail.`);
+    else {
+      req.session.novaSenha = { email, senha };
+      flash(req, 'aviso', `Usuário ${email} criado, mas o e-mail não foi enviado (${env.status === 'nao_configurado' ? 'envio de e-mail não configurado' : 'falha no envio'}). Passe a senha abaixo para a pessoa.`);
+    }
   } catch (e) {
     if (e.code === '23505') flash(req, 'erro', 'Este e-mail já está cadastrado na plataforma.');
     else return next(e);
   }
   res.redirect('/empresa/usuarios');
+});
+
+// Equipes marcadas no formulário (Análise Inicial, Jurídica, Gerente do bid).
+const equipesDoForm = (b) => {
+  const l = [].concat(b.equipe || []);
+  return { analise: l.includes('analise'), juridica: l.includes('juridica'), gerente: l.includes('gerente') };
+};
+
+router.post('/empresa/usuarios/:id/equipes', requireCompanyAdmin, async (req, res, next) => {
+  try {
+    const u = await alvo(req);
+    if (!u) return res.status(404).end();
+    const eq = equipesDoForm(req.body);
+    await db.query('UPDATE users SET equipe_analise=$2, equipe_juridica=$3, gerente_bid=$4 WHERE id=$1', [u.id, eq.analise, eq.juridica, eq.gerente]);
+    flash(req, 'ok', `Equipes de ${u.name} atualizadas.`);
+    res.redirect('/empresa/usuarios');
+  } catch (e) { next(e); }
 });
 
 // Carrega um usuário da MESMA empresa (isolamento entre empresas).
@@ -75,7 +98,9 @@ router.post('/empresa/usuarios/:id/senha', requireCompanyAdmin, async (req, res,
     const senha = senhaTemporaria();
     await db.query('UPDATE users SET password_hash=$2, must_change_password=true WHERE id=$1', [u.id, await bcrypt.hash(senha, 10)]);
     await db.query("DELETE FROM session WHERE (sess->>'userId')::int = $1", [u.id]);
-    req.session.novaSenha = { email: u.email, senha };
+    const env = await require('../notificacoes').boasVindas({ nome: u.name, email: u.email, senha, empresa: req.user.company_name, por: req.user.name, nova: true });
+    if (env.ok) flash(req, 'ok', `Nova senha temporária enviada por e-mail para ${u.email}.`);
+    else req.session.novaSenha = { email: u.email, senha };
     res.redirect('/empresa/usuarios');
   } catch (e) { next(e); }
 });

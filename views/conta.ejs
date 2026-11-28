@@ -2,6 +2,8 @@
 <section class="card medio">
   <h1>Minha conta</h1>
   <p class="muted"><%= user.email %> · <%= user.company_name %> · <%= user.role === 'admin' ? 'Administrador' : 'Usuário' %></p>
+  <% const eqs = [user.equipe_analise && 'Análise Inicial', user.equipe_juridica && 'Jurídica', user.gerente_bid && 'Gerente do bid'].filter(Boolean); %>
+  <p class="muted">Equipes: <strong><%= eqs.length ? eqs.join(', ') : 'nenhuma' %></strong> <small>(definidas pelo administrador da empresa em Usuários)</small></p>
   <% if (erro) { %><div class="flash erro"><%= erro %></div><% } %>
   <% if (!user.must_change_password) { %>
   <form method="post" action="/conta" class="form">

@@ -63,6 +63,7 @@ router.get('/processos/:lid', async (req, res, next) => {
       etapa === 6 ? db.query('SELECT * FROM contestacoes WHERE company_id=$1 AND licitacao_id=$2 ORDER BY coalesce(prazo, created_at::date), id', [ci, li]) : { rows: [] },
     ]);
     const atual = etapas.rows.find((e) => e.etapa === etapa);
+    const equipe = await dadosEquipe(req);
     // Totais da precificação por cenário.
     const tot = { referencia: 0, custo: 0, bom: 0, minimo: 0 };
     for (const i of itens.rows) {
@@ -74,7 +75,7 @@ router.get('/processos/:lid', async (req, res, next) => {
     }
     const chkResumo = { total: checklist.rows.filter((c) => c.situacao !== 'nao_aplica').length, ok: checklist.rows.filter((c) => c.situacao === 'atendido').length };
     res.render('processo', {
-      lic: req.lic, etapa, etapas: etapas.rows, atual, usuarios: usuarios.rows, checklist: checklist.rows, chkResumo,
+      ...equipe, lic: req.lic, etapa, etapas: etapas.rows, atual, usuarios: usuarios.rows, checklist: checklist.rows, chkResumo,
       docs: docs.rows, quest: quest.rows, itens: itens.rows, tot, cont: cont.rows, prog: P.progresso(etapas.rows), P, MAX_MB,
       podeImportar: !!(req.lic.raw && req.lic.raw.orgaoEntidade && req.lic.raw.anoCompra && req.lic.raw.sequencialCompra),
     });
@@ -345,6 +346,102 @@ router.post('/processos/:lid/contestacoes/:cid/excluir', async (req, res, next) 
   try {
     await db.query('DELETE FROM contestacoes WHERE company_id=$1 AND licitacao_id=$2 AND id=$3', [...K(req), id(req.params.cid)]);
     voltar(req, res, 6, '#contestacoes');
+  } catch (e) { next(e); }
+});
+
+// ---------- Gerente do bid e Análise Inicial ----------
+const RECOMENDACOES = { participar: 'Participar', nao_participar: 'Não participar', precisa_mais_info: 'Precisa de mais informações' };
+
+async function dadosEquipe(req) {
+  const [ci, li] = K(req);
+  const [{ rows: [ger] }, { rows: membros }, { rows: [analise] }] = await Promise.all([
+    db.query('SELECT id, name FROM users WHERE id = $1', [req.lic.gerente_id || 0]),
+    db.query(`SELECT id, name, equipe_analise, equipe_juridica, gerente_bid FROM users
+               WHERE company_id = $1 AND active ORDER BY name`, [ci]),
+    db.query(`SELECT a.*, u.name AS solicitante FROM analises a LEFT JOIN users u ON u.id = a.solicitante_id
+               WHERE a.company_id = $1 AND a.licitacao_id = $2 ORDER BY a.criado_em DESC LIMIT 1`, [ci, li]),
+  ]);
+  let pareceres = [];
+  if (analise) {
+    ({ rows: pareceres } = await db.query(
+      `SELECT p.*, u.name FROM analise_pareceres p JOIN users u ON u.id = p.user_id WHERE p.analise_id = $1 ORDER BY u.name`, [analise.id]));
+  }
+  const meu = pareceres.find((p) => p.user_id === req.user.id) || null;
+  const podeDelegar = req.user.role === 'admin' || (req.lic.gerente_id ? req.lic.gerente_id === req.user.id : !!req.user.gerente_bid);
+  return { gerente: ger || null, membros, analise: analise || null, pareceres, meuParecer: meu, podeDelegar, RECOMENDACOES,
+    PRAZO_HORAS: require('../notificacoes').PRAZO_HORAS };
+}
+
+// O gerente do bid (ou o administrador) passa a gerência a outro usuário ativo da empresa.
+router.post('/processos/:lid/gerente', async (req, res, next) => {
+  try {
+    const { podeDelegar } = await dadosEquipe(req);
+    if (!podeDelegar) { flash(req, 'erro', 'Só o gerente do bid (ou o administrador da empresa) pode delegar a gerência.'); return res.redirect(base(req)); }
+    const novo = id(req.body.gerente_id);
+    const { rows: [u] } = await db.query('SELECT id, name FROM users WHERE id = $1 AND company_id = $2 AND active', [novo, req.user.company_id]);
+    if (!u) { flash(req, 'erro', 'Escolha um usuário ativo da empresa.'); return res.redirect(base(req)); }
+    await db.query('UPDATE favoritos SET gerente_id = $3, updated_at = now() WHERE company_id = $1 AND licitacao_id = $2', [...K(req), u.id]);
+    flash(req, 'ok', u.id === req.user.id ? 'Você agora é o gerente deste bid.' : `Gerência do bid delegada a ${u.name}.`);
+    res.redirect(`${base(req)}#equipe`);
+  } catch (e) { next(e); }
+});
+
+// Tela da Análise Inicial (link dos e-mails): resumo do edital, pareceres e formulário do usuário.
+router.get('/processos/:lid/analise', async (req, res, next) => {
+  try {
+    res.render('analise', { lic: req.lic, ...(await dadosEquipe(req)) });
+  } catch (e) { next(e); }
+});
+
+// Pede a avaliação: e-mail para cada membro ativo da Análise Inicial, exceto quem pediu.
+router.post('/processos/:lid/analise', async (req, res, next) => {
+  try {
+    const [ci, li] = K(req);
+    const { rows: equipe } = await db.query(
+      'SELECT id, name, email FROM users WHERE company_id = $1 AND active AND equipe_analise AND id <> $2 ORDER BY name', [ci, req.user.id]);
+    if (!equipe.length) {
+      flash(req, 'erro', 'Não há ninguém (além de você) na equipe de Análise Inicial. O administrador marca as equipes em Usuários.');
+      return res.redirect(`${base(req)}#equipe`);
+    }
+    const observacao = txt(req.body.observacao, 2000);
+    const analise = await db.tx(async (c) => {
+      await c.query('UPDATE analises SET encerrada_em = now() WHERE company_id = $1 AND licitacao_id = $2 AND encerrada_em IS NULL', [ci, li]);
+      const { rows: [a] } = await c.query(
+        'INSERT INTO analises (company_id, licitacao_id, solicitante_id, observacao) VALUES ($1, $2, $3, $4) RETURNING *', [ci, li, req.user.id, observacao]);
+      for (const u of equipe) await c.query('INSERT INTO analise_pareceres (analise_id, user_id) VALUES ($1, $2)', [a.id, u.id]);
+      return a;
+    });
+    const N = require('../notificacoes');
+    let enviados = 0;
+    for (const u of equipe) {
+      const r = await N.pedidoAnalise({ analiseId: analise.id, licitacaoId: li, para: u.email, nome: u.name, solicitante: req.user.name, observacao });
+      await db.query('UPDATE analise_pareceres SET convite_enviado_em = now() WHERE analise_id = $1 AND user_id = $2', [analise.id, u.id]);
+      if (r.ok) enviados++;
+    }
+    const nomes = equipe.map((u) => u.name).join(', ');
+    flash(req, enviados ? 'ok' : 'aviso', enviados === equipe.length
+      ? `Avaliação pedida. E-mail enviado para ${nomes}. Prazo: ${N.PRAZO_HORAS}h; depois disso, quem não respondeu recebe um e-mail de urgência.`
+      : `Avaliação pedida para ${nomes}, mas ${equipe.length - enviados} e-mail(s) não saíram (envio de e-mail não configurado ou com falha). Eles veem o pedido em Acompanhamento → este edital → Análise Inicial.`);
+    res.redirect(`${base(req)}/analise`);
+  } catch (e) { next(e); }
+});
+
+router.post('/processos/:lid/analise/:aid/parecer', async (req, res, next) => {
+  try {
+    const aid = id(req.params.aid);
+    const rec = RECOMENDACOES[req.body.recomendacao] ? req.body.recomendacao : null;
+    const parecer = txt(req.body.parecer, 10000);
+    if (!rec) { flash(req, 'erro', 'Escolha a sua recomendação.'); return res.redirect(`${base(req)}/analise#parecer`); }
+    const { rowCount } = await db.query(
+      `UPDATE analise_pareceres p SET recomendacao = $3, parecer = $4, respondido_em = now()
+         FROM analises a WHERE p.analise_id = a.id AND a.id = $1 AND a.company_id = $5 AND a.licitacao_id = $6 AND p.user_id = $2`,
+      [aid, req.user.id, rec, parecer, ...K(req)]);
+    if (!rowCount) { flash(req, 'erro', 'Você não está na lista desta avaliação.'); return res.redirect(`${base(req)}/analise`); }
+    // Todos responderam: a avaliação é encerrada.
+    await db.query(`UPDATE analises SET encerrada_em = now() WHERE id = $1 AND encerrada_em IS NULL
+                      AND NOT EXISTS (SELECT 1 FROM analise_pareceres WHERE analise_id = $1 AND respondido_em IS NULL)`, [aid]);
+    flash(req, 'ok', 'Seu parecer foi registrado. Obrigado!');
+    res.redirect(`${base(req)}/analise`);
   } catch (e) { next(e); }
 });
 
