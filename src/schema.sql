@@ -389,3 +389,9 @@ CREATE INDEX IF NOT EXISTS licitacoes_orgao_cnpj ON licitacoes (orgao_cnpj);
 ALTER TABLE companies ADD COLUMN IF NOT EXISTS licitante_classificacoes TEXT[] NOT NULL DEFAULT '{}';
 ALTER TABLE companies ADD COLUMN IF NOT EXISTS licitante_esferas TEXT[] NOT NULL DEFAULT '{}';
 ALTER TABLE companies ADD COLUMN IF NOT EXISTS licitante_administracoes TEXT[] NOT NULL DEFAULT '{}';
+
+-- Palavras especiais (perfil de oportunidades): estrela azul / "A ser verificado".
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS palavras_especiais TEXT[] NOT NULL DEFAULT '{}';
+ALTER TABLE aderencias ADD COLUMN IF NOT EXISTS especiais TEXT[] NOT NULL DEFAULT '{}';
+ALTER TABLE aderencias ADD COLUMN IF NOT EXISTS verificar BOOLEAN NOT NULL DEFAULT false;
+CREATE INDEX IF NOT EXISTS aderencias_verificar_idx ON aderencias (company_id) WHERE verificar;

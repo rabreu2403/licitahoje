@@ -42,6 +42,7 @@ function whereCompleto(p, companyId, values = []) {
 }
 
 const NOTA_SQL = (ci) => `(SELECT max(a.nota) FROM aderencias a WHERE a.licitacao_id = l.id AND a.company_id = $${ci})`;
+const ESPECIAL_SQL = (ci) => `(SELECT bool_or(cardinality(a.especiais) > 0 AND NOT a.verificar) FROM aderencias a WHERE a.licitacao_id = l.id AND a.company_id = $${ci})`;
 
 router.get('/licitacoes', requireLogin, async (req, res, next) => {
   try {
@@ -64,7 +65,7 @@ router.get('/licitacoes', requireLogin, async (req, res, next) => {
       `SELECT * FROM (
          SELECT l.id, l.objeto, l.modalidade, l.situacao, l.orgao_nome, l.unidade_nome, l.uf, l.municipio, l.valor_estimado,
                 l.data_publicacao, l.data_abertura, l.data_encerramento, l.fontes, l.link, l.numero,
-                f.status AS fav_status, ${NOTA_SQL(ci)} AS nota,
+                f.status AS fav_status, ${NOTA_SQL(ci)} AS nota, ${ESPECIAL_SQL(ci)} AS especial,
                 o.classificacao AS org_classificacao, coalesce(o.esfera, l.esfera) AS org_esfera, o.administracao AS org_administracao
            FROM licitacoes l
            LEFT JOIN favoritos f ON f.licitacao_id = l.id AND f.company_id = $${ci}
@@ -94,7 +95,7 @@ router.get('/licitacoes/:id', requireLogin, async (req, res, next) => {
     // Nota de aderência para cada CNPJ da empresa (sem registro = nota 1).
     const { rows: notas } = await db.query(
       `SELECT e.id, e.cnpj, e.razao_social, coalesce(a.nota, 1) AS nota, coalesce(a.termos, '{}') AS termos, a.motivo,
-              i.criado_em AS irrelevante_em
+              coalesce(a.especiais, '{}') AS especiais, coalesce(a.verificar, false) AS verificar, i.criado_em AS irrelevante_em
          FROM empresa_cnpjs e LEFT JOIN aderencias a ON a.cnpj_id = e.id AND a.licitacao_id = $2
          LEFT JOIN irrelevantes i ON i.cnpj_id = e.id AND i.licitacao_id = $2
         WHERE e.company_id = $1 ORDER BY nota DESC, e.id`, [req.user.company_id, id]);
@@ -202,6 +203,28 @@ router.post('/filtros/:id/excluir', requireLogin, async (req, res, next) => {
   try {
     await db.query('DELETE FROM filtros_salvos WHERE id=$1 AND company_id=$2', [Number(req.params.id), req.user.company_id]);
     res.redirect('/filtros');
+  } catch (e) { next(e); }
+});
+
+// ---------------------------------------------------------------------------------------------
+// "A ser verificado": palavra especial localizada, mas sem produto/serviço confirmado.
+// ---------------------------------------------------------------------------------------------
+router.get('/a-verificar', requireLogin, async (req, res, next) => {
+  try {
+    const abertas = req.query.todas !== '1';
+    const { rows: itens } = await db.query(
+      `SELECT l.id, l.objeto, l.modalidade, l.orgao_nome, l.unidade_nome, l.uf, l.municipio, l.valor_estimado,
+              l.data_publicacao, l.data_encerramento,
+              array_agg(DISTINCT p.esp) AS palavras, array_agg(DISTINCT coalesce(e.razao_social, e.cnpj)) AS cnpjs,
+              max(f.status) AS fav_status
+         FROM aderencias a JOIN licitacoes l ON l.id = a.licitacao_id JOIN empresa_cnpjs e ON e.id = a.cnpj_id
+         CROSS JOIN LATERAL unnest(a.especiais) AS p(esp)
+         LEFT JOIN favoritos f ON f.licitacao_id = l.id AND f.company_id = a.company_id
+        WHERE a.company_id = $1 AND a.verificar
+          AND NOT EXISTS (SELECT 1 FROM aderencias b WHERE b.licitacao_id = l.id AND b.company_id = a.company_id AND b.nota >= 3)
+          ${abertas ? 'AND (l.data_encerramento IS NULL OR l.data_encerramento >= now())' : ''}
+        GROUP BY l.id ORDER BY l.data_publicacao DESC NULLS LAST, l.id DESC LIMIT 200`, [req.user.company_id]);
+    res.render('verificar', { itens, abertas, STATUS });
   } catch (e) { next(e); }
 });
 

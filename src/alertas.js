@@ -23,8 +23,9 @@ function montarMensagem(o) {
   const empresa = o.razao_social || formatarCnpj(o.cnpj);
   const local = [o.municipio, o.uf].filter(Boolean).join('/');
   const prazo = o.data_encerramento ? `Propostas até ${dataHora(o.data_encerramento)}` : '';
+  const nota = o.especial ? '5+ ⭐' : `${o.nota}/5`;
   const texto = [
-    `🔔 *licitahoje* · Nova oportunidade · aderência *${o.nota}/5*`,
+    `🔔 *licitahoje* · Nova oportunidade · aderência *${nota}*`,
     `Para: ${empresa}`,
     '',
     resumo(o.objeto, 300),
@@ -37,7 +38,7 @@ function montarMensagem(o) {
   ].filter((l, i, a) => !(l === '' && a[i - 1] === '')).join('\n');
   return {
     texto,
-    params: [`${o.nota}/5`, empresa, resumo(o.objeto, 300), [o.orgao_nome, local, prazo].filter(Boolean).join(' · '), link],
+    params: [nota, empresa, resumo(o.objeto, 300), [o.orgao_nome, local, prazo].filter(Boolean).join(' · '), link],
   };
 }
 
@@ -50,7 +51,7 @@ async function enviarAlertas({ log = console.log } = {}) {
     // Melhor nota da oportunidade entre os CNPJs da empresa; só editais que entraram depois que o usuário ligou o alerta.
     const { rows } = await db.query(
       `SELECT DISTINCT ON (l.id) l.id, l.objeto, l.orgao_nome, l.uf, l.municipio, l.valor_estimado, l.data_encerramento,
-              a.nota, e.cnpj, e.razao_social
+              a.nota, (cardinality(a.especiais) > 0 AND NOT a.verificar) AS especial, e.cnpj, e.razao_social
          FROM aderencias a
          JOIN licitacoes l ON l.id = a.licitacao_id
          JOIN empresa_cnpjs e ON e.id = a.cnpj_id
@@ -58,9 +59,9 @@ async function enviarAlertas({ log = console.log } = {}) {
           AND l.created_at >= coalesce($3, now() - interval '1 day')
           AND (l.data_encerramento IS NULL OR l.data_encerramento > now())
           AND NOT EXISTS (SELECT 1 FROM notificacoes n WHERE n.user_id = $4 AND n.licitacao_id = l.id AND n.canal = 'whatsapp')
-        ORDER BY l.id, a.nota DESC`,
+        ORDER BY l.id, (cardinality(a.especiais) > 0 AND NOT a.verificar) DESC, a.nota DESC`,
       [u.company_id, u.alerta_nota_minima || 4, u.whatsapp_desde, u.id]);
-    rows.sort((a, b) => b.nota - a.nota || (a.data_encerramento || 0) - (b.data_encerramento || 0));
+    rows.sort((a, b) => (b.especial - a.especial) || b.nota - a.nota || (a.data_encerramento || 0) - (b.data_encerramento || 0));
     const agora = rows.slice(0, MAX_POR_USUARIO);
     for (const o of agora) {
       let status = 'enviado';

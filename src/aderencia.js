@@ -11,8 +11,14 @@
  *   4  Alta: o objeto contém um produto/serviço de uma palavra específica (ex.: "notebook").
  *   3  Média: o produto/serviço aparece só nas informações complementares, ou o objeto contém
  *      parte relevante (2+ palavras específicas) de um produto/serviço composto.
- *   2  Baixa: o objeto só tem palavras genéricas do perfil ou alguma palavra específica das atividades (CNAEs).
- *   1  Mínima: nenhuma relação encontrada, ou o edital contém uma palavra de exclusão.
+ *   2  Baixa: o objeto só tem palavras genéricas dos produtos/serviços confirmados.
+ *   1  Mínima: nenhum produto/serviço confirmado encontrado, ou o edital contém uma palavra de exclusão.
+ *      Palavras das atividades (CNAE) sozinhas NÃO selecionam edital: só contam produtos/serviços confirmados.
+ *
+ * Palavras especiais (caixa no Perfil de oportunidades):
+ *   ⭐ 5+  O edital tem uma palavra especial E um produto/serviço confirmado (nota 3 ou mais pelas regras acima):
+ *          estrela azul, aderência máxima e alerta.
+ *   "A ser verificado"  Tem palavra especial, mas nenhum produto/serviço confirmado: fica numa lista à parte.
  *
  * Fora das UFs de interesse da empresa, a nota cai 1 ponto (mínimo 1).
  * Licitante fora do perfil escolhido pela empresa (classificação jurídica, esfera, administração
@@ -85,21 +91,42 @@ function semelhanca(a, b) {
 }
 const LIMITE_PARECIDO = 0.6;
 
+// Palavras especiais presentes no texto do edital (objeto + informações complementares).
+function especiaisNoTexto(conj, perfil) {
+  return (perfil.especiais || []).filter((e) => { const ws = tokens(e); return ws.length && ws.every((w) => contem(conj, w)); });
+}
+
 function calcularNota(edital, perfil) {
+  const r = calcularBase(edital, perfil);
+  if (r.final) return { nota: r.nota, termos: r.termos, motivo: r.motivo, especiais: [], verificar: false };
+  const achadas = especiaisNoTexto(new Set([...radicais(edital.objeto), ...radicais(edital.informacao_complementar)]), perfil);
+  if (achadas.length) {
+    const lista = achadas.map((e) => `"${e}"`).join(', ');
+    if (r.notaBase >= 3) {
+      return { nota: 5, termos: r.termos, especiais: achadas, verificar: false,
+        motivo: `⭐ 5+: palavra especial ${lista} com produto/serviço confirmado. ${r.motivoBase}` };
+    }
+    return { nota: r.nota, termos: r.termos, especiais: achadas, verificar: true,
+      motivo: `A ser verificado: palavra de interesse ${lista} localizada, sem produto/serviço confirmado.` };
+  }
+  return { nota: r.nota, termos: r.termos, motivo: r.motivo, especiais: [], verificar: false };
+}
+
+function calcularBase(edital, perfil) {
   const obj = radicais(edital.objeto);
   const info = radicais(edital.informacao_complementar);
   const linhas = (perfil.palavras || []).map((l) => ({ txt: l, ws: tokens(l) })).filter((l) => l.ws.length);
 
   for (const ex of perfil.excluir || []) {
     const ws = tokens(ex);
-    if (ws.length && ws.every((w) => contem(obj, w))) return { nota: 1, termos: [], motivo: `Contém a palavra de exclusão "${ex}".` };
+    if (ws.length && ws.every((w) => contem(obj, w))) return { final: true, nota: 1, termos: [], motivo: `Contém a palavra de exclusão "${ex}".` };
   }
   if (perfil.licitante && edital.licitante && !licitante.dentroDoPerfil(edital.licitante, perfil.licitante)) {
-    return { nota: 1, termos: [], motivo: `Licitante fora do perfil da empresa: ${licitante.rotulo(edital.licitante)}.` };
+    return { final: true, nota: 1, termos: [], motivo: `Licitante fora do perfil da empresa: ${licitante.rotulo(edital.licitante)}.` };
   }
   for (const r of perfil.rejeitados || []) {
     if (semelhanca(obj, r.radicais) >= LIMITE_PARECIDO) {
-      return { nota: 1, termos: [], motivo: `Parecida com uma licitação marcada como sem relevância: "${String(r.objeto || '').slice(0, 120)}".` };
+      return { final: true, nota: 1, termos: [], motivo: `Parecida com uma licitação marcada como sem relevância: "${String(r.objeto || '').slice(0, 120)}".` };
     }
   }
 
@@ -133,18 +160,18 @@ function calcularNota(edital, perfil) {
     motivo = soInfo.length ? `${lista(soInfo)} aparece só nas informações complementares.`
       : `O objeto cita parte de ${lista(parcial)}.`;
   } else {
-    const cnae = new Set((perfil.cnaes || []).flatMap(tokens).filter((w) => !generica(w, perfil)).map(raiz));
-    const comuns = [...cnae].filter((r) => obj.has(r));
-    nota = fracas.length || comuns.length ? 2 : 1;
+    // Palavras das atividades (CNAE) não contam: só produtos/serviços confirmados.
+    nota = fracas.length ? 2 : 1;
     termos = fracas;
     motivo = fracas.length ? `Só palavras genéricas em comum: ${lista(fracas)}.`
-      : comuns.length ? 'Algumas palavras das atividades (CNAE) aparecem no objeto, mas nenhum produto/serviço confirmado.'
-        : 'Nenhum produto/serviço confirmado do CNPJ aparece no edital.';
+      : 'Nenhum produto/serviço confirmado do CNPJ aparece no edital.';
   }
+  const notaBase = nota;
+  const motivoBase = motivo;
   if (nota > 1 && perfil.ufs && perfil.ufs.length && edital.uf && !perfil.ufs.includes(edital.uf)) {
     nota -= 1; motivo += ` Nota reduzida em 1 por estar fora das UFs de interesse (${edital.uf}).`;
   }
-  return { nota, termos: termos.map((l) => l.txt).slice(0, 8), motivo };
+  return { nota, notaBase, motivoBase, termos: termos.map((l) => l.txt).slice(0, 8), motivo };
 }
 
 // ----------------------------------------------------------------------------------------------
@@ -156,7 +183,7 @@ async function carregarPerfis(companyId) {
   const { rows } = await db.query(
     `SELECT e.id, e.company_id, e.cnpj, e.razao_social, e.cnaes, e.palavras_chave AS p_cnpj, e.pontuado_ate,
             e.termos_fracos, e.palavras_excluir AS excluir_cnpj,
-            c.palavras_chave AS p_emp, c.palavras_excluir, c.ufs_interesse,
+            c.palavras_chave AS p_emp, c.palavras_excluir, c.ufs_interesse, c.palavras_especiais,
             c.licitante_classificacoes, c.licitante_esferas, c.licitante_administracoes,
             (SELECT coalesce(array_agg(i.objeto), '{}') FROM irrelevantes i WHERE i.cnpj_id = e.id) AS rejeitados
        FROM empresa_cnpjs e JOIN companies c ON c.id = e.company_id
@@ -173,6 +200,7 @@ async function carregarPerfis(companyId) {
         cnaes: (r.cnaes || []).map((c) => c.descricao),
         genericas: new Set((r.termos_fracos || []).flatMap(tokens).map(raiz)),
         rejeitados: (r.rejeitados || []).filter(Boolean).map((o) => ({ objeto: o, radicais: radicais(o) })),
+        especiais: r.palavras_especiais || [],
         licitante: { classificacoes: r.licitante_classificacoes || [], esferas: r.licitante_esferas || [], administracoes: r.licitante_administracoes || [] },
       },
     };
@@ -219,8 +247,8 @@ async function pontuarAgora({ companyId = null, recalcular = false, log = () => 
   await marcarGenericas(perfis);
   let total = 0;
   for (const p of perfis) {
-    // Palavras candidatas: produtos/serviços + palavras dos CNAEs (busca ampla no índice; a nota é calculada em JS).
-    const palavras = [...new Set([...p.perfil.palavras.flatMap(tokens), ...p.perfil.cnaes.flatMap(tokens)])].slice(0, 300);
+    // Palavras candidatas: produtos/serviços confirmados + palavras especiais (a nota é calculada em JS).
+    const palavras = [...new Set([...p.perfil.palavras.flatMap(tokens), ...p.perfil.especiais.flatMap(tokens)])].slice(0, 300);
     if (!palavras.length) continue;
     const desde = p.pontuadoAte || new Date(Date.now() - JANELA_DIAS * 86400000);
     if (!p.pontuadoAte) await db.query('DELETE FROM aderencias WHERE cnpj_id = $1', [p.cnpjId]);
@@ -240,13 +268,14 @@ async function pontuarAgora({ companyId = null, recalcular = false, log = () => 
       if (!rows.length) break;
       await db.tx(async (c) => {
         for (const r of rows) {
-          const { nota, termos, motivo } = calcularNota({ ...r, licitante: { classificacao: r.classificacao, esfera: r.esfera, administracao: r.administracao } }, p.perfil);
-          if (nota >= 2) {
+          const { nota, termos, motivo, especiais, verificar } = calcularNota({ ...r, licitante: { classificacao: r.classificacao, esfera: r.esfera, administracao: r.administracao } }, p.perfil);
+          if (nota >= 2 || verificar) {
             await c.query(
-              `INSERT INTO aderencias (licitacao_id, cnpj_id, company_id, nota, termos, motivo) VALUES ($1, $2, $3, $4, $5, $6)
+              `INSERT INTO aderencias (licitacao_id, cnpj_id, company_id, nota, termos, motivo, especiais, verificar)
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
                ON CONFLICT (licitacao_id, cnpj_id) DO UPDATE SET nota = EXCLUDED.nota, termos = EXCLUDED.termos,
-                 motivo = EXCLUDED.motivo, calculado_em = now()`,
-              [r.id, p.cnpjId, p.companyId, nota, termos, motivo]);
+                 motivo = EXCLUDED.motivo, especiais = EXCLUDED.especiais, verificar = EXCLUDED.verificar, calculado_em = now()`,
+              [r.id, p.cnpjId, p.companyId, nota, termos, motivo, especiais, verificar]);
             total++;
           } else {
             await c.query('DELETE FROM aderencias WHERE licitacao_id = $1 AND cnpj_id = $2', [r.id, p.cnpjId]);

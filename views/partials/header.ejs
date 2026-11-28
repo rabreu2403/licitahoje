@@ -12,7 +12,8 @@
     <a class="marca" href="/">licita<span>hoje</span></a>
     <% if (user) { %>
     <nav class="menu">
-      <a href="/licitacoes" class="<%= path.startsWith('/licitacoes') ? 'on' : '' %>">Licitações</a>
+      <a href="/licitacoes" class="<%= path.startsWith('/licitacoes') && !path.startsWith('/a-verificar') ? 'on' : '' %>">Licitações</a>
+      <a href="/a-verificar" class="<%= path.startsWith('/a-verificar') ? 'on' : '' %>">A verificar</a>
       <a href="/favoritos" class="<%= path.startsWith('/favoritos') ? 'on' : '' %>">Acompanhamento</a>
       <a href="/filtros" class="<%= path.startsWith('/filtros') ? 'on' : '' %>">Buscas salvas</a>
       <a href="/empresa/perfil" class="<%= path.startsWith('/empresa/perfil') ? 'on' : '' %>">Perfil</a>

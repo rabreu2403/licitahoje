@@ -26,8 +26,8 @@ test('aderência: 5 para dois produtos', () => {
 test('aderência: 3 só nas informações complementares', () => {
   assert.strictEqual(calcularNota({ objeto: 'Aquisição de equipamentos diversos', informacao_complementar: 'inclui notebook' }, P).nota, 3);
 });
-test('aderência: 2 por CNAE, 1 sem relação, 1 com exclusão', () => {
-  assert.strictEqual(calcularNota({ objeto: 'Aquisição de equipamentos de informática diversos' }, P).nota, 2);
+test('aderência: CNAE sozinho não seleciona, 1 sem relação, 1 com exclusão', () => {
+  assert.strictEqual(calcularNota({ objeto: 'Aquisição de equipamentos de informática diversos' }, P).nota, 1);
   assert.strictEqual(calcularNota({ objeto: 'Gêneros alimentícios para merenda' }, P).nota, 1);
   assert.strictEqual(calcularNota({ objeto: 'Notebook e pavimentação asfáltica' }, P).nota, 1);
 });
@@ -134,4 +134,26 @@ test('licitante: fora do perfil recebe nota 1; desconhecido não penaliza', () =
   assert.match(fora.motivo, /fora do perfil/);
   assert.strictEqual(calcularNota({ objeto: 'Aquisição de notebooks', licitante: { classificacao: 'Órgão Público', esfera: 'Federal', administracao: 'Direta' } }, pf).nota, 4);
   assert.strictEqual(calcularNota({ objeto: 'Aquisição de notebooks', licitante: {} }, pf).nota, 4);
+});
+
+// ---- Palavras especiais ----
+test('palavra especial + produto confirmado = 5+ com estrela', () => {
+  const pe = { ...P, especiais: ['escolas', 'ata nacional'] };
+  const r = calcularNota({ objeto: 'Aquisição de notebooks para escolas' }, pe);
+  assert.strictEqual(r.nota, 5);
+  assert.deepStrictEqual(r.especiais, ['escolas']);
+  assert.strictEqual(r.verificar, false);
+  assert.match(r.motivo, /5\+/);
+  // também vale com o produto só nas informações complementares (nota 3) e fora da UF
+  const r2 = calcularNota({ objeto: 'Aquisição de equipamentos para escolas', informacao_complementar: 'inclui notebook', uf: 'AM' }, { ...pe, ufs: ['SP'] });
+  assert.strictEqual(r2.nota, 5);
+});
+test('palavra especial sem produto confirmado = A ser verificado', () => {
+  const pe = { ...P, especiais: ['escolas'] };
+  const r = calcularNota({ objeto: 'Reforma de telhados das escolas municipais' }, pe);
+  assert.strictEqual(r.verificar, true);
+  assert.strictEqual(r.nota, 1);
+  assert.match(r.motivo, /A ser verificado/);
+  // exclusão continua valendo
+  assert.strictEqual(calcularNota({ objeto: 'Pavimentação no entorno das escolas' }, pe).verificar, false);
 });

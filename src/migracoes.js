@@ -36,6 +36,11 @@ MIGRACOES['2026-11-28-perfil-licitante'] = async () => {
   return `${r.novos} órgão(s) classificado(s) pelo nome`;
 };
 
+MIGRACOES['2026-11-28-palavras-especiais'] = async () => {
+  await db.query('UPDATE empresa_cnpjs SET pontuado_ate = NULL');
+  return 'notas serão recalculadas (CNAE não seleciona mais; palavras especiais)';
+};
+
 async function rodar() {
   await db.query('CREATE TABLE IF NOT EXISTS migracoes_dados (nome TEXT PRIMARY KEY, executada_em TIMESTAMPTZ NOT NULL DEFAULT now(), resultado TEXT)');
   for (const [nome, fn] of Object.entries(MIGRACOES)) {

@@ -50,7 +50,7 @@ function montarWhere(p, values = []) {
 }
 
 const ORDENS = {
-  aderencia: 'nota DESC NULLS LAST, l.data_encerramento ASC NULLS LAST, l.id DESC',
+  aderencia: 'especial DESC NULLS LAST, nota DESC NULLS LAST, l.data_encerramento ASC NULLS LAST, l.id DESC',
   recentes: 'l.data_publicacao DESC NULLS LAST, l.id DESC',
   encerramento: 'l.data_encerramento ASC NULLS LAST, l.id DESC',
   valor: 'l.valor_estimado DESC NULLS LAST, l.id DESC',

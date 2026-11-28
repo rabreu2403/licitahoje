@@ -1,0 +1,26 @@
+<%- include('partials/header', { titulo: 'A ser verificado' }) %>
+<h1>A ser verificado: palavra de interesse localizada</h1>
+<p class="muted">Editais com uma das <a href="/empresa/perfil#especiais">palavras especiais</a> da empresa, mas sem nenhum produto/serviço confirmado. Abra o edital e decida: acompanhar, reportar "Não tem relevância" ou incluir o produto/serviço no perfil do CNPJ.</p>
+<p><a href="/a-verificar<%= abertas ? '?todas=1' : '' %>" class="muted"><%= abertas ? 'Incluir encerradas' : 'Só abertas' %></a></p>
+<% if (!itens.length) { %><section class="card"><p class="muted">Nada a verificar<%= abertas ? ' entre as licitações abertas' : '' %>.</p></section><% } %>
+<% for (const it of itens) { %>
+<% const pz = prazo(it.data_encerramento); %>
+<article class="item">
+  <div class="item-topo">
+    <span class="tag verificar">A verificar</span>
+    <% for (const p of it.palavras) { %><span class="tag especial-palavra">★ <%= p %></span><% } %>
+    <span class="tag"><%= it.modalidade || 'Modalidade não informada' %></span>
+    <% if (it.uf) { %><span class="tag claro"><%= it.municipio ? it.municipio + '/' : '' %><%= it.uf %></span><% } %>
+    <% if (pz) { %><span class="tag <%= pz.cls %>"><%= pz.txt %></span><% } %>
+    <% if (it.fav_status) { %><span class="tag fav">★ <%= STATUS[it.fav_status] %></span><% } %>
+  </div>
+  <h3><a href="/licitacoes/<%= it.id %>"><%= resumo(it.objeto, 260) || 'Sem descrição' %></a></h3>
+  <p class="muted"><%= it.orgao_nome || '' %> · CNPJ(s): <%= it.cnpjs.join(', ') %></p>
+  <div class="item-rodape">
+    <span><strong><%= moeda(it.valor_estimado) %></strong></span>
+    <span>Publicação: <%= data(it.data_publicacao) %></span>
+    <% if (it.data_encerramento) { %><span>Propostas até: <%= dataHora(it.data_encerramento) %></span><% } %>
+  </div>
+</article>
+<% } %>
+<%- include('partials/footer') %>

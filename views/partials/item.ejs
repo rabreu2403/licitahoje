@@ -1,7 +1,7 @@
 <% const pz = prazo(it.data_encerramento); %>
 <article class="item">
   <div class="item-topo">
-    <% if (it.nota) { %><span class="nota n<%= it.nota %>" title="Aderência ao perfil da empresa">Aderência <%= it.nota %>/5</span><% } %>
+    <% if (it.especial) { %><span class="nota especial" title="Palavra especial + produto/serviço confirmado">★ Aderência 5+</span><% } else if (it.nota) { %><span class="nota n<%= it.nota %>" title="Aderência ao perfil da empresa">Aderência <%= it.nota %>/5</span><% } %>
     <span class="tag"><%= it.modalidade || 'Modalidade não informada' %></span>
     <% if (it.uf) { %><span class="tag claro"><%= it.municipio ? it.municipio + '/' : '' %><%= it.uf %></span><% } %>
     <% if (pz) { %><span class="tag <%= pz.cls %>"><%= pz.txt %></span><% } %>

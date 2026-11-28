@@ -30,7 +30,7 @@
     <thead><tr><th>CNPJ</th><th>Nota</th><th>Por que esta nota</th></tr></thead>
     <tbody><% for (const n of notas) { %>
       <tr><td><%= formatarCnpj(n.cnpj) %><br><small class="muted"><%= n.razao_social || '' %></small></td>
-        <td><span class="nota n<%= n.nota %>"><%= n.nota %>/5</span></td>
+        <td><% if (n.especiais.length && !n.verificar) { %><span class="nota especial">★ 5+</span><% } else { %><span class="nota n<%= n.nota %>"><%= n.nota %>/5</span><% } %><% if (n.verificar && !notas.some((x) => x.nota >= 3)) { %><br><span class="tag verificar">A verificar</span><% } %></td>
         <td><% if (n.irrelevante_em) { %><strong>Marcada como sem relevância</strong> em <%= dataHora(n.irrelevante_em) %>.<% } else { %><%= n.motivo || (n.termos.length ? 'Encontrado: ' + n.termos.join(', ') : 'Nenhum produto/serviço confirmado do CNPJ aparece no edital.') %><% } %></td></tr>
     <% } %></tbody>
   </table>
