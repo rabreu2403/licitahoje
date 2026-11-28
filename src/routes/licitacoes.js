@@ -5,6 +5,7 @@ const { requireLogin, flash } = require('../middleware');
 const { limparParams, montarWhere, ORDENS, toQuery } = require('../busca');
 const { MODALIDADES, UFS } = require('../sources/modalidades');
 const perfil = require('../perfil');
+const aderencia = require('../aderencia');
 
 const router = express.Router();
 const POR_PAGINA = 25;
@@ -90,8 +91,10 @@ router.get('/licitacoes/:id', requireLogin, async (req, res, next) => {
         WHERE f.company_id=$1 AND f.licitacao_id=$2`, [req.user.company_id, id]);
     // Nota de aderência para cada CNPJ da empresa (sem registro = nota 1).
     const { rows: notas } = await db.query(
-      `SELECT e.cnpj, e.razao_social, coalesce(a.nota, 1) AS nota, coalesce(a.termos, '{}') AS termos
+      `SELECT e.cnpj, e.razao_social, coalesce(a.nota, 1) AS nota, coalesce(a.termos, '{}') AS termos, a.motivo,
+              i.criado_em AS irrelevante_em
          FROM empresa_cnpjs e LEFT JOIN aderencias a ON a.cnpj_id = e.id AND a.licitacao_id = $2
+         LEFT JOIN irrelevantes i ON i.cnpj_id = e.id AND i.licitacao_id = $2
         WHERE e.company_id = $1 ORDER BY nota DESC, e.id`, [req.user.company_id, id]);
     const nomes = Object.fromEntries((await listaFontes()).map((f) => [f.slug, f.nome]));
     res.render('licitacao', { l, fav, STATUS, nomesFontes: nomes, notas, formatarCnpj: perfil.formatarCnpj });
@@ -190,6 +193,106 @@ router.post('/filtros/:id/excluir', requireLogin, async (req, res, next) => {
   try {
     await db.query('DELETE FROM filtros_salvos WHERE id=$1 AND company_id=$2', [Number(req.params.id), req.user.company_id]);
     res.redirect('/filtros');
+  } catch (e) { next(e); }
+});
+
+// ---------------------------------------------------------------------------------------------
+// "Não tem relevância": mostra por que o edital foi selecionado e aprende com a confirmação.
+// ---------------------------------------------------------------------------------------------
+const lista = (v) => (Array.isArray(v) ? v : v == null || v === '' ? [] : [v]).map((x) => String(x).trim()).filter(Boolean);
+
+// Palavras do objeto que podem caracterizar "este tipo de licitação" (candidatas a exclusão).
+function palavrasDoObjeto(objeto, jaNoPerfil) {
+  const { tokens } = aderencia;
+  const vistos = new Set();
+  const out = [];
+  for (const w of String(objeto || '').split(/[^A-Za-zÀ-ÿ0-9-]+/)) {
+    const t = tokens(w);
+    if (t.length !== 1 || t[0].length < 4 || /^\d+$/.test(t[0]) || vistos.has(t[0]) || jaNoPerfil.has(aderencia.raiz(t[0]))) continue;
+    vistos.add(t[0]);
+    out.push(w.toLowerCase());
+  }
+  return out.slice(0, 18);
+}
+
+async function dadosIrrelevante(req, id) {
+  const { rows: [l] } = await db.query('SELECT id, objeto, informacao_complementar, orgao_nome, uf, municipio FROM licitacoes WHERE id=$1', [id]);
+  if (!l) return null;
+  const { rows: cnpjs } = await db.query(
+    `SELECT e.id, e.cnpj, e.razao_social, e.palavras_chave, coalesce(a.nota, 1) AS nota, coalesce(a.termos, '{}') AS termos, a.motivo,
+            i.id AS irrelevante_id
+       FROM empresa_cnpjs e LEFT JOIN aderencias a ON a.cnpj_id = e.id AND a.licitacao_id = $2
+       LEFT JOIN irrelevantes i ON i.cnpj_id = e.id AND i.licitacao_id = $2
+      WHERE e.company_id = $1 ORDER BY nota DESC, e.id`, [req.user.company_id, id]);
+  // Explica também quais palavras de cada termo encontrado são genéricas.
+  const perfis = await aderencia.carregarPerfis(req.user.company_id);
+  await aderencia.marcarGenericas(perfis);
+  for (const c of cnpjs) {
+    const p = perfis.find((x) => x.cnpjId === c.id);
+    if (!c.motivo) c.motivo = p ? aderencia.calcularNota(l, p.perfil).motivo : 'Nenhum produto/serviço confirmado do CNPJ aparece no edital.';
+    c.detalhe = c.termos.map((t) => ({ termo: t, genericas: aderencia.tokens(t).filter((w) => aderencia.generica(w, p && p.perfil)) }));
+  }
+  const noPerfil = new Set(perfis.flatMap((p) => p.perfil.palavras.flatMap(aderencia.tokens)).map(aderencia.raiz));
+  return { l, cnpjs, sugestoesExcluir: palavrasDoObjeto(l.objeto, noPerfil) };
+}
+
+router.get('/licitacoes/:id/irrelevante', requireLogin, async (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+    const d = Number.isSafeInteger(id) && await dadosIrrelevante(req, id);
+    if (!d) return res.status(404).render('erro', { titulo: 'Não encontrada', mensagem: 'Licitação não encontrada.' });
+    res.render('irrelevante', { ...d, formatarCnpj: perfil.formatarCnpj });
+  } catch (e) { next(e); }
+});
+
+router.post('/licitacoes/:id/irrelevante', requireLogin, async (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isSafeInteger(id)) return res.redirect('/licitacoes');
+    const { rows: [l] } = await db.query('SELECT id, objeto FROM licitacoes WHERE id=$1', [id]);
+    if (!l) return res.redirect('/licitacoes');
+    const ids = lista(req.body.cnpj).map(Number).filter(Number.isSafeInteger);
+    const { rows: cnpjs } = await db.query(
+      `SELECT e.id, a.nota, a.motivo FROM empresa_cnpjs e LEFT JOIN aderencias a ON a.cnpj_id = e.id AND a.licitacao_id = $3
+        WHERE e.company_id = $1 AND e.id = ANY($2::int[])`, [req.user.company_id, ids, id]);
+    if (!cnpjs.length) { flash(req, 'erro', 'Escolha pelo menos um CNPJ.'); return res.redirect(`/licitacoes/${id}/irrelevante`); }
+    const fracos = lista(req.body.fraco).map((s) => s.slice(0, 80)).slice(0, 20);
+    const excluir = lista(req.body.excluir).concat(perfil.parsePalavras(req.body.excluir_outras)).map((s) => s.toLowerCase().slice(0, 80)).slice(0, 20);
+    const comentario = String(req.body.comentario || '').slice(0, 1000) || null;
+    await db.tx(async (c) => {
+      for (const k of cnpjs) {
+        await c.query(
+          `INSERT INTO irrelevantes (company_id, cnpj_id, licitacao_id, user_id, objeto, nota_anterior, motivo_anterior, termos_fracos, excluir, comentario)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+           ON CONFLICT (cnpj_id, licitacao_id) DO UPDATE SET termos_fracos = EXCLUDED.termos_fracos, excluir = EXCLUDED.excluir,
+             comentario = EXCLUDED.comentario, user_id = EXCLUDED.user_id, criado_em = now()`,
+          [req.user.company_id, k.id, id, req.user.id, l.objeto, k.nota || 1, k.motivo || null, fracos, excluir, comentario]);
+        await c.query(
+          `UPDATE empresa_cnpjs SET
+             termos_fracos = ARRAY(SELECT DISTINCT unnest(termos_fracos || $2::text[])),
+             palavras_excluir = ARRAY(SELECT DISTINCT unnest(palavras_excluir || $3::text[]))
+           WHERE id = $1`, [k.id, fracos, excluir]);
+        await c.query('DELETE FROM aderencias WHERE cnpj_id = $1 AND licitacao_id = $2', [k.id, id]);
+      }
+    });
+    // Recalcula as notas da empresa já com o aprendizado (em segundo plano).
+    aderencia.pontuar({ companyId: req.user.company_id, recalcular: true }).catch((e) => console.error('[aderencia]', e.message));
+    const partes = ['editais parecidos com este passam a ter nota 1'];
+    if (fracos.length) partes.push(`${fracos.map((t) => `"${t}"`).join(', ')} não dá(ão) mais nota alta sozinho(s)`);
+    if (excluir.length) partes.push(`editais com ${excluir.map((t) => `"${t}"`).join(', ')} são excluídos`);
+    flash(req, 'ok', `Obrigado! Aprendido para ${cnpjs.length} CNPJ(s): ${partes.join('; ')}. As notas estão sendo recalculadas.`);
+    res.redirect(`/licitacoes/${id}`);
+  } catch (e) { next(e); }
+});
+
+router.post('/licitacoes/:id/irrelevante/desfazer', requireLogin, async (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isSafeInteger(id)) return res.redirect('/licitacoes');
+    await db.query('DELETE FROM irrelevantes WHERE company_id = $1 AND licitacao_id = $2', [req.user.company_id, id]);
+    aderencia.pontuar({ companyId: req.user.company_id, recalcular: true }).catch((e) => console.error('[aderencia]', e.message));
+    flash(req, 'ok', 'Marcação desfeita. Termos e exclusões aprendidos podem ser revisados na página de cada CNPJ (Perfil da empresa).');
+    res.redirect(`/licitacoes/${id}`);
   } catch (e) { next(e); }
 });
 

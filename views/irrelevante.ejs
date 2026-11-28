@@ -1,0 +1,53 @@
+<%- include('partials/header', { titulo: 'Não tem relevância' }) %>
+<p><a href="/licitacoes/<%= l.id %>" class="muted">« Voltar à licitação</a></p>
+<h1>Reportar: esta licitação não tem relevância</h1>
+<section class="card">
+  <p class="objeto"><strong><%= l.objeto || 'Sem descrição' %></strong></p>
+  <p class="muted"><%= l.orgao_nome || '' %><%= l.uf ? ' · ' + [l.municipio, l.uf].filter(Boolean).join('/') : '' %></p>
+</section>
+
+<form method="post" action="/licitacoes/<%= l.id %>/irrelevante" class="form">
+  <input type="hidden" name="_csrf" value="<%= csrf %>">
+  <section class="card">
+    <h2>1. Por que o sistema selecionou esta oportunidade</h2>
+    <table class="tabela">
+      <thead><tr><th></th><th>CNPJ</th><th>Nota</th><th>Explicação</th></tr></thead>
+      <tbody><% for (const c of cnpjs) { %>
+        <tr>
+          <td><input type="checkbox" name="cnpj" value="<%= c.id %>" <%= c.irrelevante_id ? 'disabled' : (c.nota >= 2 || cnpjs.length === 1 ? 'checked' : '') %>></td>
+          <td><%= formatarCnpj(c.cnpj) %><br><small class="muted"><%= c.razao_social || '' %></small></td>
+          <td><span class="nota n<%= c.nota %>"><%= c.nota %>/5</span></td>
+          <td><% if (c.irrelevante_id) { %>Já marcada como sem relevância.<% } else { %>
+            <%= c.motivo %>
+            <% for (const d of c.detalhe) { %><br><small class="muted">Termo do perfil "<%= d.termo %>"<%= d.genericas.length ? ' (palavras genéricas: ' + d.genericas.join(', ') + ')' : '' %></small><% } %>
+          <% } %></td>
+        </tr>
+      <% } %></tbody>
+    </table>
+    <p class="muted"><small>Marque os CNPJs para os quais esta licitação não serve.</small></p>
+  </section>
+
+  <section class="card">
+    <h2>2. Confirme o que o sistema deve aprender</h2>
+    <p class="muted">Sempre: licitações parecidas com esta (mesmas palavras no objeto) passam a ter nota 1 para os CNPJs marcados.</p>
+    <% const termos = [...new Set(cnpjs.flatMap((c) => c.termos))]; %>
+    <% if (termos.length) { %>
+      <p><strong>Estes produtos/serviços do perfil não bastam sozinhos para indicar relevância:</strong></p>
+      <div class="chips"><% for (const t of termos) { %><label class="chip"><input type="checkbox" name="fraco" value="<%= t %>"> <%= t %></label><% } %></div>
+      <p class="muted"><small>O termo continua no perfil, mas passa a ser tratado como genérico (nota no máximo 2 quando for o único em comum).</small></p>
+    <% } %>
+    <% if (sugestoesExcluir.length) { %>
+      <p><strong>Este tipo de licitação não é compatível. Excluir editais que contenham:</strong></p>
+      <div class="chips"><% for (const t of sugestoesExcluir) { %><label class="chip"><input type="checkbox" name="excluir" value="<%= t %>"> <%= t %></label><% } %></div>
+    <% } %>
+    <label>Outras palavras para excluir (uma por linha)
+      <textarea name="excluir_outras" rows="2" placeholder="ex.: capoeira"></textarea></label>
+    <label>Comentário (opcional)
+      <textarea name="comentario" rows="2" placeholder="Por que não serve?"></textarea></label>
+    <div class="acoes">
+      <button class="btn">Confirmar: não é compatível</button>
+      <a class="btn sec" href="/licitacoes/<%= l.id %>">Cancelar</a>
+    </div>
+  </section>
+</form>
+<%- include('partials/footer') %>

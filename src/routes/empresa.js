@@ -195,10 +195,19 @@ router.get('/empresa/cnpjs/:id', async (req, res, next) => {
     const escolhidas = new Set(categorias.map((k) => `${k.tipo}|${k.codigo}`));
     const { rows: [{ n: tamCatalogo }] } = await db.query('SELECT count(*)::int AS n FROM catalogo');
     const sug = req.session.sugestoes && req.session.sugestoes.cnpjId === c.id ? req.session.sugestoes : null;
+    const { rows: irrelevantes } = await db.query(
+      `SELECT i.licitacao_id, i.objeto, i.criado_em, i.comentario, u.name AS autor FROM irrelevantes i
+         LEFT JOIN users u ON u.id = i.user_id WHERE i.cnpj_id = $1 ORDER BY i.criado_em DESC LIMIT 100`, [c.id]);
     res.render('cnpj', {
-      c, categorias, q, tipo, tamCatalogo, formatarCnpj: perfil.formatarCnpj,
+      c, categorias, irrelevantes, q, tipo, tamCatalogo, formatarCnpj: perfil.formatarCnpj,
       resultados: resultados.filter((r) => !escolhidas.has(`${r.tipo}|${r.codigo}`)),
       sug: sug && { ...sug, categorias: sug.categorias.filter((r) => !escolhidas.has(`${r.tipo}|${r.codigo}`)) },
+      // Sugestões das atividades (CNAE) ainda não confirmadas pelo usuário.
+      cnaeSug: (() => {
+        const { sem } = require('../sources/text');
+        const atuais = new Set((c.palavras_chave || []).map(sem));
+        return perfil.sugerirPalavras(c.cnaes || []).filter((s) => !atuais.has(sem(s)));
+      })(),
     });
   } catch (e) { next(e); }
 });
@@ -257,6 +266,31 @@ router.post('/empresa/cnpjs/:id/palavras', async (req, res, next) => {
     recalcular(req.user.company_id);
     flash(req, 'ok', 'Produtos e serviços do CNPJ atualizados. As notas de aderência estão sendo recalculadas.');
     res.redirect(`/empresa/cnpjs/${c.id}`);
+  } catch (e) { next(e); }
+});
+
+// Aprendizado com "não tem relevância": termos fracos, exclusões e licitações rejeitadas.
+router.post('/empresa/cnpjs/:id/aprendizado', async (req, res, next) => {
+  try {
+    const c = await cnpjDaEmpresa(req);
+    if (!c) return res.redirect('/empresa/perfil');
+    await db.query('UPDATE empresa_cnpjs SET termos_fracos=$2, palavras_excluir=$3, pontuado_ate=NULL WHERE id=$1',
+      [c.id, perfil.parsePalavras(req.body.termos_fracos), perfil.parsePalavras(req.body.palavras_excluir)]);
+    recalcular(req.user.company_id);
+    flash(req, 'ok', 'Aprendizado atualizado. As notas de aderência estão sendo recalculadas.');
+    res.redirect(`/empresa/cnpjs/${c.id}#aprendizado`);
+  } catch (e) { next(e); }
+});
+
+router.post('/empresa/cnpjs/:id/irrelevantes/:lic/remover', async (req, res, next) => {
+  try {
+    const c = await cnpjDaEmpresa(req);
+    if (!c) return res.redirect('/empresa/perfil');
+    await db.query('DELETE FROM irrelevantes WHERE cnpj_id=$1 AND licitacao_id=$2', [c.id, Number(req.params.lic) || 0]);
+    await db.query('UPDATE empresa_cnpjs SET pontuado_ate=NULL WHERE id=$1', [c.id]);
+    recalcular(req.user.company_id);
+    flash(req, 'ok', 'Licitação removida do aprendizado.');
+    res.redirect(`/empresa/cnpjs/${c.id}#aprendizado`);
   } catch (e) { next(e); }
 });
 
