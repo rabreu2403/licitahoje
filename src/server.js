@@ -60,6 +60,7 @@ app.use((err, req, res, next) => {
   app.listen(config.port, '0.0.0.0', () => console.log(`LicitaOK rodando na porta ${config.port}`));
   startScheduler();
   require('./whatsapp-web').iniciarSeHouverSessao();
+  require('./notificacoes').iniciarLembretes();
 })().catch((e) => { console.error('Falha ao iniciar:', e); process.exit(1); });
 
 module.exports = app;

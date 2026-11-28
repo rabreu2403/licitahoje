@@ -207,3 +207,18 @@ details.multi .opcoes.col2 { grid-template-columns: repeat(2, minmax(10rem, max-
 details.multi .opcoes.col2 .limpar, details.multi .opcoes.col3 .limpar { grid-column: 1 / -1; justify-self: start; }
 details.multi .opcoes.a-direita { left: auto; right: 0; }
 @media (max-width: 600px) { details.multi .opcoes.col2 { grid-template-columns: 1fr; width: auto; left: 0; right: 0; } }
+/* Equipe do bid e Análise Inicial */
+.equipe-bid { display: grid; grid-template-columns: 1fr 1.6fr; gap: 1.5rem; }
+.equipe-bid h2 { margin-top: 0; }
+.equipe-bid select { width: auto; max-width: 100%; }
+.pareceres-mini .tag { margin: 0 .2rem .3rem 0; }
+.pedir-analise { margin-top: .8rem; }
+.pedir-analise summary { list-style: none; display: inline-block; cursor: pointer; }
+.pedir-analise summary::-webkit-details-marker { display: none; }
+.pedir-analise[open] summary.btn { display: none; }
+.parecer-txt { white-space: pre-wrap; max-width: 420px; }
+.equipes-check { display: inline-flex; gap: .7rem; flex-wrap: wrap; }
+.equipes-form { display: flex; flex-direction: column; gap: .15rem; font-size: .85rem; }
+.equipes-form .check, .equipes-check .check { display: flex; gap: .3rem; align-items: center; font-weight: 400; }
+.equipes-form input, .equipes-check input { width: auto; }
+@media (max-width: 760px) { .equipe-bid { grid-template-columns: 1fr; } }

@@ -436,3 +436,47 @@ CREATE TABLE IF NOT EXISTS chamado_anexos (
   criado_em    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS chamado_anexos_msg ON chamado_anexos (mensagem_id);
+
+-- E-mails enviados pela plataforma (registro; também guarda os que ficaram pendentes sem provedor configurado).
+CREATE TABLE IF NOT EXISTS emails_enviados (
+  id          SERIAL PRIMARY KEY,
+  para        TEXT NOT NULL,
+  assunto     TEXT NOT NULL,
+  tipo        TEXT,
+  status      TEXT NOT NULL,          -- enviado | nao_configurado | erro
+  erro        TEXT,
+  criado_em   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS emails_enviados_data ON emails_enviados (criado_em DESC);
+
+-- Equipes do usuário (marcadas pelo administrador da empresa).
+ALTER TABLE users ADD COLUMN IF NOT EXISTS equipe_analise BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS equipe_juridica BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS gerente_bid BOOLEAN NOT NULL DEFAULT false;
+
+-- Gerente do bid de cada licitação acompanhada (pode ser delegado a outro usuário da empresa).
+ALTER TABLE favoritos ADD COLUMN IF NOT EXISTS gerente_id INTEGER REFERENCES users(id) ON DELETE SET NULL;
+
+-- Solicitações de avaliação da equipe de Análise Inicial e os pareceres de cada membro.
+CREATE TABLE IF NOT EXISTS analises (
+  id             SERIAL PRIMARY KEY,
+  company_id     INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  licitacao_id   BIGINT NOT NULL REFERENCES licitacoes(id) ON DELETE CASCADE,
+  solicitante_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  observacao     TEXT,
+  criado_em      TIMESTAMPTZ NOT NULL DEFAULT now(),
+  encerrada_em   TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS analises_lic ON analises (company_id, licitacao_id, criado_em DESC);
+CREATE TABLE IF NOT EXISTS analise_pareceres (
+  id                  SERIAL PRIMARY KEY,
+  analise_id          INTEGER NOT NULL REFERENCES analises(id) ON DELETE CASCADE,
+  user_id             INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  recomendacao        TEXT CHECK (recomendacao IN ('participar', 'nao_participar', 'precisa_mais_info')),
+  parecer             TEXT,
+  respondido_em       TIMESTAMPTZ,
+  convite_enviado_em  TIMESTAMPTZ,
+  urgencia_enviada_em TIMESTAMPTZ,
+  UNIQUE (analise_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS analise_pareceres_pend ON analise_pareceres (respondido_em, urgencia_enviada_em);

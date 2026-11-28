@@ -1,0 +1,46 @@
+<%- include('partials/header', { titulo: 'Análise Inicial' }) %>
+<% const L = lic; %>
+<p><a href="/processos/<%= L.licitacao_id %>" class="muted">« Fluxo da licitação</a></p>
+<h1>Análise Inicial</h1>
+<section class="card">
+  <p class="objeto"><strong><a href="/licitacoes/<%= L.licitacao_id %>"><%= resumo(L.objeto, 400) %></a></strong></p>
+  <p class="muted"><%= L.orgao_nome %><%= L.uf ? ' · ' + [L.municipio, L.uf].filter(Boolean).join('/') : '' %> · <%= L.modalidade || '' %> · <%= moeda(L.valor_estimado) %><%= L.data_encerramento ? ' · Propostas até ' + dataHora(L.data_encerramento) : '' %></p>
+  <p><a href="/licitacoes/<%= L.licitacao_id %>">Ver o edital completo</a><% if (L.link) { %> · <a href="<%= L.link %>" target="_blank" rel="noopener">Abrir na fonte oficial</a><% } %></p>
+</section>
+
+<% if (!analise) { %>
+  <div class="card vazio">Ainda não foi pedida avaliação da Análise Inicial para este edital. <a href="/processos/<%= L.licitacao_id %>#equipe">Pedir agora</a>.</div>
+<% } else { %>
+  <section class="card">
+    <h2>Pedido de <%= analise.solicitante || '—' %> em <%= dataHora(analise.criado_em) %></h2>
+    <% if (analise.observacao) { %><p><em><%= analise.observacao %></em></p><% } %>
+    <table class="tabela">
+      <thead><tr><th>Quem</th><th>Recomendação</th><th>Parecer</th><th>Quando</th></tr></thead>
+      <tbody><% for (const p of pareceres) { const atraso = !p.respondido_em && (Date.now() - new Date(p.convite_enviado_em || analise.criado_em)) > PRAZO_HORAS * 3600e3; %>
+        <tr>
+          <td><%= p.name %></td>
+          <td><% if (p.respondido_em) { %><span class="tag <%= p.recomendacao === 'participar' ? 'ok' : p.recomendacao === 'nao_participar' ? 'danger' : 'warn' %>"><%= RECOMENDACOES[p.recomendacao] %></span><% } else { %><span class="tag <%= atraso ? 'danger' : 'claro' %>"><%= atraso ? 'Atrasado (+' + PRAZO_HORAS + 'h)' : 'Aguardando' %></span><% } %></td>
+          <td class="parecer-txt"><%= p.parecer || '' %></td>
+          <td><%= p.respondido_em ? dataHora(p.respondido_em) : '' %><% if (p.urgencia_enviada_em) { %><br><small class="muted">urgência enviada <%= dataHora(p.urgencia_enviada_em) %></small><% } %></td>
+        </tr>
+      <% } %></tbody>
+    </table>
+  </section>
+
+  <% if (meuParecer) { %>
+  <section class="card" id="parecer">
+    <h2><%= meuParecer.respondido_em ? 'Seu parecer (pode alterar)' : 'Registre sua opinião' %></h2>
+    <form method="post" action="/processos/<%= L.licitacao_id %>/analise/<%= analise.id %>/parecer" class="form">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <fieldset class="tipos">
+        <% for (const [k, t] of Object.entries(RECOMENDACOES)) { %>
+          <label class="tipo-op"><input type="radio" name="recomendacao" value="<%= k %>" <%= meuParecer.recomendacao === k ? 'checked' : '' %> required> <span><%= { participar: '✅', nao_participar: '⛔', precisa_mais_info: '❔' }[k] %> <%= t %></span></label>
+        <% } %>
+      </fieldset>
+      <label>Parecer<textarea name="parecer" rows="5" placeholder="Pontos fortes, riscos, exigências de habilitação, prazos, margem..."><%= meuParecer.parecer || '' %></textarea></label>
+      <button class="btn">Salvar parecer</button>
+    </form>
+  </section>
+  <% } %>
+<% } %>
+<%- include('partials/footer') %>

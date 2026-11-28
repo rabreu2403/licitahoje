@@ -7,20 +7,35 @@
 <% } %>
 <section class="card">
   <h2>Adicionar usuário</h2>
+  <p class="muted"><small><%= emailConfigurado ? 'A pessoa recebe por e-mail a senha temporária e troca no primeiro acesso.' : 'O envio de e-mail ainda não está configurado (Secrets RESEND_API_KEY e EMAIL_FROM): a senha temporária aparece aqui para você repassar.' %></small></p>
   <form method="post" action="/empresa/usuarios" class="form inline">
     <input type="hidden" name="_csrf" value="<%= csrf %>">
     <input name="nome" placeholder="Nome" required>
     <input type="email" name="email" placeholder="E-mail" required>
+    <span class="equipes-check">
+      <label class="check"><input type="checkbox" name="equipe" value="analise"> Análise Inicial</label>
+      <label class="check"><input type="checkbox" name="equipe" value="juridica"> Jurídica</label>
+      <label class="check"><input type="checkbox" name="equipe" value="gerente"> Gerente do bid</label>
+    </span>
     <button class="btn">Adicionar</button>
   </form>
 </section>
 <table class="tabela">
-  <thead><tr><th>Nome</th><th>E-mail</th><th>Papel</th><th>Situação</th><th>Último acesso</th><th></th></tr></thead>
+  <thead><tr><th>Nome</th><th>E-mail</th><th>Papel</th><th>Equipes</th><th>Situação</th><th>Último acesso</th><th></th></tr></thead>
   <tbody>
   <% for (const u of usuarios) { %>
     <tr class="<%= u.active ? '' : 'inativo' %>">
       <td><%= u.name %></td><td><%= u.email %></td>
       <td><%= u.role === 'admin' ? 'Administrador' : 'Usuário' %></td>
+      <td>
+        <form method="post" action="/empresa/usuarios/<%= u.id %>/equipes" class="equipes-form">
+          <input type="hidden" name="_csrf" value="<%= csrf %>">
+          <label class="check"><input type="checkbox" name="equipe" value="analise" <%= u.equipe_analise ? 'checked' : '' %>> Análise Inicial</label>
+          <label class="check"><input type="checkbox" name="equipe" value="juridica" <%= u.equipe_juridica ? 'checked' : '' %>> Jurídica</label>
+          <label class="check"><input type="checkbox" name="equipe" value="gerente" <%= u.gerente_bid ? 'checked' : '' %>> Gerente do bid</label>
+          <button class="link">Salvar</button>
+        </form>
+      </td>
       <td><%= u.active ? 'Ativo' : 'Desativado' %></td>
       <td><%= dataHora(u.last_login_at) %></td>
       <td class="acoes-tab">

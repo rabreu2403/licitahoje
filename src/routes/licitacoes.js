@@ -117,8 +117,9 @@ router.post('/licitacoes/:id/favorito', requireLogin, async (req, res, next) => 
     const id = Number(req.params.id);
     const { rowCount } = await db.query('DELETE FROM favoritos WHERE company_id=$1 AND licitacao_id=$2', [req.user.company_id, id]);
     if (!rowCount) {
-      await db.query('INSERT INTO favoritos (company_id, licitacao_id, created_by) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING',
-        [req.user.company_id, id, req.user.id]);
+      // Quem começa a acompanhar e é "Gerente do bid" já fica como gerente (pode delegar depois).
+      await db.query('INSERT INTO favoritos (company_id, licitacao_id, created_by, gerente_id) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING',
+        [req.user.company_id, id, req.user.id, req.user.gerente_bid ? req.user.id : null]);
     }
     const back = req.get('referer');
     res.redirect(back && new URL(back, 'http://x').pathname.startsWith('/') ? back : `/licitacoes/${id}`);
