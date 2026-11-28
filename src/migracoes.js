@@ -5,6 +5,12 @@ const { sugerirPalavras } = require('./perfil');
 const { sem } = require('./sources/text');
 
 const MIGRACOES = {
+  // As palavras passaram a casar só inteiras ("SAP" não casa mais "SAPATO"): recalcula todas as notas.
+  async '2026-11-28-palavra-inteira'() {
+    await db.query('UPDATE empresa_cnpjs SET pontuado_ate = NULL');
+    require('./aderencia').pontuar({ log: console.log }).catch((e) => console.error('[aderencia]', e.message));
+    return 'recálculo iniciado';
+  },
   // Versões anteriores preenchiam as palavras-chave do CNPJ automaticamente com sugestões dos CNAEs,
   // o que dava nota alta a editais sem relação. Remove essas palavras não confirmadas e recalcula.
   async '2026-11-28-palavras-cnae-nao-confirmadas'() {

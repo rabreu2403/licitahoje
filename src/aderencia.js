@@ -50,10 +50,27 @@ const GENERICAS = new Set(`desenvolvimento desenvolver projeto projetos gestao a
   credenciamento chamamento interessados interessadas pessoas fisicas atividade atividades obras obra reforma
   servicos servico locacao aquisicao contratacao emergencial continuado continuados`.split(/\s+/).filter(Boolean).map((w) => w));
 
-// Consulta por prefixo no índice sem acento: "notebooks" -> "notebo:*" (ver busca_simples no schema).
-function prefixQuery(palavras) {
-  const rs = [...new Set(palavras.map((w) => raiz(w).replace(/[^a-z0-9]/g, '')).filter((r) => r.length >= 3))];
-  return rs.map((r) => `${r}:*`).join(' | ');
+// Consulta por PALAVRA INTEIRA no índice sem acento (ver busca_simples no schema), com as formas
+// de plural e gênero: "notebook" -> (notebook | notebooks). "sap" casa "SAP." mas nunca "sapato".
+function formas(palavra) {
+  const s = sem(palavra).replace(/[^a-z0-9]/g, '');
+  if (!s) return [];
+  const k = raiz(s);
+  const f = new Set([s, k, `${k}s`]);
+  if (/([rz]|ch|sh|x)$/.test(k)) f.add(`${k}es`);
+  if (/ao$/.test(k)) { const b = k.slice(0, -2); ['oes', 'aes', 'aos'].forEach((x) => f.add(b + x)); }
+  const pl = { al: 'ais', el: 'eis', ol: 'ois', ul: 'uis' }[k.slice(-2)];
+  if (pl) f.add(k.slice(0, -2) + pl);
+  if (/m$/.test(k)) f.add(`${k.slice(0, -1)}ns`);
+  if (/o$/.test(k) && k.length > 4) { const b = k.slice(0, -1); f.add(`${b}a`); f.add(`${b}as`); }
+  return [...f].filter((x) => x.length >= 2);
+}
+// op '|' = qualquer palavra (busca de candidatos); op '&' = todas as palavras (busca livre).
+function prefixQuery(palavras, op = '|') {
+  const grupos = [...new Set(palavras.map((w) => sem(w).replace(/[^a-z0-9]/g, '')).filter((w) => w.length >= 2))]
+    .map((w) => formas(w)).filter((f) => f.length);
+  if (op === '&') return grupos.map((f) => `(${f.join(' | ')})`).join(' & ');
+  return [...new Set(grupos.flat())].join(' | ');
 }
 
 // Palavra genérica? (lista fixa ou marcada pela frequência na base, em perfil.genericas)
@@ -61,7 +78,23 @@ function generica(palavra, perfil) {
   return GENERICAS.has(sem(palavra)) || (perfil && perfil.genericas && perfil.genericas.has(raiz(palavra)));
 }
 
-const raiz = (w) => { const s = sem(w); return s.length <= 5 ? s : s.slice(0, Math.max(5, s.length - 2)); };
+// Forma canônica da palavra (singular, masculino, sem acento): "Gerenciáveis" -> "gerenciavel",
+// "escolas" -> "escolo", "computadores" -> "computador", "manutenções" -> "manutencao".
+// A comparação é sempre de palavra inteira: "SAP" nunca casa com "SAPATO".
+const raiz = (w) => {
+  let s = sem(w).replace(/[^a-z0-9]/g, '');
+  if (s.length <= 3) return s;
+  if (/(oes|aes)$/.test(s)) s = `${s.slice(0, -3)}ao`;
+  else if (/ais$/.test(s)) s = `${s.slice(0, -3)}al`;
+  else if (/eis$/.test(s)) s = `${s.slice(0, -3)}el`;
+  else if (/ois$/.test(s)) s = `${s.slice(0, -3)}ol`;
+  else if (/uis$/.test(s)) s = `${s.slice(0, -3)}ul`;
+  else if (/ns$/.test(s)) s = `${s.slice(0, -2)}m`;
+  else if (/([rz]|ch|sh|x)es$/.test(s)) s = s.slice(0, -2); // computadores, luzes, switches
+  else if (/[^s]s$/.test(s)) s = s.slice(0, -1);
+  if (s.length > 4 && /a$/.test(s)) s = `${s.slice(0, -1)}o`;
+  return s;
+};
 
 function tokens(texto) {
   return sem(texto).split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !STOP.has(w));
@@ -71,10 +104,7 @@ function radicais(texto) {
   return new Set(tokens(texto).map(raiz));
 }
 function contem(conj, palavra) {
-  const r = raiz(palavra);
-  if (conj.has(r)) return true;
-  for (const x of conj) if (x.startsWith(r)) return true;
-  return false;
+  return conj.has(raiz(palavra));
 }
 
 /**
@@ -265,10 +295,10 @@ async function marcarGenericas(perfis) {
   for (const p of perfis) {
     p.perfil.genericas = p.perfil.genericas || new Set();
     for (const w of new Set(p.perfil.palavras.flatMap(tokens))) {
-      const r = raiz(w).replace(/[^a-z0-9]/g, '');
+      const r = raiz(w);
       if (r.length < 3) continue;
       if (!cache.has(r)) {
-        const { rows: [c] } = await db.query("SELECT count(*)::int AS n FROM licitacoes WHERE busca_simples @@ to_tsquery('simple', $1)", [`${r}:*`]);
+        const { rows: [c] } = await db.query("SELECT count(*)::int AS n FROM licitacoes WHERE busca_simples @@ to_tsquery('simple', $1)", [prefixQuery([w])]);
         cache.set(r, c.n / n);
       }
       if (cache.get(r) > LIMITE_GENERICA) p.perfil.genericas.add(raiz(w));
@@ -346,4 +376,4 @@ async function explicar(companyId, licitacaoId) {
   return out;
 }
 
-module.exports = { explicar, calcularNota, parseCombinacoes, combinacoesNoTexto, pontuar, tokens, radicais, raiz, prefixQuery, generica, semelhanca, carregarPerfis, marcarGenericas, GENERICAS };
+module.exports = { formas, contem, explicar, calcularNota, parseCombinacoes, combinacoesNoTexto, pontuar, tokens, radicais, raiz, prefixQuery, generica, semelhanca, carregarPerfis, marcarGenericas, GENERICAS };

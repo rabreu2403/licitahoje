@@ -188,7 +188,7 @@ async function buscar(q, { tipo = null, limite = 40 } = {}) {
   q = String(q || '').trim();
   if (q.length < 3) return [];
   // Todas as palavras digitadas precisam aparecer (por prefixo, sem acento).
-  const pq = prefixQuery(tokens(q)).replace(/ \| /g, ' & ');
+  const pq = prefixQuery(tokens(q), '&');
   const values = [q, pq || 'zzzz:*'];
   if (tipo) values.push(tipo);
   const { rows } = await db.query(
