@@ -64,14 +64,13 @@ router.get('/processos/:lid', async (req, res, next) => {
     ]);
     const atual = etapas.rows.find((e) => e.etapa === etapa);
     // Totais da precificação por cenário.
-    const tot = { referencia: 0, custo: 0, bom: 0, minimo: 0, sem_arrependimento: 0 };
+    const tot = { referencia: 0, custo: 0, bom: 0, minimo: 0 };
     for (const i of itens.rows) {
       const q = Number(i.quantidade) || 0;
       tot.referencia += q * (Number(i.valor_referencia) || 0);
       tot.custo += q * (Number(i.custo) || 0);
       tot.bom += q * (Number(i.preco_bom) || 0);
       tot.minimo += q * (Number(i.preco_minimo) || 0);
-      tot.sem_arrependimento += q * (Number(i.preco_sem_arrependimento) || 0);
     }
     const chkResumo = { total: checklist.rows.filter((c) => c.situacao !== 'nao_aplica').length, ok: checklist.rows.filter((c) => c.situacao === 'atendido').length };
     res.render('processo', {
@@ -272,7 +271,7 @@ router.post('/processos/:lid/itens/importar-pncp', async (req, res, next) => {
 // Salva todos os preços da tabela de uma vez.
 router.post('/processos/:lid/itens/salvar', async (req, res, next) => {
   try {
-    const campos = ['descricao', 'unidade', 'quantidade', 'valor_referencia', 'custo', 'preco_bom', 'preco_minimo', 'preco_sem_arrependimento', 'observacao'];
+    const campos = ['descricao', 'unidade', 'quantidade', 'valor_referencia', 'custo', 'preco_bom', 'preco_minimo', 'observacao'];
     // Campos vêm como preco_bom[i12]=... (prefixo "i" evita que números virem posições de array).
     const chaves = Object.keys(req.body.descricao || {}).filter((k) => /^i\d+$/.test(k));
     await db.tx(async (c) => {
@@ -281,10 +280,10 @@ router.post('/processos/:lid/itens/salvar', async (req, res, next) => {
         const v = Object.fromEntries(campos.map((k) => [k, (req.body[k] || {})[chave]]));
         await c.query(
           `UPDATE precos_itens SET descricao=coalesce($4, descricao), unidade=$5, quantidade=coalesce($6, quantidade), valor_referencia=$7,
-                  custo=$8, preco_bom=$9, preco_minimo=$10, preco_sem_arrependimento=$11, observacao=$12
+                  custo=$8, preco_bom=$9, preco_minimo=$10, observacao=$11
             WHERE company_id=$1 AND licitacao_id=$2 AND id=$3`,
           [...K(req), iid, txt(v.descricao, 2000), txt(v.unidade, 50), num(v.quantidade), num(v.valor_referencia), num(v.custo),
-            num(v.preco_bom), num(v.preco_minimo), num(v.preco_sem_arrependimento), txt(v.observacao, 1000)]);
+            num(v.preco_bom), num(v.preco_minimo), txt(v.observacao, 1000)]);
       }
     });
     flash(req, 'ok', 'Preços salvos.');
@@ -305,10 +304,10 @@ router.get('/processos/:lid/itens.csv', async (req, res, next) => {
     const { rows } = await db.query('SELECT * FROM precos_itens WHERE company_id=$1 AND licitacao_id=$2 ORDER BY ordem, id', K(req));
     const br = (v) => (v === null || v === undefined ? '' : String(Number(v).toFixed(2)).replace('.', ','));
     const esc = (s) => `"${String(s ?? '').replace(/"/g, '""')}"`;
-    const linhas = [['Item', 'Descrição', 'Unidade', 'Quantidade', 'Valor referência', 'Custo', 'Cenário bom', 'Cenário mínimo', 'Sem arrependimento', 'Observação'].join(';')];
+    const linhas = [['Item', 'Descrição', 'Unidade', 'Quantidade', 'Valor referência', 'Custo', 'Cenário bom', 'Cenário mínimo / sem arrependimento', 'Observação'].join(';')];
     for (const r of rows) {
       linhas.push([esc(r.numero), esc(r.descricao), esc(r.unidade), br(r.quantidade), br(r.valor_referencia), br(r.custo),
-        br(r.preco_bom), br(r.preco_minimo), br(r.preco_sem_arrependimento), esc(r.observacao)].join(';'));
+        br(r.preco_bom), br(r.preco_minimo), esc(r.observacao)].join(';'));
     }
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="precificacao-${req.lic.licitacao_id}.csv"`);

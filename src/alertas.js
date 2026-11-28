@@ -81,7 +81,7 @@ async function enviarAlertas({ log = console.log } = {}) {
       }
     }
   }
-  log(`[alertas] ${enviados} alerta(s) enviados por WhatsApp (${whatsapp.PROVIDER})`);
+  log(`[alertas] ${enviados} alerta(s) enviados por WhatsApp (${whatsapp.provedor()})`);
   return enviados;
 }
 

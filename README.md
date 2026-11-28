@@ -24,7 +24,7 @@ Portal **multiempresa** de busca de licitações públicas. Ele reúne editais d
   2. **Habilitação econômico-financeira:** checklist de atendimento (balanço, índices, certidões...) e repositório de documentos com validade.
   3. **Habilitação técnica:** checklist (atestados, CAT, registros, certificações...) e repositório de documentos.
   4. **Questionamentos próprios e de terceiros:** pergunta, prazo, resposta do órgão e impacto na proposta.
-  5. **Precificação dos itens:** itens importados do PNCP ou colados de planilha, com custo e 3 preços unitários (cenário bom, cenário mínimo e sem arrependimento), margem e totais. Exporta para CSV (Excel).
+  5. **Precificação dos itens:** itens importados do PNCP ou colados de planilha, com custo e 2 preços unitários (cenário bom e cenário mínimo / sem arrependimento), margens e totais. Exporta para CSV (Excel).
   6. **Contestações e defesas jurídicas:** impugnações, recursos e contrarrazões, com prazo, protocolo, decisão e documentos.
 
   Os documentos ficam no próprio PostgreSQL, com até 15 MB por arquivo, porque o disco de um app publicado no Replit não é permanente.
@@ -81,10 +81,23 @@ Escolha o provedor em `WHATSAPP_PROVIDER`:
 
 | Provedor | Quando usar | Variáveis |
 |---|---|---|
-| `log` (padrão) | Testes: a mensagem só aparece no console | — |
+| `wweb` | **Provisório e não oficial**: seu número conectado por QR code (veja abaixo) | — |
+| `log` | Testes: a mensagem só aparece no console | — |
 | `meta` | API oficial do WhatsApp (Meta Cloud API). Mensagens iniciadas pela empresa exigem um **modelo aprovado** com 5 variáveis: `{{1}}` nota, `{{2}}` empresa/CNPJ, `{{3}}` objeto, `{{4}}` órgão, local e prazo, `{{5}}` link | `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_TEMPLATE` |
 | `twilio` | Twilio WhatsApp (há sandbox para testes) | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_WHATSAPP_FROM` |
 | `zapi` | Z-API, provedor brasileiro sem necessidade de modelo aprovado | `ZAPI_INSTANCE`, `ZAPI_TOKEN`, `ZAPI_CLIENT_TOKEN` |
+
+### Provisório: usar o seu próprio WhatsApp (QR code)
+
+Enquanto não houver uma conta oficial, dá para usar um número comum, do mesmo jeito que o WhatsApp Web:
+
+1. Entre como administrador da plataforma e abra **Plataforma → WhatsApp → Gerar QR code**.
+2. No celular, abra **Configurações → Aparelhos conectados → Conectar um aparelho** e leia o QR code.
+3. Use **Enviar teste** para conferir.
+
+Com `WHATSAPP_PROVIDER` vazio, os alertas passam a sair por esse número automaticamente. A sessão fica salva no banco e reconecta sozinha quando o servidor reinicia.
+
+> ⚠️ **Não oficial.** Esse modo usa a biblioteca Baileys, que imita o WhatsApp Web. O WhatsApp não autoriza envio automatizado por números comuns e **pode bloquear o número**. Para reduzir o risco, use de preferência um número exclusivo para o licitahoje e mantenha o volume baixo (as mensagens já saem com intervalo de alguns segundos entre si). Funciona só com o deploy **Reserved VM**, porque apenas um processo pode manter a sessão aberta. Migre para Meta, Twilio ou Z-API quando puder.
 
 Os alertas saem ao fim de cada sincronização. Cada usuário recebe até 10 mensagens por rodada; o que passar disso chega num resumo com link para a lista completa.
 

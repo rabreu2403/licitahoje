@@ -8,9 +8,18 @@
  *             {{1}} nota, {{2}} CNPJ/empresa, {{3}} objeto, {{4}} órgão/UF e prazo, {{5}} link.
  *  - "twilio" Twilio WhatsApp. Variáveis: TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_WHATSAPP_FROM (ex.: +14155238886).
  *  - "zapi"   Z-API (provedor brasileiro). Variáveis: ZAPI_INSTANCE, ZAPI_TOKEN, ZAPI_CLIENT_TOKEN.
- *  - "log"    (padrão) não envia: apenas escreve a mensagem no console. Útil para testes.
+ *  - "wweb"   PROVISÓRIO e NÃO OFICIAL: usa um número comum conectado por QR code (como o WhatsApp Web),
+ *             em Plataforma → WhatsApp. Pode levar ao bloqueio do número. Ver src/whatsapp-web.js.
+ *  - "log"    não envia: apenas escreve a mensagem no console. Útil para testes.
+ *
+ * Sem WHATSAPP_PROVIDER definido: usa "wweb" se houver um número conectado por QR code; senão "log".
  */
-const PROVIDER = (process.env.WHATSAPP_PROVIDER || 'log').toLowerCase();
+const wweb = require('./whatsapp-web');
+
+function provedor() {
+  if (process.env.WHATSAPP_PROVIDER) return process.env.WHATSAPP_PROVIDER.toLowerCase();
+  return wweb.conectado() ? 'wweb' : 'log';
+}
 
 // Normaliza para formato internacional só com dígitos (ex.: 5511999998888).
 function normalizarTelefone(t) {
@@ -38,7 +47,9 @@ async function post(url, { headers = {}, json, form }) {
 async function enviar(telefone, msg) {
   const to = normalizarTelefone(telefone);
   if (!to) throw new Error('Telefone inválido');
-  switch (PROVIDER) {
+  switch (provedor()) {
+    case 'wweb':
+      return wweb.enviar(to, msg.texto);
     case 'meta': {
       const url = `https://graph.facebook.com/v21.0/${process.env.WHATSAPP_PHONE_NUMBER_ID}/messages`;
       const headers = { Authorization: `Bearer ${process.env.WHATSAPP_TOKEN}` };
@@ -72,4 +83,4 @@ async function enviar(telefone, msg) {
   }
 }
 
-module.exports = { enviar, normalizarTelefone, PROVIDER };
+module.exports = { enviar, normalizarTelefone, provedor };

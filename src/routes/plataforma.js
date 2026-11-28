@@ -152,6 +152,31 @@ router.post('/plataforma/catalogo', (req, res) => {
   res.redirect('/plataforma/catalogo');
 });
 
+// ---------- WhatsApp (número conectado por QR code) ----------
+router.get('/plataforma/whatsapp', (req, res) => {
+  const wweb = require('../whatsapp-web');
+  res.render('whatsapp', { st: wweb.estado, provedor: require('../whatsapp').provedor(), envFixo: process.env.WHATSAPP_PROVIDER || null });
+});
+router.post('/plataforma/whatsapp/conectar', async (req, res) => {
+  try { await require('../whatsapp-web').conectar(); } catch (e) { flash(req, 'erro', `Falha ao iniciar: ${e.message}`); }
+  res.redirect('/plataforma/whatsapp');
+});
+router.post('/plataforma/whatsapp/desconectar', async (req, res) => {
+  await require('../whatsapp-web').desconectar();
+  flash(req, 'ok', 'WhatsApp desconectado e sessão apagada.');
+  res.redirect('/plataforma/whatsapp');
+});
+router.post('/plataforma/whatsapp/teste', async (req, res) => {
+  const w = require('../whatsapp');
+  const tel = w.normalizarTelefone(req.body.telefone);
+  if (!tel) { flash(req, 'erro', 'Número inválido.'); return res.redirect('/plataforma/whatsapp'); }
+  try {
+    await w.enviar(tel, { texto: '✅ licitahoje: mensagem de teste. Os alertas de oportunidades chegarão por aqui.', params: ['5/5', 'teste', 'Mensagem de teste', '-', require('../alertas').appUrl()] });
+    flash(req, 'ok', `Mensagem de teste enviada para +${tel} (provedor: ${w.provedor()}).`);
+  } catch (e) { flash(req, 'erro', `Falha no envio: ${e.message}`); }
+  res.redirect('/plataforma/whatsapp');
+});
+
 // ---------- Empresas ----------
 router.get('/plataforma/empresas', async (req, res, next) => {
   try {

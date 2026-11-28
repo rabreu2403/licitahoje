@@ -203,6 +203,12 @@ CREATE TABLE IF NOT EXISTS notificacoes (
 );
 ALTER TABLE users ADD COLUMN IF NOT EXISTS whatsapp_desde TIMESTAMPTZ;
 
+-- Sessão do WhatsApp conectado por QR code (provedor provisório "wweb").
+CREATE TABLE IF NOT EXISTS whatsapp_auth (
+  chave  TEXT PRIMARY KEY,
+  valor  TEXT NOT NULL
+);
+
 -- Catálogo de Materiais (CATMAT) e Serviços (CATSER) do Compras.gov.br (importado por "npm run catalogo"
 -- ou pela tela Plataforma > Catálogo). Guardamos as classes/PDMs de material e os itens de serviço.
 CREATE TABLE IF NOT EXISTS catalogo (
@@ -306,7 +312,8 @@ CREATE TABLE IF NOT EXISTS questionamentos (
   created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- Precificação: 3 valores unitários por item (cenário bom, mínimo, sem arrependimento).
+-- Precificação: 2 valores unitários por item: cenário bom e cenário mínimo / sem arrependimento (preco_minimo).
+-- (preco_sem_arrependimento não é mais usado; mantido só por compatibilidade.)
 CREATE TABLE IF NOT EXISTS precos_itens (
   id                 SERIAL PRIMARY KEY,
   company_id         INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,

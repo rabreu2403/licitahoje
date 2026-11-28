@@ -177,3 +177,5 @@ details.incluir[open] summary { margin-bottom: .8rem; }
   .grade3 { grid-template-columns: 1fr; }
   .chk-form { grid-template-columns: 1fr; }
 }
+.qr { display: flex; gap: 1.5rem; align-items: center; flex-wrap: wrap; margin: 1rem 0; }
+.qr img { border: 1px solid var(--borda); border-radius: 8px; background: #fff; }

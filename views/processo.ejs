@@ -136,15 +136,15 @@
       <% if (itens.length) { %><a class="btn sec" href="<%= base %>/itens.csv">Baixar planilha (CSV)</a><% } %>
     </div>
   </div>
-  <p class="muted"><small>Valores unitários. <strong>Cenário bom</strong>: preço desejado. <strong>Cenário mínimo</strong>: menor preço aceitável na disputa. <strong>Sem arrependimento</strong>: piso absoluto, abaixo do qual a empresa não deve ir.</small></p>
+  <p class="muted"><small>Valores unitários. <strong>Cenário bom</strong>: preço desejado. <strong>Cenário mínimo / sem arrependimento</strong>: menor preço com que a empresa aceita vencer, sem se arrepender.</small></p>
   <% if (itens.length) { %>
   <form method="post" action="<%= base %>/itens/salvar">
     <input type="hidden" name="_csrf" value="<%= csrf %>">
     <div class="tabela-rolagem">
     <table class="tabela precos">
-      <thead><tr><th>#</th><th>Descrição</th><th>Un.</th><th>Qtd.</th><th>Ref. órgão</th><th>Custo</th><th>Cenário bom</th><th>Cenário mínimo</th><th>Sem arrependimento</th><th>Margem mín.</th><th></th></tr></thead>
+      <thead><tr><th>#</th><th>Descrição</th><th>Un.</th><th>Qtd.</th><th>Ref. órgão</th><th>Custo</th><th>Cenário bom</th><th>Mínimo / sem arrependimento</th><th>Margem bom</th><th>Margem mín.</th><th></th></tr></thead>
       <tbody>
-      <% for (const i of itens) { const m = i.custo && i.preco_sem_arrependimento ? ((i.preco_sem_arrependimento / i.custo - 1) * 100) : null; %>
+      <% for (const i of itens) { const mg = (p) => i.custo && p ? ((p / i.custo - 1) * 100) : null; const mb = mg(i.preco_bom); const m = mg(i.preco_minimo); %>
         <tr>
           <td><%= i.numero %></td>
           <td><textarea name="descricao[i<%= i.id %>]" rows="2"><%= i.descricao %></textarea></td>
@@ -154,13 +154,13 @@
           <td><input name="custo[i<%= i.id %>]" value="<%= brl(i.custo) %>" class="w-num" inputmode="decimal"></td>
           <td><input name="preco_bom[i<%= i.id %>]" value="<%= brl(i.preco_bom) %>" class="w-num" inputmode="decimal"></td>
           <td><input name="preco_minimo[i<%= i.id %>]" value="<%= brl(i.preco_minimo) %>" class="w-num" inputmode="decimal"></td>
-          <td><input name="preco_sem_arrependimento[i<%= i.id %>]" value="<%= brl(i.preco_sem_arrependimento) %>" class="w-num" inputmode="decimal"></td>
+          <td class="<%= mb !== null && mb < 0 ? 'perigo' : '' %>"><%= mb === null ? '—' : mb.toFixed(1).replace('.', ',') + '%' %></td>
           <td class="<%= m !== null && m < 0 ? 'perigo' : '' %>"><%= m === null ? '—' : m.toFixed(1).replace('.', ',') + '%' %></td>
           <td><button class="link perigo" formaction="<%= base %>/itens/<%= i.id %>/excluir" formnovalidate title="Excluir item">✕</button></td>
         </tr>
       <% } %>
       </tbody>
-      <tfoot><tr><th colspan="4">Totais</th><th><%= moeda(tot.referencia) %></th><th><%= moeda(tot.custo) %></th><th><%= moeda(tot.bom) %></th><th><%= moeda(tot.minimo) %></th><th><%= moeda(tot.sem_arrependimento) %></th><th colspan="2"></th></tr></tfoot>
+      <tfoot><tr><th colspan="4">Totais</th><th><%= moeda(tot.referencia) %></th><th><%= moeda(tot.custo) %></th><th><%= moeda(tot.bom) %></th><th><%= moeda(tot.minimo) %></th><th colspan="3"></th></tr></tfoot>
     </table>
     </div>
     <button class="btn">Salvar preços</button>
