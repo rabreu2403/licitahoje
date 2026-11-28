@@ -28,5 +28,8 @@
   "private": true,
   "engines": {
     "node": ">=20"
+  },
+  "overrides": {
+    "libsignal": "6.0.0"
   }
 }
