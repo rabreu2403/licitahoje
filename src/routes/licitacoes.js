@@ -326,10 +326,14 @@ router.post('/licitacoes/:id/irrelevante/desfazer', requireLogin, async (req, re
   try {
     const id = Number(req.params.id);
     if (!Number.isSafeInteger(id)) return res.redirect('/licitacoes');
-    await db.query('DELETE FROM irrelevantes WHERE company_id = $1 AND licitacao_id = $2', [req.user.company_id, id]);
-    aderencia.pontuar({ companyId: req.user.company_id, recalcular: true }).catch((e) => console.error('[aderencia]', e.message));
-    flash(req, 'ok', 'Marcação desfeita. Termos e exclusões aprendidos podem ser revisados na página de cada CNPJ (Perfil da empresa).');
-    res.redirect(`/licitacoes/${id}`);
+    // Desfaz tudo o que esta marcação ensinou: o edital, os termos fracos e as palavras excluídas por ela.
+    const d = await require('../aprendizado').desfazer(req.user.company_id, { licitacaoId: id, tirarPalavras: true });
+    const pronto = await require('../aprendizado').recalcularAgora(req.user.company_id);
+    const partes = [];
+    if (d.palavras.length) partes.push(`palavras excluídas retiradas: ${d.palavras.map((p) => `"${p}"`).join(', ')}`);
+    if (d.fracos.length) partes.push(`termos que voltam a valer: ${d.fracos.map((p) => `"${p}"`).join(', ')}`);
+    flash(req, 'ok', `Marcação "sem relevância" desfeita${partes.length ? ` (${partes.join('; ')})` : ''}. ${pronto ? 'Notas recalculadas.' : 'As notas estão sendo recalculadas.'}`);
+    res.redirect(req.body.voltar === 'perfil' ? '/empresa/perfil#marcados' : `/licitacoes/${id}`);
   } catch (e) { next(e); }
 });
 
