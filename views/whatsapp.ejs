@@ -5,10 +5,17 @@
 <div class="flash aviso"><strong>Solução provisória e não oficial.</strong> Este modo conecta um número comum como aparelho (igual ao WhatsApp Web) para enviar os alertas. O WhatsApp não autoriza esse uso automatizado e pode <strong>bloquear o número</strong>. Prefira um número exclusivo para o licitahoje, mantenha o volume baixo e migre depois para a API oficial (Meta), Twilio ou Z-API.</div>
 <section class="card">
   <h2>Número conectado por QR code</h2>
-  <p>Situação: <strong><%= ({ desconectado: 'Desconectado', conectando: 'Conectando…', aguardando_qr: 'Aguardando leitura do QR code', conectado: 'Conectado', reconectando: 'Reconectando…', parado: 'Parado', erro: 'Erro' })[st.status] || st.status %></strong>
+  <p>Situação: <strong><%= ({ desconectado: 'Desconectado', conectando: 'Conectando…', aguardando_qr: 'Aguardando leitura do QR code', conectado: 'Conectado', reconectando: 'Reconectando…', parado: 'Parado', erro: 'Erro', nao_instalado: 'Pacote do WhatsApp Web não instalado' })[st.status] || st.status %></strong>
     <% if (st.numero) { %> · +<%= st.numero %><%= st.nome ? ' (' + st.nome + ')' : '' %><% } %></p>
   <p class="muted">Provedor em uso pelos alertas: <strong><%= provedor %></strong><%= envFixo ? ' (definido em WHATSAPP_PROVIDER)' : '' %>.</p>
   <% if (st.erro) { %><p class="perigo"><small><%= st.erro %></small></p><% } %>
+  <% if (st.status === 'nao_instalado') { %>
+    <div class="flash aviso">
+      <p>O pacote do WhatsApp Web é opcional e ainda não foi instalado. No Replit, abra <strong>Tools → Shell</strong> e rode:</p>
+      <p><code>npm run whatsapp:instalar</code></p>
+      <p>Depois reinicie o app (Stop/Run). Se o firewall do Replit bloquear a instalação, use um provedor por API (Z-API, Twilio ou Meta) definido em <code>WHATSAPP_PROVIDER</code> nos Secrets.</p>
+    </div>
+  <% } %>
   <% if (st.status === 'aguardando_qr' && st.qr) { %>
     <div class="qr">
       <img src="<%= st.qr %>" alt="QR code do WhatsApp" width="300" height="300">
@@ -20,10 +27,10 @@
     </div>
   <% } %>
   <div class="acoes-tab">
-    <% if (st.status !== 'conectado') { %>
+    <% if (st.status !== 'conectado' && st.status !== 'nao_instalado') { %>
       <form method="post" action="/plataforma/whatsapp/conectar"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn">Gerar QR code / conectar</button></form>
     <% } %>
-    <% if (st.status !== 'desconectado') { %>
+    <% if (!['desconectado', 'nao_instalado'].includes(st.status)) { %>
       <form method="post" action="/plataforma/whatsapp/desconectar"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn sec">Desconectar e apagar sessão</button></form>
     <% } %>
   </div>
