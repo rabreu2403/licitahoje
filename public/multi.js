@@ -6,6 +6,13 @@
   }
   document.querySelectorAll('details.multi').forEach((d) => {
     d.addEventListener('change', () => resumo(d));
+    // Se a lista em colunas passar da borda direita da tela, abre alinhada à direita do campo.
+    d.addEventListener('toggle', () => {
+      const op = d.querySelector('.opcoes');
+      if (!d.open || !op) return;
+      op.classList.remove('a-direita');
+      if (op.getBoundingClientRect().right > document.documentElement.clientWidth - 8) op.classList.add('a-direita');
+    });
     const b = d.querySelector('.limpar');
     if (b) b.addEventListener('click', () => { d.querySelectorAll('input:checked').forEach((i) => { i.checked = false; }); resumo(d); });
   });
