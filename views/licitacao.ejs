@@ -44,7 +44,7 @@
 </section>
 <% if (fav) { %>
 <section class="card">
-  <h2>Acompanhamento da empresa</h2>
+  <div class="linha"><h2>Acompanhamento da empresa</h2><a class="btn" href="/processos/<%= l.id %>">Abrir fluxo da licitação (6 etapas)</a></div>
   <p class="muted">Adicionado por <%= fav.autor || '—' %> em <%= dataHora(fav.created_at) %>. Visível para todos os usuários da empresa.</p>
   <form method="post" action="/favoritos/<%= l.id %>" class="form">
     <input type="hidden" name="_csrf" value="<%= csrf %>">

@@ -52,7 +52,8 @@ function csrf(req, res, next) {
   if (!req.session.csrf) req.session.csrf = crypto.randomBytes(24).toString('hex');
   res.locals.csrf = req.session.csrf;
   if (req.method === 'POST') {
-    const sent = (req.body && req.body._csrf) || req.get('x-csrf-token');
+    // Formulários com arquivo (multipart) enviam o token na URL, pois o corpo ainda não foi lido aqui.
+    const sent = (req.body && req.body._csrf) || req.query._csrf || req.get('x-csrf-token');
     if (!sent || sent !== req.session.csrf) {
       return res.status(403).render('erro', { titulo: 'Sessão expirada', mensagem: 'Recarregue a página e tente novamente.' });
     }

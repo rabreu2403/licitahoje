@@ -1,0 +1,273 @@
+<%- include('partials/header', { titulo: 'Fluxo da licitação' }) %>
+<% const L = lic; const base = '/processos/' + L.licitacao_id; const pz = prazo(L.data_encerramento);
+   const dIso = (d) => d ? new Date(d).toISOString().slice(0, 10) : '';
+   const brl = (v) => (v === null || v === undefined || v === '') ? '' : Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 4 });
+   const kb = (n) => n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.ceil(n / 1024) + ' KB';
+   const vencido = (d) => d && new Date(d) < new Date(new Date().toDateString()); %>
+<p><a href="/favoritos" class="muted">« Acompanhamento</a></p>
+<section class="card">
+  <div class="item-topo">
+    <span class="tag"><%= L.modalidade || '' %></span>
+    <% if (pz) { %><span class="tag <%= pz.cls %>"><%= pz.txt %></span><% } %>
+    <span class="tag claro"><%= [L.municipio, L.uf].filter(Boolean).join('/') %></span>
+  </div>
+  <h1 class="objeto"><a href="/licitacoes/<%= L.licitacao_id %>"><%= resumo(L.objeto, 260) %></a></h1>
+  <p class="muted"><%= L.orgao_nome %> · <%= moeda(L.valor_estimado) %><%= L.data_encerramento ? ' · Propostas até ' + dataHora(L.data_encerramento) : '' %></p>
+  <div class="progresso"><div style="width: <%= prog.pct %>%"></div></div>
+  <p class="muted"><small><%= prog.feitas %> de <%= prog.total %> etapas concluídas</small></p>
+</section>
+
+<nav class="etapas">
+  <% for (const e of etapas) { %>
+    <a href="<%= base %>?etapa=<%= e.etapa %>" class="etp <%= e.status %> <%= e.etapa === etapa ? 'on' : '' %>">
+      <span class="num"><%= e.status === 'concluida' ? '✓' : e.etapa %></span>
+      <span><%= P.ETAPAS[e.etapa].curto %><br><small><%= P.STATUS_ETAPA[e.status] %><%= e.prazo ? ' · ' + data(e.prazo) : '' %></small></span>
+    </a>
+  <% } %>
+</nav>
+
+<section class="card">
+  <h2><%= etapa %>. <%= P.ETAPAS[etapa].nome %></h2>
+  <form method="post" action="<%= base %>/etapa/<%= etapa %>" class="form">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <div class="grade3">
+      <label>Situação
+        <select name="status"><% for (const [k, v] of Object.entries(P.STATUS_ETAPA)) { %><option value="<%= k %>" <%= atual.status === k ? 'selected' : '' %>><%= v %></option><% } %></select></label>
+      <label>Responsável
+        <select name="responsavel_id"><option value="">—</option><% for (const u of usuarios) { %><option value="<%= u.id %>" <%= atual.responsavel_id === u.id ? 'selected' : '' %>><%= u.name %></option><% } %></select></label>
+      <label>Prazo da etapa <input type="date" name="prazo" value="<%= dIso(atual.prazo) %>"></label>
+    </div>
+    <% if (etapa === 1) { const d = atual.dados || {}; %>
+      <div class="grade3">
+        <label>Decisão
+          <select name="decisao">
+            <option value="avaliando" <%= d.decisao === 'avaliando' || !d.decisao ? 'selected' : '' %>>Em avaliação</option>
+            <option value="participar" <%= d.decisao === 'participar' ? 'selected' : '' %>>Vamos participar</option>
+            <option value="nao_participar" <%= d.decisao === 'nao_participar' ? 'selected' : '' %>>Não vamos participar</option>
+          </select></label>
+        <label>Data da sessão pública <input type="date" name="data_sessao" value="<%= d.data_sessao || dIso(L.data_abertura) %>"></label>
+      </div>
+      <label>Resumo do objeto e do que será entregue <textarea name="resumo" rows="3"><%= d.resumo || '' %></textarea></label>
+      <label>Pontos de atenção <textarea name="pontos_atencao" rows="3"><%= d.pontos_atencao || '' %></textarea></label>
+      <label>Riscos <textarea name="riscos" rows="2"><%= d.riscos || '' %></textarea></label>
+    <% } %>
+    <label>Anotações da etapa <textarea name="notas" rows="2"><%= atual.notas || '' %></textarea></label>
+    <button class="btn">Salvar etapa</button>
+  </form>
+</section>
+
+<% if (etapa <= 3) { %>
+<section class="card" id="checklist">
+  <h2>Checklist de atendimento <span class="tag <%= chkResumo.ok === chkResumo.total && chkResumo.total ? 'ok' : 'claro' %>"><%= chkResumo.ok %>/<%= chkResumo.total %> atendidos</span></h2>
+  <% for (const c of checklist) { const anexos = docs.filter((d) => d.checklist_id === c.id); %>
+    <div class="chk <%= c.situacao %>">
+      <form method="post" action="<%= base %>/checklist-item/<%= c.id %>" class="chk-form">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <input name="descricao" value="<%= c.descricao %>" class="chk-desc" aria-label="Item">
+        <select name="situacao" aria-label="Situação"><% for (const [k, v] of Object.entries(P.SITUACAO_ITEM)) { %><option value="<%= k %>" <%= c.situacao === k ? 'selected' : '' %>><%= v %></option><% } %></select>
+        <input name="observacao" value="<%= c.observacao || '' %>" placeholder="Observação" aria-label="Observação">
+        <button class="btn sec pequeno">Salvar</button>
+      </form>
+      <div class="chk-rodape">
+        <% for (const d of anexos) { %><a href="<%= base %>/documento/<%= d.id %>">📎 <%= d.nome_arquivo %></a><% if (vencido(d.validade)) { %> <span class="tag danger">vencido</span><% } %> <% } %>
+        <form method="post" action="<%= base %>/checklist-item/<%= c.id %>/excluir"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="link perigo">Excluir item</button></form>
+      </div>
+    </div>
+  <% } %>
+  <form method="post" action="<%= base %>/checklist/<%= etapa %>" class="form inline">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <input name="descricao" placeholder="Novo item do checklist" required>
+    <button class="btn sec">Incluir item</button>
+  </form>
+</section>
+<% } %>
+
+<% if (etapa === 4) { %>
+<section class="card" id="questionamentos">
+  <h2>Questionamentos (<%= quest.length %>)</h2>
+  <% for (const q of quest) { %>
+    <details class="registro" id="q<%= q.id %>" <%= q.status !== 'respondido' ? 'open' : '' %>>
+      <summary>
+        <span class="tag <%= q.origem === 'proprio' ? '' : 'fav' %>"><%= q.origem === 'proprio' ? 'Nosso' : 'De terceiro' %></span>
+        <span class="tag <%= q.status === 'respondido' ? 'ok' : (q.status === 'sem_resposta' ? 'danger' : 'claro') %>"><%= P.STATUS_QUEST[q.status] %></span>
+        <% if (q.prazo) { %><span class="tag <%= vencido(q.prazo) && q.status !== 'respondido' ? 'danger' : 'warn' %>">Prazo <%= data(q.prazo) %></span><% } %>
+        <%= resumo(q.pergunta, 120) %>
+      </summary>
+      <form method="post" action="<%= base %>/questionamentos/<%= q.id %>" class="form">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <label>Questionamento <textarea name="pergunta" rows="3"><%= q.pergunta %></textarea></label>
+        <div class="grade3">
+          <label>Autor / empresa <input name="autor" value="<%= q.autor || '' %>"></label>
+          <label>Enviado em <input type="date" name="enviado_em" value="<%= dIso(q.enviado_em) %>"></label>
+          <label>Prazo de resposta <input type="date" name="prazo" value="<%= dIso(q.prazo) %>"></label>
+        </div>
+        <label>Resposta do órgão <textarea name="resposta" rows="3"><%= q.resposta || '' %></textarea></label>
+        <label>Impacto na nossa proposta <textarea name="impacto" rows="2"><%= q.impacto || '' %></textarea></label>
+        <div class="acoes">
+          <label>Situação <select name="status"><% for (const [k, v] of Object.entries(P.STATUS_QUEST)) { %><option value="<%= k %>" <%= q.status === k ? 'selected' : '' %>><%= v %></option><% } %></select></label>
+          <button class="btn">Salvar</button>
+        </div>
+      </form>
+      <form method="post" action="<%= base %>/questionamentos/<%= q.id %>/excluir"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="link perigo">Excluir</button></form>
+    </details>
+  <% } %>
+  <h3>Novo questionamento</h3>
+  <form method="post" action="<%= base %>/questionamentos" class="form">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <div class="grade3">
+      <label>Origem <select name="origem"><option value="proprio">Nosso (enviado por nós)</option><option value="terceiro">De terceiro (outro licitante)</option></select></label>
+      <label>Autor / empresa <input name="autor"></label>
+      <label>Situação <select name="status"><% for (const [k, v] of Object.entries(P.STATUS_QUEST)) { %><option value="<%= k %>"><%= v %></option><% } %></select></label>
+      <label>Enviado em <input type="date" name="enviado_em"></label>
+      <label>Prazo de resposta <input type="date" name="prazo"></label>
+    </div>
+    <label>Questionamento <textarea name="pergunta" rows="3" required></textarea></label>
+    <button class="btn">Registrar</button>
+  </form>
+</section>
+<% } %>
+
+<% if (etapa === 5) { %>
+<section class="card" id="itens">
+  <div class="linha">
+    <h2>Precificação dos itens</h2>
+    <div class="acoes-tab">
+      <% if (podeImportar) { %><form method="post" action="<%= base %>/itens/importar-pncp"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn sec">Importar itens do PNCP</button></form><% } %>
+      <% if (itens.length) { %><a class="btn sec" href="<%= base %>/itens.csv">Baixar planilha (CSV)</a><% } %>
+    </div>
+  </div>
+  <p class="muted"><small>Valores unitários. <strong>Cenário bom</strong>: preço desejado. <strong>Cenário mínimo</strong>: menor preço aceitável na disputa. <strong>Sem arrependimento</strong>: piso absoluto, abaixo do qual a empresa não deve ir.</small></p>
+  <% if (itens.length) { %>
+  <form method="post" action="<%= base %>/itens/salvar">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <div class="tabela-rolagem">
+    <table class="tabela precos">
+      <thead><tr><th>#</th><th>Descrição</th><th>Un.</th><th>Qtd.</th><th>Ref. órgão</th><th>Custo</th><th>Cenário bom</th><th>Cenário mínimo</th><th>Sem arrependimento</th><th>Margem mín.</th><th></th></tr></thead>
+      <tbody>
+      <% for (const i of itens) { const m = i.custo && i.preco_sem_arrependimento ? ((i.preco_sem_arrependimento / i.custo - 1) * 100) : null; %>
+        <tr>
+          <td><%= i.numero %></td>
+          <td><textarea name="descricao[i<%= i.id %>]" rows="2"><%= i.descricao %></textarea></td>
+          <td><input name="unidade[i<%= i.id %>]" value="<%= i.unidade || '' %>" class="w-un"></td>
+          <td><input name="quantidade[i<%= i.id %>]" value="<%= brl(i.quantidade) %>" class="w-num" inputmode="decimal"></td>
+          <td><input name="valor_referencia[i<%= i.id %>]" value="<%= brl(i.valor_referencia) %>" class="w-num" inputmode="decimal"></td>
+          <td><input name="custo[i<%= i.id %>]" value="<%= brl(i.custo) %>" class="w-num" inputmode="decimal"></td>
+          <td><input name="preco_bom[i<%= i.id %>]" value="<%= brl(i.preco_bom) %>" class="w-num" inputmode="decimal"></td>
+          <td><input name="preco_minimo[i<%= i.id %>]" value="<%= brl(i.preco_minimo) %>" class="w-num" inputmode="decimal"></td>
+          <td><input name="preco_sem_arrependimento[i<%= i.id %>]" value="<%= brl(i.preco_sem_arrependimento) %>" class="w-num" inputmode="decimal"></td>
+          <td class="<%= m !== null && m < 0 ? 'perigo' : '' %>"><%= m === null ? '—' : m.toFixed(1).replace('.', ',') + '%' %></td>
+          <td><button class="link perigo" formaction="<%= base %>/itens/<%= i.id %>/excluir" formnovalidate title="Excluir item">✕</button></td>
+        </tr>
+      <% } %>
+      </tbody>
+      <tfoot><tr><th colspan="4">Totais</th><th><%= moeda(tot.referencia) %></th><th><%= moeda(tot.custo) %></th><th><%= moeda(tot.bom) %></th><th><%= moeda(tot.minimo) %></th><th><%= moeda(tot.sem_arrependimento) %></th><th colspan="2"></th></tr></tfoot>
+    </table>
+    </div>
+    <button class="btn">Salvar preços</button>
+  </form>
+  <% } else { %><p class="muted">Nenhum item ainda. Importe do PNCP ou inclua abaixo.</p><% } %>
+  <details class="incluir">
+    <summary class="btn sec">Incluir itens</summary>
+    <form method="post" action="<%= base %>/itens" class="form">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <div class="grade3">
+        <label>Descrição <input name="descricao"></label>
+        <label>Unidade <input name="unidade" placeholder="UN"></label>
+        <label>Quantidade <input name="quantidade" inputmode="decimal"></label>
+        <label>Valor de referência (unit.) <input name="valor_referencia" inputmode="decimal"></label>
+      </div>
+      <label>…ou cole várias linhas (descrição; unidade; quantidade; valor de referência), por exemplo copiadas de uma planilha
+        <textarea name="lote" rows="4" class="mono" placeholder="Notebook 14 polegadas;UN;300;4500,00"></textarea></label>
+      <button class="btn">Incluir</button>
+    </form>
+  </details>
+</section>
+<% } %>
+
+<% if (etapa === 6) { %>
+<section class="card" id="contestacoes">
+  <h2>Contestações e defesas (<%= cont.length %>)</h2>
+  <% for (const c of cont) { %>
+    <details class="registro" id="c<%= c.id %>" <%= ['deferido','indeferido','parcial','arquivado'].includes(c.status) ? '' : 'open' %>>
+      <summary>
+        <span class="tag <%= c.polo === 'proprio' ? '' : 'fav' %>"><%= c.polo === 'proprio' ? 'Nossa' : 'De terceiro' %></span>
+        <strong><%= c.tipo %></strong>
+        <span class="tag claro"><%= P.STATUS_CONT[c.status] %></span>
+        <% if (c.prazo) { %><span class="tag <%= vencido(c.prazo) && c.status === 'em_elaboracao' ? 'danger' : 'warn' %>">Prazo <%= data(c.prazo) %></span><% } %>
+        <%= c.parte ? '· ' + c.parte : '' %>
+      </summary>
+      <form method="post" action="<%= base %>/contestacoes/<%= c.id %>" class="form">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <div class="grade3">
+          <label>Parte (quem apresentou / contra quem) <input name="parte" value="<%= c.parte || '' %>"></label>
+          <label>Prazo <input type="date" name="prazo" value="<%= dIso(c.prazo) %>"></label>
+          <label>Protocolado em <input type="date" name="protocolado_em" value="<%= dIso(c.protocolado_em) %>"></label>
+        </div>
+        <label>Fundamentos / resumo <textarea name="resumo" rows="3"><%= c.resumo || '' %></textarea></label>
+        <label>Decisão <textarea name="decisao" rows="2"><%= c.decisao || '' %></textarea></label>
+        <div class="acoes">
+          <label>Situação <select name="status"><% for (const [k, v] of Object.entries(P.STATUS_CONT)) { %><option value="<%= k %>" <%= c.status === k ? 'selected' : '' %>><%= v %></option><% } %></select></label>
+          <button class="btn">Salvar</button>
+        </div>
+      </form>
+      <% const anexos = docs.filter((d) => d.registro_id === c.id); if (anexos.length) { %>
+        <p><% for (const d of anexos) { %><a href="<%= base %>/documento/<%= d.id %>">📎 <%= d.nome_arquivo %></a> &nbsp;<% } %></p>
+      <% } %>
+      <form method="post" action="<%= base %>/contestacoes/<%= c.id %>/excluir"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="link perigo">Excluir</button></form>
+    </details>
+  <% } %>
+  <h3>Novo registro</h3>
+  <form method="post" action="<%= base %>/contestacoes" class="form">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <div class="grade3">
+      <label>Tipo <select name="tipo"><% for (const t of P.TIPOS_CONT) { %><option><%= t %></option><% } %></select></label>
+      <label>Quem apresentou <select name="polo"><option value="proprio">Nossa empresa</option><option value="terceiro">Terceiro (precisamos nos defender)</option></select></label>
+      <label>Parte <input name="parte" placeholder="Ex.: Empresa X Ltda / Pregoeiro"></label>
+      <label>Prazo <input type="date" name="prazo"></label>
+      <label>Protocolado em <input type="date" name="protocolado_em"></label>
+      <label>Situação <select name="status"><% for (const [k, v] of Object.entries(P.STATUS_CONT)) { %><option value="<%= k %>"><%= v %></option><% } %></select></label>
+    </div>
+    <label>Fundamentos / resumo <textarea name="resumo" rows="3"></textarea></label>
+    <button class="btn">Incluir</button>
+  </form>
+</section>
+<% } %>
+
+<section class="card" id="documentos">
+  <h2>Documentos desta etapa (<%= docs.length %>)</h2>
+  <% if (docs.length) { %>
+  <table class="tabela">
+    <thead><tr><th>Arquivo</th><th>Descrição</th><th>Validade</th><th>Enviado por</th><th></th></tr></thead>
+    <tbody><% for (const d of docs) { %>
+      <tr>
+        <td><a href="<%= base %>/documento/<%= d.id %>"><%= d.nome_arquivo %></a><br><small class="muted"><%= kb(d.tamanho) %></small></td>
+        <td><%= d.descricao || '' %><% if (d.checklist_id) { const c = checklist.find((x) => x.id === d.checklist_id); if (c) { %><br><small class="muted">Item: <%= resumo(c.descricao, 60) %></small><% } } %></td>
+        <td><%= d.validade ? data(d.validade) : '—' %><% if (vencido(d.validade)) { %> <span class="tag danger">vencido</span><% } %></td>
+        <td><%= d.autor || '—' %><br><small class="muted"><%= dataHora(d.created_at) %></small></td>
+        <td><form method="post" action="<%= base %>/documento/<%= d.id %>/excluir"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="link perigo">Excluir</button></form></td>
+      </tr>
+    <% } %></tbody>
+  </table>
+  <% } %>
+  <form method="post" action="<%= base %>/documentos/<%= etapa %>?_csrf=<%= csrf %>" enctype="multipart/form-data" class="form">
+    <div class="grade3">
+      <label>Arquivo(s) (até <%= MAX_MB %> MB cada) <input type="file" name="arquivos" multiple required></label>
+      <label>Descrição <input name="descricao" placeholder="Ex.: Balanço 2025 registrado"></label>
+      <label>Validade <input type="date" name="validade"></label>
+      <% if (etapa <= 3 && checklist.length) { %>
+      <label>Vincular ao item do checklist
+        <select name="checklist_id"><option value="">—</option><% for (const c of checklist) { %><option value="<%= c.id %>"><%= resumo(c.descricao, 70) %></option><% } %></select></label>
+      <% } %>
+      <% if (etapa === 6 && cont.length) { %>
+      <label>Vincular ao registro
+        <select name="registro_id"><option value="">—</option><% for (const c of cont) { %><option value="<%= c.id %>"><%= c.tipo %><%= c.parte ? ' · ' + c.parte : '' %></option><% } %></select></label>
+      <% } %>
+      <% if (etapa === 4 && quest.length) { %>
+      <label>Vincular ao questionamento
+        <select name="registro_id"><option value="">—</option><% for (const q of quest) { %><option value="<%= q.id %>"><%= resumo(q.pergunta, 60) %></option><% } %></select></label>
+      <% } %>
+    </div>
+    <button class="btn sec">Enviar documento(s)</button>
+  </form>
+</section>
+<%- include('partials/footer') %>

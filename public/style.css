@@ -10,21 +10,21 @@ a:hover { text-decoration: underline; }
 h1 { font-size: 1.5rem; margin: .2rem 0 1rem; }
 h2 { font-size: 1.1rem; margin: 0 0 .8rem; }
 h3 { font-size: 1rem; margin: .3rem 0; }
-.wrap { max-width: 1100px; margin: 0 auto; padding: 0 16px; }
+.wrap { max-width: 1240px; margin: 0 auto; padding: 0 16px; }
 .muted { color: var(--muted); }
 .ok { color: var(--ok); } .perigo { color: var(--danger); }
 
 .topo { background: #0d2547; color: #fff; margin-bottom: 1.2rem; }
-.topo-in { display: flex; align-items: center; gap: 1.5rem; min-height: 56px; flex-wrap: wrap; }
+.topo-in { display: flex; align-items: center; gap: 1rem; min-height: 56px; flex-wrap: wrap; }
 .marca { color: #fff; font-weight: 800; font-size: 1.25rem; letter-spacing: -.02em; }
 .marca span { color: #6fb1ff; }
 .marca:hover { text-decoration: none; }
 .menu { display: flex; gap: .2rem; flex-wrap: wrap; flex: 1; }
-.menu a { color: #cfdcf0; padding: .4rem .7rem; border-radius: 6px; }
+.menu a { color: #cfdcf0; padding: .4rem .55rem; border-radius: 6px; font-size: .92rem; white-space: nowrap; }
 .menu a.on, .menu a:hover { background: rgba(255,255,255,.12); color: #fff; text-decoration: none; }
 .quem { display: flex; align-items: center; gap: .6rem; font-size: .85rem; }
 .quem a { color: #fff; font-weight: 600; }
-.quem small { color: #9fb3d1; }
+.quem small { color: #9fb3d1; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .quem .link { color: #cfdcf0; }
 
 .card { background: var(--card); border: 1px solid var(--borda); border-radius: var(--raio); padding: 1.2rem; margin-bottom: 1rem; }
@@ -138,3 +138,42 @@ details > summary { cursor: pointer; }
 .cat input { width: auto; }
 .cat.linha { justify-content: space-between; }
 .form > .btn, .form > button { justify-self: start; }
+
+/* Fluxo da licitação */
+.progresso { height: 8px; background: #eef1f5; border-radius: 99px; overflow: hidden; margin-top: .6rem; }
+.progresso > div { height: 100%; background: var(--ok); }
+.etapas { display: grid; grid-template-columns: repeat(6, 1fr); gap: .4rem; margin-bottom: 1rem; }
+.etp { display: flex; gap: .5rem; align-items: center; background: var(--card); border: 1px solid var(--borda); border-radius: 9px; padding: .5rem .6rem; color: var(--txt); font-size: .85rem; line-height: 1.25; }
+.etp:hover { text-decoration: none; border-color: #b9c3d3; }
+.etp small { color: var(--muted); }
+.etp .num { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: #eef1f5; font-weight: 700; }
+.etp.on { border-color: var(--pri); box-shadow: 0 0 0 1px var(--pri) inset; }
+.etp.andamento .num { background: #fef0c7; color: var(--warn); }
+.etp.concluida .num { background: var(--ok); color: #fff; }
+.etp.nao_aplica { opacity: .55; }
+.grade3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: .7rem; }
+.chk { border: 1px solid var(--borda); border-left: 4px solid #cfd5df; border-radius: 8px; padding: .5rem .6rem; margin-bottom: .45rem; }
+.chk.atendido { border-left-color: var(--ok); }
+.chk.nao_atendido { border-left-color: var(--danger); }
+.chk.nao_aplica { opacity: .6; }
+.chk-form { display: grid; grid-template-columns: 3fr 140px 1.3fr auto; gap: .4rem; align-items: center; }
+.chk-desc { border-color: transparent; font-weight: 500; }
+.chk-rodape { display: flex; gap: 1rem; justify-content: space-between; align-items: center; font-size: .82rem; margin-top: .2rem; flex-wrap: wrap; }
+.btn.pequeno { padding: .4rem .7rem; }
+.registro { border: 1px solid var(--borda); border-radius: 8px; padding: .6rem .8rem; margin-bottom: .5rem; }
+.registro summary { display: flex; gap: .4rem; align-items: center; flex-wrap: wrap; }
+.registro[open] summary { margin-bottom: .7rem; }
+.tabela-rolagem { overflow-x: auto; margin-bottom: .8rem; }
+.precos input, .precos textarea { padding: .3rem .4rem; font-size: .85rem; }
+.precos textarea { min-width: 170px; }
+.precos th, .precos td { padding: .45rem .35rem; }
+.w-num { width: 92px; text-align: right; }
+.w-un { width: 60px; }
+.precos tfoot th { background: #f8f9fb; white-space: nowrap; }
+details.incluir { margin-top: 1rem; }
+details.incluir[open] summary { margin-bottom: .8rem; }
+@media (max-width: 800px) {
+  .etapas { grid-template-columns: repeat(2, 1fr); }
+  .grade3 { grid-template-columns: 1fr; }
+  .chk-form { grid-template-columns: 1fr; }
+}

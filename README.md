@@ -19,6 +19,15 @@ Portal **multiempresa** de busca de licitações públicas. Ele reúne editais d
 - **Alertas por WhatsApp:** cada usuário cadastra o próprio número em "Minha conta" e escolhe receber avisos de notas 4 e 5 ou só de nota 5. Cada oportunidade nova e ainda aberta é enviada uma única vez, com o link para abri-la no app.
 - **Busca:** texto livre, UF, modalidade, fonte, esfera, faixa de valor, data e "somente propostas abertas", com abas "Compatíveis com o perfil" e "Todas".
 - **Acompanhamento:** a empresa marca licitações e define uma situação (em análise, vai participar, proposta enviada, ganhou, perdeu, descartada), com anotações visíveis para toda a equipe.
+- **Fluxo monitorado** de cada licitação acompanhada, em 6 etapas. Cada etapa tem situação, responsável, prazo e anotações, e uma barra mostra o progresso:
+  1. **Análise do termo de referência:** checklist de entendimento, resumo, pontos de atenção, riscos e decisão de participar.
+  2. **Habilitação econômico-financeira:** checklist de atendimento (balanço, índices, certidões...) e repositório de documentos com validade.
+  3. **Habilitação técnica:** checklist (atestados, CAT, registros, certificações...) e repositório de documentos.
+  4. **Questionamentos próprios e de terceiros:** pergunta, prazo, resposta do órgão e impacto na proposta.
+  5. **Precificação dos itens:** itens importados do PNCP ou colados de planilha, com custo e 3 preços unitários (cenário bom, cenário mínimo e sem arrependimento), margem e totais. Exporta para CSV (Excel).
+  6. **Contestações e defesas jurídicas:** impugnações, recursos e contrarrazões, com prazo, protocolo, decisão e documentos.
+
+  Os documentos ficam no próprio PostgreSQL, com até 15 MB por arquivo, porque o disco de um app publicado no Replit não é permanente.
 - **Buscas salvas:** compartilhadas pela empresa, mostram quantas licitações novas entraram desde o último acesso.
 
 ## Fontes de licitações

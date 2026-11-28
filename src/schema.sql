@@ -239,3 +239,105 @@ ALTER TABLE catalogo ADD COLUMN IF NOT EXISTS busca_simples TSVECTOR GENERATED A
   setweight(to_tsvector('simple', translate(lower(coalesce(nome, '')), 'áàâãäéèêëíìîïóòôõöúùûüçñ', 'aaaaaeeeeiiiiooooouuuucn')), 'A') ||
   setweight(to_tsvector('simple', translate(lower(coalesce(classe, '') || ' ' || coalesce(grupo, '')), 'áàâãäéèêëíìîïóòôõöúùûüçñ', 'aaaaaeeeeiiiiooooouuuucn')), 'C')) STORED;
 CREATE INDEX IF NOT EXISTS catalogo_busca_simples_idx ON catalogo USING GIN (busca_simples);
+
+-- =====================================================================================
+-- Fluxo monitorado das licitações selecionadas (acompanhadas) — 6 etapas
+--  1 Análise do termo de referência        4 Questionamentos (próprios e de terceiros)
+--  2 Habilitação econômico-financeira      5 Precificação dos itens (3 cenários)
+--  3 Habilitação técnica                   6 Contestações e defesas jurídicas
+-- =====================================================================================
+CREATE TABLE IF NOT EXISTS processo_etapas (
+  company_id     INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  licitacao_id   BIGINT NOT NULL REFERENCES licitacoes(id) ON DELETE CASCADE,
+  etapa          SMALLINT NOT NULL CHECK (etapa BETWEEN 1 AND 6),
+  status         TEXT NOT NULL DEFAULT 'pendente' CHECK (status IN ('pendente', 'andamento', 'concluida', 'nao_aplica')),
+  responsavel_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  prazo          DATE,
+  notas          TEXT,
+  dados          JSONB NOT NULL DEFAULT '{}',
+  updated_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (company_id, licitacao_id, etapa)
+);
+
+CREATE TABLE IF NOT EXISTS processo_checklist (
+  id            SERIAL PRIMARY KEY,
+  company_id    INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  licitacao_id  BIGINT NOT NULL REFERENCES licitacoes(id) ON DELETE CASCADE,
+  etapa         SMALLINT NOT NULL,
+  descricao     TEXT NOT NULL,
+  situacao      TEXT NOT NULL DEFAULT 'pendente' CHECK (situacao IN ('pendente', 'atendido', 'nao_atendido', 'nao_aplica')),
+  observacao    TEXT,
+  ordem         INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS processo_checklist_idx ON processo_checklist (company_id, licitacao_id, etapa);
+
+-- Repositório de documentos (guardados no próprio PostgreSQL, que é persistente no Replit).
+CREATE TABLE IF NOT EXISTS documentos (
+  id            SERIAL PRIMARY KEY,
+  company_id    INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  licitacao_id  BIGINT NOT NULL REFERENCES licitacoes(id) ON DELETE CASCADE,
+  etapa         SMALLINT NOT NULL,
+  checklist_id  INTEGER REFERENCES processo_checklist(id) ON DELETE SET NULL,
+  registro_id   INTEGER,                 -- questionamento/contestação a que o documento pertence (opcional)
+  nome_arquivo  TEXT NOT NULL,
+  mime          TEXT,
+  tamanho       INTEGER NOT NULL,
+  conteudo      BYTEA NOT NULL,
+  descricao     TEXT,
+  validade      DATE,
+  enviado_por   INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS documentos_idx ON documentos (company_id, licitacao_id, etapa);
+
+CREATE TABLE IF NOT EXISTS questionamentos (
+  id            SERIAL PRIMARY KEY,
+  company_id    INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  licitacao_id  BIGINT NOT NULL REFERENCES licitacoes(id) ON DELETE CASCADE,
+  origem        TEXT NOT NULL CHECK (origem IN ('proprio', 'terceiro')),
+  autor         TEXT,
+  pergunta      TEXT NOT NULL,
+  enviado_em    DATE,
+  prazo         DATE,
+  resposta      TEXT,
+  status        TEXT NOT NULL DEFAULT 'rascunho' CHECK (status IN ('rascunho', 'enviado', 'respondido', 'sem_resposta')),
+  impacto       TEXT,
+  created_by    INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Precificação: 3 valores unitários por item (cenário bom, mínimo, sem arrependimento).
+CREATE TABLE IF NOT EXISTS precos_itens (
+  id                 SERIAL PRIMARY KEY,
+  company_id         INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  licitacao_id       BIGINT NOT NULL REFERENCES licitacoes(id) ON DELETE CASCADE,
+  numero             TEXT,
+  descricao          TEXT NOT NULL,
+  unidade            TEXT,
+  quantidade         NUMERIC(18,4) NOT NULL DEFAULT 1,
+  valor_referencia   NUMERIC(18,4),     -- valor unitário estimado pelo órgão
+  custo              NUMERIC(18,4),     -- custo unitário da empresa
+  preco_bom          NUMERIC(18,4),
+  preco_minimo       NUMERIC(18,4),
+  preco_sem_arrependimento NUMERIC(18,4),
+  observacao         TEXT,
+  ordem              INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS precos_itens_idx ON precos_itens (company_id, licitacao_id);
+
+CREATE TABLE IF NOT EXISTS contestacoes (
+  id            SERIAL PRIMARY KEY,
+  company_id    INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  licitacao_id  BIGINT NOT NULL REFERENCES licitacoes(id) ON DELETE CASCADE,
+  tipo          TEXT NOT NULL,
+  polo          TEXT NOT NULL DEFAULT 'proprio' CHECK (polo IN ('proprio', 'terceiro')),
+  parte         TEXT,
+  resumo        TEXT,
+  prazo         DATE,
+  protocolado_em DATE,
+  status        TEXT NOT NULL DEFAULT 'em_elaboracao'
+                CHECK (status IN ('em_elaboracao', 'protocolado', 'deferido', 'indeferido', 'parcial', 'arquivado')),
+  decisao       TEXT,
+  created_by    INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);

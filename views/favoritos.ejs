@@ -17,7 +17,8 @@
     <h3><a href="/licitacoes/<%= it.id %>"><%= resumo(it.objeto, 220) %></a></h3>
     <p class="muted"><%= it.orgao_nome %> · <%= [it.municipio, it.uf].filter(Boolean).join('/') %> · <%= moeda(it.valor_estimado) %></p>
     <% if (it.notas) { %><p class="nota"><%= resumo(it.notas, 200) %></p><% } %>
-    <p class="muted"><small>Por <%= it.autor || '—' %> · atualizado em <%= dataHora(it.updated_at) %></small></p>
+    <div class="progresso"><div style="width: <%= it.pct || 0 %>%"></div></div>
+    <p class="muted"><small><a href="/processos/<%= it.id %>">Fluxo: <%= it.feitas || 0 %> de <%= it.total_etapas || 6 %> etapas concluídas<%= it.proxima ? ' · próxima: ' + it.proxima : '' %></a> · por <%= it.autor || '—' %> · atualizado em <%= dataHora(it.updated_at) %></small></p>
   </article>
 <% } %>
 <%- include('partials/footer') %>

@@ -36,6 +36,7 @@ app.use(require('./routes/auth'));
 app.use(require('./routes/licitacoes'));
 app.use(require('./routes/empresa'));
 app.use(require('./routes/plataforma'));
+app.use(require('./routes/processo'));
 
 app.use((req, res) => res.status(404).render('erro', { titulo: 'Página não encontrada', mensagem: 'O endereço acessado não existe.' }));
 // eslint-disable-next-line no-unused-vars
