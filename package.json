@@ -1,0 +1,29 @@
+{
+  "name": "licitahoje",
+  "version": "1.0.0",
+  "description": "Portal multiempresa de busca de licitações públicas (PNCP, Compras.gov.br e outras fontes)",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "migrate": "node scripts/migrate.js",
+    "sync": "node scripts/sync.js",
+    "seed:demo": "node scripts/seed-demo.js",
+    "test": "node --test test/*.test.js",
+    "catalogo": "node scripts/catalogo.js"
+  },
+  "license": "UNLICENSED",
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "connect-pg-simple": "^10.0.0",
+    "ejs": "^3.1.10",
+    "express": "^4.22.3",
+    "express-session": "^1.19.0",
+    "helmet": "^8.3.0",
+    "pg": "^8.23.1"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  }
+}

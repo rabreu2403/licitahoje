@@ -1,0 +1,34 @@
+<%- include('partials/header', { titulo: 'Minha conta' }) %>
+<section class="card medio">
+  <h1>Minha conta</h1>
+  <p class="muted"><%= user.email %> · <%= user.company_name %> · <%= user.role === 'admin' ? 'Administrador' : 'Usuário' %></p>
+  <% if (erro) { %><div class="flash erro"><%= erro %></div><% } %>
+  <% if (!user.must_change_password) { %>
+  <form method="post" action="/conta" class="form">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <label>Nome <input name="nome" value="<%= user.name %>" required></label>
+    <fieldset><legend>Alertas por WhatsApp</legend>
+      <label>WhatsApp <input name="whatsapp" value="<%= user.whatsapp ? '+' + user.whatsapp : '' %>" placeholder="(11) 98888-7777" inputmode="tel"></label>
+      <label class="check"><input type="checkbox" name="alerta_whatsapp" value="1" <%= user.alerta_whatsapp ? 'checked' : '' %>> Avisar-me de novas oportunidades</label>
+      <label>Avisar quando a aderência for
+        <select name="alerta_nota_minima">
+          <option value="4" <%= user.alerta_nota_minima == 4 ? 'selected' : '' %>>4 ou 5</option>
+          <option value="5" <%= user.alerta_nota_minima == 5 ? 'selected' : '' %>>somente 5 (máxima)</option>
+        </select></label>
+      <small class="muted">Você recebe uma mensagem por oportunidade nova, ainda aberta, com o link para abri-la no app.</small>
+    </fieldset>
+    <button class="btn sec">Salvar</button>
+  </form>
+  <% } %>
+  <h2>Alterar senha</h2>
+  <form method="post" action="/conta/senha" class="form">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <label>Senha atual <input type="password" name="atual" required autocomplete="current-password"></label>
+    <div class="lado">
+      <label>Nova senha <input type="password" name="nova" minlength="8" required autocomplete="new-password"></label>
+      <label>Repita <input type="password" name="nova2" minlength="8" required autocomplete="new-password"></label>
+    </div>
+    <button class="btn">Alterar senha</button>
+  </form>
+</section>
+<%- include('partials/footer') %>

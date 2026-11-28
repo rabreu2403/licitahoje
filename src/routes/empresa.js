@@ -1,0 +1,263 @@
+'use strict';
+// Gestão da empresa: usuários (somente o administrador) e perfil de busca (CNPJs e palavras-chave).
+const express = require('express');
+const bcrypt = require('bcryptjs');
+const crypto = require('crypto');
+const db = require('../db');
+const perfil = require('../perfil');
+const catalogo = require('../catalogo');
+const aderencia = require('../aderencia');
+const { requireLogin, requireCompanyAdmin, flash } = require('../middleware');
+
+const router = express.Router();
+router.use('/empresa', requireLogin);
+
+const emailOk = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
+const senhaTemporaria = () => crypto.randomBytes(6).toString('base64url');
+const recalcular = (companyId) => aderencia.pontuar({ companyId, recalcular: true }).catch((e) => console.error('[aderencia]', e.message));
+
+// ---------- Usuários ----------
+router.get('/empresa/usuarios', requireCompanyAdmin, async (req, res, next) => {
+  try {
+    const { rows } = await db.query(
+      'SELECT id, name, email, role, active, last_login_at, created_at FROM users WHERE company_id=$1 ORDER BY role, name',
+      [req.user.company_id],
+    );
+    res.render('usuarios', { usuarios: rows, novaSenha: req.session.novaSenha || null });
+    delete req.session.novaSenha;
+  } catch (e) { next(e); }
+});
+
+router.post('/empresa/usuarios', requireCompanyAdmin, async (req, res, next) => {
+  const nome = String(req.body.nome || '').trim();
+  const email = String(req.body.email || '').trim().toLowerCase();
+  if (!nome || !emailOk(email)) { flash(req, 'erro', 'Informe nome e e-mail válidos.'); return res.redirect('/empresa/usuarios'); }
+  try {
+    const senha = senhaTemporaria();
+    await db.query(
+      `INSERT INTO users (company_id, name, email, password_hash, role, must_change_password)
+       VALUES ($1, $2, $3, $4, 'member', true)`,
+      [req.user.company_id, nome, email, await bcrypt.hash(senha, 10)],
+    );
+    req.session.novaSenha = { email, senha };
+    flash(req, 'ok', `Usuário ${email} criado.`);
+  } catch (e) {
+    if (e.code === '23505') flash(req, 'erro', 'Este e-mail já está cadastrado na plataforma.');
+    else return next(e);
+  }
+  res.redirect('/empresa/usuarios');
+});
+
+// Carrega um usuário da MESMA empresa (isolamento entre empresas).
+async function alvo(req) {
+  const { rows } = await db.query('SELECT * FROM users WHERE id=$1 AND company_id=$2', [Number(req.params.id), req.user.company_id]);
+  return rows[0];
+}
+
+router.post('/empresa/usuarios/:id/ativo', requireCompanyAdmin, async (req, res, next) => {
+  try {
+    const u = await alvo(req);
+    if (!u) return res.status(404).end();
+    if (u.role === 'admin') flash(req, 'erro', 'O administrador não pode ser desativado. Transfira a administração antes.');
+    else {
+      await db.query('UPDATE users SET active = NOT active WHERE id=$1', [u.id]);
+      flash(req, 'ok', `Usuário ${u.active ? 'desativado' : 'reativado'}.`);
+    }
+    res.redirect('/empresa/usuarios');
+  } catch (e) { next(e); }
+});
+
+router.post('/empresa/usuarios/:id/senha', requireCompanyAdmin, async (req, res, next) => {
+  try {
+    const u = await alvo(req);
+    if (!u) return res.status(404).end();
+    const senha = senhaTemporaria();
+    await db.query('UPDATE users SET password_hash=$2, must_change_password=true WHERE id=$1', [u.id, await bcrypt.hash(senha, 10)]);
+    await db.query("DELETE FROM session WHERE (sess->>'userId')::int = $1", [u.id]);
+    req.session.novaSenha = { email: u.email, senha };
+    res.redirect('/empresa/usuarios');
+  } catch (e) { next(e); }
+});
+
+router.post('/empresa/usuarios/:id/excluir', requireCompanyAdmin, async (req, res, next) => {
+  try {
+    const u = await alvo(req);
+    if (!u) return res.status(404).end();
+    if (u.role === 'admin') flash(req, 'erro', 'O administrador não pode ser excluído.');
+    else { await db.query('DELETE FROM users WHERE id=$1', [u.id]); flash(req, 'ok', 'Usuário excluído.'); }
+    res.redirect('/empresa/usuarios');
+  } catch (e) { next(e); }
+});
+
+// Transfere a administração: a empresa continua com exatamente UM administrador.
+router.post('/empresa/usuarios/:id/transferir', requireCompanyAdmin, async (req, res, next) => {
+  try {
+    const u = await alvo(req);
+    if (!u || u.id === req.user.id) return res.redirect('/empresa/usuarios');
+    const { rows: [eu] } = await db.query('SELECT password_hash FROM users WHERE id=$1', [req.user.id]);
+    if (!(await bcrypt.compare(String(req.body.senha || ''), eu.password_hash))) {
+      flash(req, 'erro', 'Senha incorreta. A administração não foi transferida.');
+      return res.redirect('/empresa/usuarios');
+    }
+    if (!u.active) { flash(req, 'erro', 'Reative o usuário antes de torná-lo administrador.'); return res.redirect('/empresa/usuarios'); }
+    await db.tx(async (c) => {
+      await c.query("UPDATE users SET role='member' WHERE id=$1", [req.user.id]);
+      await c.query("UPDATE users SET role='admin' WHERE id=$1", [u.id]);
+    });
+    flash(req, 'ok', `${u.name} agora é o administrador da empresa.`);
+    res.redirect('/licitacoes');
+  } catch (e) { next(e); }
+});
+
+// ---------- Perfil de busca ----------
+router.get('/empresa/perfil', async (req, res, next) => {
+  try {
+    const [{ rows: [empresa] }, { rows: cnpjs }] = await Promise.all([
+      db.query('SELECT * FROM companies WHERE id=$1', [req.user.company_id]),
+      db.query('SELECT * FROM empresa_cnpjs WHERE company_id=$1 ORDER BY id', [req.user.company_id]),
+    ]);
+    const sugestoes = perfil.sugerirPalavras(cnpjs.flatMap((c) => c.cnaes || []));
+    const { sem } = require('../sources/text');
+    const atuais = new Set((empresa.palavras_chave || []).map(sem));
+    res.render('perfil', {
+      empresa, cnpjs, formatarCnpj: perfil.formatarCnpj,
+      sugestoes: sugestoes.filter((s) => !atuais.has(sem(s))),
+      pendentes: cnpjs.some((c) => !c.atualizado_em),
+    });
+  } catch (e) { next(e); }
+});
+
+router.post('/empresa/perfil/palavras', async (req, res, next) => {
+  try {
+    const { UFS } = require('../sources/modalidades');
+    const ufs = [].concat(req.body.ufs || []).filter((u) => UFS.includes(u));
+    await db.query('UPDATE companies SET palavras_chave=$2, palavras_excluir=$3, ufs_interesse=$4 WHERE id=$1',
+      [req.user.company_id, perfil.parsePalavras(req.body.palavras_chave), perfil.parsePalavras(req.body.palavras_excluir), ufs]);
+    recalcular(req.user.company_id);
+    flash(req, 'ok', 'Perfil de busca atualizado. As notas de aderência estão sendo recalculadas.');
+    res.redirect('/empresa/perfil');
+  } catch (e) { next(e); }
+});
+
+router.post('/empresa/perfil/sugestoes', async (req, res, next) => {
+  try {
+    const escolhidas = [].concat(req.body.sugestao || []).map(String);
+    if (escolhidas.length) { await perfil.mesclarPalavras(req.user.company_id, escolhidas); recalcular(req.user.company_id); }
+    flash(req, 'ok', `${escolhidas.length} palavra(s) adicionada(s) ao perfil.`);
+    res.redirect('/empresa/perfil');
+  } catch (e) { next(e); }
+});
+
+router.post('/empresa/cnpjs', requireCompanyAdmin, async (req, res, next) => {
+  try {
+    const lista = perfil.extrairCnpjs(req.body.cnpjs);
+    if (!lista.length) { flash(req, 'erro', 'Nenhum CNPJ encontrado no texto.'); return res.redirect('/empresa/perfil'); }
+    const r = await perfil.adicionarCnpjs(req.user.company_id, lista);
+    if (r.invalidos.length) flash(req, 'erro', `CNPJ(s) inválido(s): ${r.invalidos.map(perfil.formatarCnpj).join(', ')}`);
+    if (r.adicionados) flash(req, 'ok', `${r.adicionados} CNPJ(s) adicionado(s); ${r.consultados} consultado(s) na Receita.`);
+    res.redirect('/empresa/perfil');
+  } catch (e) { next(e); }
+});
+
+router.post('/empresa/cnpjs/:id/atualizar', requireCompanyAdmin, async (req, res, next) => {
+  try {
+    const { rows: [c] } = await db.query('SELECT cnpj FROM empresa_cnpjs WHERE id=$1 AND company_id=$2', [Number(req.params.id), req.user.company_id]);
+    if (c) {
+      const d = await perfil.atualizarCnpj(req.user.company_id, c.cnpj);
+      flash(req, d ? 'ok' : 'erro', d ? 'Dados do CNPJ atualizados.' : 'Não foi possível consultar o CNPJ agora. Tente mais tarde.');
+    }
+    res.redirect('/empresa/perfil');
+  } catch (e) { next(e); }
+});
+
+router.post('/empresa/cnpjs/:id/excluir', requireCompanyAdmin, async (req, res, next) => {
+  try {
+    await db.query('DELETE FROM empresa_cnpjs WHERE id=$1 AND company_id=$2', [Number(req.params.id), req.user.company_id]);
+    flash(req, 'ok', 'CNPJ removido.');
+    res.redirect('/empresa/perfil');
+  } catch (e) { next(e); }
+});
+
+// ---------- Produtos e serviços de cada CNPJ (palavras-chave + categorias CATMAT/CATSER) ----------
+async function cnpjDaEmpresa(req) {
+  const { rows: [c] } = await db.query('SELECT * FROM empresa_cnpjs WHERE id=$1 AND company_id=$2', [Number(req.params.id), req.user.company_id]);
+  return c;
+}
+
+router.get('/empresa/cnpjs/:id', async (req, res, next) => {
+  try {
+    const c = await cnpjDaEmpresa(req);
+    if (!c) return res.redirect('/empresa/perfil');
+    const { rows: categorias } = await db.query('SELECT * FROM cnpj_categorias WHERE cnpj_id=$1 ORDER BY tipo, nome', [c.id]);
+    const q = String(req.query.q || '').trim();
+    const tipo = ['material', 'servico'].includes(req.query.tipo) ? req.query.tipo : null;
+    const resultados = q ? await catalogo.buscar(q, { tipo }) : [];
+    const escolhidas = new Set(categorias.map((k) => `${k.tipo}|${k.codigo}`));
+    const { rows: [{ n: tamCatalogo }] } = await db.query('SELECT count(*)::int AS n FROM catalogo');
+    const sug = req.session.sugestoes && req.session.sugestoes.cnpjId === c.id ? req.session.sugestoes : null;
+    res.render('cnpj', {
+      c, categorias, q, tipo, tamCatalogo, formatarCnpj: perfil.formatarCnpj,
+      resultados: resultados.filter((r) => !escolhidas.has(`${r.tipo}|${r.codigo}`)),
+      sug: sug && { ...sug, categorias: sug.categorias.filter((r) => !escolhidas.has(`${r.tipo}|${r.codigo}`)) },
+    });
+  } catch (e) { next(e); }
+});
+
+router.post('/empresa/cnpjs/:id/site', async (req, res, next) => {
+  try {
+    const c = await cnpjDaEmpresa(req);
+    if (!c) return res.redirect('/empresa/perfil');
+    let site = String(req.body.site || '').trim();
+    if (site && !/^https?:\/\//i.test(site)) site = `https://${site}`;
+    try { if (site) new URL(site); } catch { flash(req, 'erro', 'Endereço do site inválido.'); return res.redirect(`/empresa/cnpjs/${c.id}`); }
+    await db.query('UPDATE empresa_cnpjs SET site=$2 WHERE id=$1', [c.id, site || null]);
+    // Analisa o site e os CNAEs e guarda as sugestões na sessão para o usuário revisar.
+    const r = await catalogo.sugerir(c.id);
+    req.session.sugestoes = { cnpjId: c.id, categorias: r.categorias.slice(0, 40), termosSite: r.termosSite.slice(0, 30), erroSite: r.erroSite || null };
+    if (r.catalogoVazio) flash(req, 'aviso', 'O catálogo CATMAT/CATSER ainda não foi importado. Peça ao administrador da plataforma para importar em Plataforma > Catálogo.');
+    else if (r.erroSite) flash(req, 'aviso', `Não consegui ler o site (${r.erroSite}). As sugestões abaixo usam só as atividades (CNAEs).`);
+    else flash(req, 'ok', `${r.categorias.length} categoria(s) sugerida(s). Marque as que se aplicam.`);
+    res.redirect(`/empresa/cnpjs/${c.id}#sugestoes`);
+  } catch (e) { next(e); }
+});
+
+router.post('/empresa/cnpjs/:id/categorias', async (req, res, next) => {
+  try {
+    const c = await cnpjDaEmpresa(req);
+    if (!c) return res.redirect('/empresa/perfil');
+    const n = await catalogo.adicionarCategorias(c.id, [].concat(req.body.cat || []));
+    const termos = [].concat(req.body.termo || []).map(String).filter(Boolean);
+    if (termos.length) {
+      const atuais = new Map((c.palavras_chave || []).map((p) => [require('../sources/text').sem(p), p]));
+      for (const t of termos) atuais.set(require('../sources/text').sem(t), t);
+      await db.query('UPDATE empresa_cnpjs SET palavras_chave=$2, pontuado_ate=NULL WHERE id=$1', [c.id, [...atuais.values()]]);
+    }
+    recalcular(req.user.company_id);
+    flash(req, 'ok', `${n} categoria(s) e ${termos.length} termo(s) incluídos.`);
+    res.redirect(`/empresa/cnpjs/${c.id}${req.body.voltar_q ? `?q=${encodeURIComponent(req.body.voltar_q)}` : ''}`);
+  } catch (e) { next(e); }
+});
+
+router.post('/empresa/cnpjs/:id/categorias/remover', async (req, res, next) => {
+  try {
+    const c = await cnpjDaEmpresa(req);
+    if (!c) return res.redirect('/empresa/perfil');
+    await catalogo.removerCategoria(c.id, String(req.body.tipo), String(req.body.codigo));
+    recalcular(req.user.company_id);
+    flash(req, 'ok', 'Categoria removida.');
+    res.redirect(`/empresa/cnpjs/${c.id}`);
+  } catch (e) { next(e); }
+});
+
+router.post('/empresa/cnpjs/:id/palavras', async (req, res, next) => {
+  try {
+    const c = await cnpjDaEmpresa(req);
+    if (!c) return res.redirect('/empresa/perfil');
+    await db.query('UPDATE empresa_cnpjs SET palavras_chave=$2, pontuado_ate=NULL WHERE id=$1', [c.id, perfil.parsePalavras(req.body.palavras_chave)]);
+    recalcular(req.user.company_id);
+    flash(req, 'ok', 'Produtos e serviços do CNPJ atualizados. As notas de aderência estão sendo recalculadas.');
+    res.redirect(`/empresa/cnpjs/${c.id}`);
+  } catch (e) { next(e); }
+});
+
+module.exports = router;

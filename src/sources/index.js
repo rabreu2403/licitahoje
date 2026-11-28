@@ -1,0 +1,29 @@
+'use strict';
+/**
+ * Conectores disponíveis, por tipo. As fontes em si ficam na tabela `fontes` e são
+ * cadastradas pela tela "Fontes" (administrador da plataforma).
+ *
+ * Cada conector exporta { tipo, nome, fetchAll } onde fetchAll({ fonte, daysBack, maxPages, log })
+ * é um gerador assíncrono que produz lotes (arrays) de licitações normalizadas
+ * (formato: veja pncp.js -> normalize). Para um novo TIPO de conector, crie o arquivo
+ * nesta pasta, registre-o em CONECTORES e adicione o tipo no CHECK da tabela fontes (schema.sql).
+ *
+ * O tipo 'plataforma' não coleta nada: marca os registros do PNCP/Compras.gov.br cujo
+ * link de origem pertence ao domínio da plataforma (ex.: licitardigital.com.br).
+ */
+const pncp = require('./pncp');
+const comprasgov = require('./comprasgov');
+const dou = require('./dou');
+const web = require('./web');
+
+const CONECTORES = { pncp, comprasgov, dou, web };
+
+const TIPOS = {
+  pncp: 'API do PNCP',
+  comprasgov: 'API Compras.gov.br',
+  plataforma: 'Plataforma (identificada pelo link de origem no PNCP)',
+  dou: 'Diário Oficial da União (busca)',
+  web: 'Página web ou feed RSS (ex.: diário estadual)',
+};
+
+module.exports = { CONECTORES, TIPOS };

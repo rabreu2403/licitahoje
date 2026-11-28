@@ -1,0 +1,69 @@
+<%- include('partials/header', { titulo: 'Perfil da empresa' }) %>
+<% const admin = user.role === 'admin'; const UFS = ['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG','PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO']; %>
+<h1>Perfil de busca · <%= empresa.name %></h1>
+<p class="muted">Cada edital recebe uma nota de aderência de 1 (mínima) a 5 (máxima) para cada CNPJ participante, com base nos produtos e serviços do CNPJ (categorias CATMAT/CATSER e palavras-chave). Somente o administrador inclui ou remove CNPJs; qualquer usuário da empresa pode refinar os produtos e serviços.</p>
+
+<section class="card">
+  <h2>CNPJs participantes</h2>
+  <% if (pendentes) { %><div class="flash aviso">Consultando CNPJs na Receita Federal… atualize a página em alguns segundos.</div><% } %>
+  <% if (!cnpjs.length) { %><p class="muted">Nenhum CNPJ cadastrado.</p><% } %>
+  <% for (const c of cnpjs) { %>
+    <div class="cnpj">
+      <div class="linha">
+        <div>
+          <strong><%= formatarCnpj(c.cnpj) %></strong> · <%= c.razao_social || 'Dados ainda não consultados' %>
+          <% if (c.nome_fantasia) { %><span class="muted">(<%= c.nome_fantasia %>)</span><% } %>
+          <br><small class="muted"><%= [c.municipio, c.uf].filter(Boolean).join('/') %><%= c.situacao ? ' · Situação: ' + c.situacao : '' %>
+          <% if (c.consulta_erro) { %> · <span class="perigo">Falha na consulta: <%= c.consulta_erro %></span><% } %></small>
+        </div>
+        <% if (admin) { %>
+        <div class="acoes-tab">
+          <form method="post" action="/empresa/cnpjs/<%= c.id %>/atualizar"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="link">Consultar novamente</button></form>
+          <form method="post" action="/empresa/cnpjs/<%= c.id %>/excluir"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="link perigo">Remover</button></form>
+        </div>
+        <% } %>
+      </div>
+      <p><a class="btn sec" href="/empresa/cnpjs/<%= c.id %>">Produtos e serviços (<%= (c.palavras_chave || []).length %>) · categorias CATMAT/CATSER</a></p>
+      <% if ((c.cnaes || []).length) { %>
+      <details><summary class="muted"><%= c.cnaes.length %> atividade(s) econômica(s) (CNAE)</summary>
+        <ul class="cnaes"><% for (const a of c.cnaes) { %><li><%= a.principal ? '★ ' : '' %><code><%= a.codigo %></code> <%= a.descricao %></li><% } %></ul>
+      </details>
+      <% } %>
+    </div>
+  <% } %>
+  <% if (admin) { %>
+  <form method="post" action="/empresa/cnpjs" class="form inline">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <textarea name="cnpjs" rows="1" placeholder="Adicionar CNPJ(s)"></textarea>
+    <button class="btn sec">Adicionar</button>
+  </form>
+  <% } %>
+</section>
+
+<% if (sugestoes.length) { %>
+<section class="card">
+  <h2>Sugestões a partir dos CNAEs</h2>
+  <p class="muted">Marque as que representam o que vocês vendem ou prestam (entram nas palavras comuns a todos os CNPJs).</p>
+  <form method="post" action="/empresa/perfil/sugestoes" class="form">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <div class="chips"><% for (const s of sugestoes) { %><label class="chip"><input type="checkbox" name="sugestao" value="<%= s %>"> <%= s %></label><% } %></div>
+    <button class="btn sec">Adicionar selecionadas</button>
+  </form>
+</section>
+<% } %>
+
+<section class="card">
+  <h2>Palavras comuns a todos os CNPJs, exclusões e UFs</h2>
+  <form method="post" action="/empresa/perfil/palavras" class="form">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <label>Produtos/serviços comuns a todos os CNPJs (uma por linha). Um edital casa com uma linha quando contém <em>todas as palavras dela</em>.
+      <textarea name="palavras_chave" rows="6"><%= (empresa.palavras_chave || []).join('\n') %></textarea></label>
+    <label>Excluir editais que contenham (uma por linha)
+      <textarea name="palavras_excluir" rows="3" placeholder="Ex.: obra de pavimentação"><%= (empresa.palavras_excluir || []).join('\n') %></textarea></label>
+    <fieldset><legend>UFs de interesse (vazio = Brasil todo)</legend>
+      <div class="chips"><% for (const u of UFS) { %><label class="chip"><input type="checkbox" name="ufs" value="<%= u %>" <%= (empresa.ufs_interesse || []).includes(u) ? 'checked' : '' %>> <%= u %></label><% } %></div>
+    </fieldset>
+    <button class="btn">Salvar</button>
+  </form>
+</section>
+<%- include('partials/footer') %>

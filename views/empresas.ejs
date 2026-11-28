@@ -1,0 +1,12 @@
+<%- include('partials/header', { titulo: 'Empresas' }) %>
+<h1>Plataforma</h1>
+<%- include('partials/plataforma-nav') %>
+<table class="tabela">
+  <thead><tr><th>Empresa</th><th>Administrador</th><th>Usuários</th><th>CNPJs</th><th>Cadastro</th></tr></thead>
+  <tbody>
+  <% for (const e of empresas) { %>
+    <tr><td><%= e.name %></td><td><%= e.admin_email || '—' %></td><td><%= e.usuarios %></td><td><%= e.cnpjs %></td><td><%= data(e.created_at) %></td></tr>
+  <% } %>
+  </tbody>
+</table>
+<%- include('partials/footer') %>

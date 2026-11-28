@@ -1,0 +1,66 @@
+'use strict';
+// Monta a consulta de licitações a partir dos filtros da tela (também usada pelos filtros salvos).
+const { MODALIDADES, UFS } = require('./sources/modalidades');
+
+const CAMPOS = ['compat', 'aderencia_min', 'q', 'uf', 'modalidade', 'fonte', 'esfera', 'valor_min', 'valor_max', 'abertas', 'publicado_desde', 'ordem'];
+
+function limparParams(input) {
+  const p = {};
+  for (const k of CAMPOS) {
+    const v = input[k];
+    if (v === undefined || v === null || v === '') continue;
+    p[k] = Array.isArray(v) ? v.filter(Boolean).map(String) : String(v).trim();
+  }
+  if (p.uf && !Array.isArray(p.uf)) p.uf = [p.uf];
+  if (p.uf) p.uf = p.uf.map((u) => u.toUpperCase()).filter((u) => UFS.includes(u));
+  if (p.uf && !p.uf.length) delete p.uf;
+  if (p.modalidade && !MODALIDADES[p.modalidade]) delete p.modalidade;
+  return p;
+}
+
+const moeda = (s) => {
+  const n = Number(String(s).replace(/\./g, '').replace(',', '.'));
+  return Number.isFinite(n) ? n : null;
+};
+
+function montarWhere(p, values = []) {
+  const w = [];
+  const add = (v) => { values.push(v); return `$${values.length}`; };
+  if (p.q) {
+    const a = add(p.q);
+    const b = add(`%${p.q}%`);
+    // Também casa por prefixo sem acento (todas as palavras): "manutencao predial" ~ "manutenção predial".
+    const { prefixQuery, tokens } = require('./aderencia');
+    const pq = prefixQuery(tokens(p.q)).replace(/ \| /g, ' & ');
+    const c = pq ? ` OR l.busca_simples @@ to_tsquery('simple', ${add(pq)})` : '';
+    w.push(`(l.busca @@ websearch_to_tsquery('portuguese', ${a}) OR l.objeto ILIKE ${b} OR l.orgao_nome ILIKE ${b} OR l.numero_controle_pncp = ${a}${c})`);
+  }
+  if (p.uf) w.push(`l.uf = ANY(${add(p.uf)}::text[])`);
+  if (p.modalidade) w.push(`l.modalidade_id = ${add(Number(p.modalidade))}`);
+  if (p.fonte) w.push(`${add(p.fonte)} = ANY(l.fontes)`);
+  if (p.esfera) w.push(`l.esfera = ${add(p.esfera)}`);
+  if (p.valor_min && moeda(p.valor_min) !== null) w.push(`l.valor_estimado >= ${add(moeda(p.valor_min))}`);
+  if (p.valor_max && moeda(p.valor_max) !== null) w.push(`l.valor_estimado <= ${add(moeda(p.valor_max))}`);
+  if (p.abertas) w.push('(l.data_encerramento IS NULL OR l.data_encerramento >= now())');
+  if (p.publicado_desde && /^\d{4}-\d{2}-\d{2}$/.test(p.publicado_desde)) w.push(`l.data_publicacao >= ${add(p.publicado_desde)}::date`);
+  return { where: w.length ? `WHERE ${w.join(' AND ')}` : '', values };
+}
+
+const ORDENS = {
+  aderencia: 'nota DESC NULLS LAST, l.data_encerramento ASC NULLS LAST, l.id DESC',
+  recentes: 'l.data_publicacao DESC NULLS LAST, l.id DESC',
+  encerramento: 'l.data_encerramento ASC NULLS LAST, l.id DESC',
+  valor: 'l.valor_estimado DESC NULLS LAST, l.id DESC',
+};
+
+// Converte params em querystring (para paginação e links de filtros salvos).
+function toQuery(p, extra = {}) {
+  const qs = new URLSearchParams();
+  for (const [k, v] of Object.entries({ ...p, ...extra })) {
+    if (Array.isArray(v)) v.forEach((x) => qs.append(k, x));
+    else if (v !== undefined && v !== null && v !== '') qs.append(k, v);
+  }
+  return qs.toString();
+}
+
+module.exports = { limparParams, montarWhere, ORDENS, toQuery };

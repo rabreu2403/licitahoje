@@ -1,0 +1,115 @@
+# licitahoje
+
+Portal **multiempresa** de busca de licitações públicas. Ele reúne editais de várias fontes e dá a cada edital uma **nota de aderência de 1 a 5** para cada CNPJ da empresa. Quando surge uma oportunidade nova com nota 4 ou 5, o usuário recebe um aviso **por WhatsApp**.
+
+- **Empresas e usuários:** cada empresa tem vários usuários e **um único administrador**. Quem cadastra a empresa vira o administrador. Ele adiciona e desativa usuários, gera senhas temporárias e pode transferir a administração para outra pessoa. O banco de dados garante que nunca exista mais de um administrador por empresa.
+- **CNPJs participantes:** no cadastro, o administrador informa os CNPJs que vão disputar as licitações. As atividades de cada um (CNAEs) são consultadas na Receita Federal (BrasilAPI / Minha Receita).
+- **Produtos e serviços (CATMAT/CATSER):** para cada CNPJ, o app lê o **site da empresa** e os CNAEs e sugere categorias do [Catálogo de Materiais e Serviços do Compras.gov.br](https://catalogo.compras.gov.br/cnbs-web/busca). O usuário refina a lista: inclui categorias pesquisando no catálogo, remove as que não servem e edita as palavras-chave livremente.
+- **Nota de aderência (1 a 5)** de cada edital para cada CNPJ:
+
+  | Nota | Significado |
+  |---|---|
+  | 5 | O objeto do edital cita um produto/serviço do CNPJ descrito com 2 ou mais palavras (ex.: "manutenção predial") ou cita 2 ou mais produtos/serviços |
+  | 4 | O objeto cita um produto/serviço de uma palavra (ex.: "notebook") |
+  | 3 | O produto/serviço aparece só nas informações complementares, ou parte relevante dele aparece no objeto |
+  | 2 | O objeto tem palavras das atividades (CNAE) do CNPJ |
+  | 1 | Sem relação, ou contém uma palavra de exclusão |
+
+  Fora das UFs de interesse da empresa, a nota cai 1 ponto.
+- **Alertas por WhatsApp:** cada usuário cadastra o próprio número em "Minha conta" e escolhe receber avisos de notas 4 e 5 ou só de nota 5. Cada oportunidade nova e ainda aberta é enviada uma única vez, com o link para abri-la no app.
+- **Busca:** texto livre, UF, modalidade, fonte, esfera, faixa de valor, data e "somente propostas abertas", com abas "Compatíveis com o perfil" e "Todas".
+- **Acompanhamento:** a empresa marca licitações e define uma situação (em análise, vai participar, proposta enviada, ganhou, perdeu, descartada), com anotações visíveis para toda a equipe.
+- **Buscas salvas:** compartilhadas pela empresa, mostram quantas licitações novas entraram desde o último acesso.
+
+## Fontes de licitações
+
+| Fonte | Como é coletada |
+|---|---|
+| **PNCP**, [Editais do Portal Nacional de Contratações Públicas](https://pncp.gov.br/app/editais) | API oficial de consulta do PNCP: contratações com propostas abertas e publicações recentes de todas as modalidades. Desde a Lei 14.133/2021, União, estados e municípios são obrigados a publicar no PNCP. |
+| **Compras.gov.br** | API de Dados Abertos (módulo de contratações, Lei 14.133). Registros repetidos com o PNCP são unificados. |
+| **Licitar Digital** | Processos publicados no PNCP cujo sistema de origem é `licitardigital.com.br`. A plataforma não tem API pública aberta. |
+| **Licitações-e (Banco do Brasil)** | Mesmo método da Licitar Digital, pelo domínio `licitacoes-e.com.br` / `bb.com.br`. |
+| **Diário Oficial da União** (seção 3) | Busca pública do in.gov.br por termos configuráveis ("aviso de licitação", "pregão eletrônico" etc.). |
+| **Diários oficiais estaduais e municipais** | Conector genérico do tipo "web": lê um feed RSS/Atom ou uma página HTML e filtra os links por palavras-chave. Cadastre um por diário. |
+
+### Cadastrar novas fontes
+
+Em **Plataforma → Fontes**, o administrador da plataforma cadastra novas fontes sem mexer no código. Ele escolhe o tipo e preenche a configuração em JSON:
+
+```json
+// tipo "web": diário oficial estadual, página de licitações de uma prefeitura...
+{ "url": "https://www.exemplo.sp.gov.br/licitacoes/rss", "uf": "SP", "orgao": "Diário Oficial do Estado", "palavras": ["licitação", "pregão", "edital"] }
+
+// tipo "plataforma": identifica pelo domínio do link de origem dos registros do PNCP
+{ "dominios": ["bll.org.br"] }
+
+// tipo "dou": termos buscados no Diário Oficial da União
+{ "termos": ["aviso de licitação", "pregão eletrônico"], "secao": "do3" }
+```
+
+O botão **Testar** mostra os primeiros itens que a fonte retornaria, sem gravar nada. Para criar um **novo tipo** de conector (por exemplo, a API de um portal estadual), crie um arquivo em `src/sources/` seguindo o modelo de `pncp.js` e registre-o em `src/sources/index.js`.
+
+## Como rodar no Replit
+
+1. **Importe o projeto.** Crie um Repl com "Import from GitHub" (se o código estiver num repositório) ou envie o `.zip` em "Upload". O Replit reconhece o `.replit` e usa Node.js 20.
+2. **Adicione o banco.** Abra a aba **Database** e crie um PostgreSQL. O Replit preenche o `DATABASE_URL` sozinho.
+3. **Cadastre os Secrets** (ícone de cadeado):
+   - `SESSION_SECRET`: um texto longo e aleatório.
+   - `PLATFORM_ADMIN_EMAILS`: seu e-mail, para administrar fontes, catálogo e sincronização.
+   - Os demais itens são opcionais e estão explicados em `.env.example`.
+4. **Clique em Run.** As tabelas são criadas automaticamente na primeira execução.
+5. **Cadastre a sua empresa** em `/cadastro`. O primeiro usuário da instalação também vira administrador da plataforma.
+6. **Importe o catálogo CATMAT/CATSER** em **Plataforma → Catálogo → Importar** (leva alguns minutos). Pelo Shell, o comando é `npm run catalogo`.
+7. **Aguarde a primeira sincronização.** Ela começa 15 segundos depois que o servidor sobe e se repete a cada 60 minutos (`SYNC_INTERVAL_MINUTES`). Para forçar, use **Plataforma → Sincronização → Sincronizar agora** ou rode `npm run sync` no Shell.
+
+### Publicar (Deploy)
+
+Use **Deploy → Reserved VM**, já configurado no `.replit`. Esse modo mantém o servidor sempre ligado, então a sincronização automática e os alertas de WhatsApp continuam rodando. O modo *Autoscale* desliga o servidor quando não há acessos. Se preferir Autoscale, crie um **Scheduled Deployment** com o comando `npm run sync` (por exemplo, a cada hora) e defina `SYNC_INTERVAL_MINUTES=0` no app.
+
+## WhatsApp
+
+Escolha o provedor em `WHATSAPP_PROVIDER`:
+
+| Provedor | Quando usar | Variáveis |
+|---|---|---|
+| `log` (padrão) | Testes: a mensagem só aparece no console | — |
+| `meta` | API oficial do WhatsApp (Meta Cloud API). Mensagens iniciadas pela empresa exigem um **modelo aprovado** com 5 variáveis: `{{1}}` nota, `{{2}}` empresa/CNPJ, `{{3}}` objeto, `{{4}}` órgão, local e prazo, `{{5}}` link | `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_TEMPLATE` |
+| `twilio` | Twilio WhatsApp (há sandbox para testes) | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_WHATSAPP_FROM` |
+| `zapi` | Z-API, provedor brasileiro sem necessidade de modelo aprovado | `ZAPI_INSTANCE`, `ZAPI_TOKEN`, `ZAPI_CLIENT_TOKEN` |
+
+Os alertas saem ao fim de cada sincronização. Cada usuário recebe até 10 mensagens por rodada; o que passar disso chega num resumo com link para a lista completa.
+
+## Rodar localmente
+
+```bash
+npm install
+cp .env.example .env        # ajuste DATABASE_URL (PostgreSQL 14+)
+npm run seed:demo           # opcional: licitações e categorias FICTÍCIAS para testar a interface
+npm start                   # http://localhost:3000
+npm test                    # testes automáticos
+```
+
+Para remover os dados de demonstração, rode `npm run seed:demo -- --remover`.
+
+## Estrutura
+
+```
+src/
+  server.js            servidor Express
+  schema.sql           tabelas (criadas/atualizadas automaticamente)
+  sync.js              coleta das fontes, aderência e alertas (agendados)
+  aderencia.js         nota de aderência 1 a 5
+  alertas.js           alertas por WhatsApp       whatsapp.js  provedores
+  perfil.js            CNPJs (Receita) e palavras-chave
+  catalogo.js          CATMAT/CATSER e leitura do site da empresa
+  sources/             conectores: pncp, comprasgov, dou, web
+  routes/              telas: login/cadastro, licitações, empresa, plataforma
+views/                 telas (EJS)       public/  estilo
+scripts/               sync, catalogo, migrate, seed-demo
+```
+
+## Observações
+
+- As APIs públicas (PNCP, Compras.gov.br, in.gov.br) oscilam bastante. Os conectores tentam de novo automaticamente, e o histórico fica em **Plataforma → Sincronização**.
+- Os nomes de campos da API do catálogo CATMAT/CATSER variam entre versões. Se a importação vier vazia, veja o console do Replit e ajuste os campos em `src/catalogo.js`.
+- Sempre confira o edital na fonte oficial antes de participar.

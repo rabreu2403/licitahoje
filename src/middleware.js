@@ -1,0 +1,87 @@
+'use strict';
+const crypto = require('crypto');
+const db = require('./db');
+
+// Carrega o usuário logado (e sua empresa) em req.user / res.locals.user.
+async function loadUser(req, res, next) {
+  res.locals.user = null;
+  res.locals.path = req.path;
+  if (!req.session.userId) return next();
+  try {
+    const { rows } = await db.query(
+      `SELECT u.id, u.name, u.email, u.role, u.active, u.whatsapp, u.alerta_whatsapp, u.alerta_nota_minima, u.must_change_password, u.is_platform_admin,
+              c.id AS company_id, c.name AS company_name
+         FROM users u JOIN companies c ON c.id = u.company_id
+        WHERE u.id = $1`,
+      [req.session.userId],
+    );
+    const u = rows[0];
+    if (!u || !u.active) {
+      req.session.destroy(() => {});
+      return res.redirect('/login');
+    }
+    req.user = u;
+    res.locals.user = u;
+    next();
+  } catch (e) {
+    next(e);
+  }
+}
+
+function requireLogin(req, res, next) {
+  if (!req.user) return res.redirect(`/login?next=${encodeURIComponent(req.originalUrl)}`);
+  if (req.user.must_change_password && !['/conta', '/conta/senha', '/logout'].includes(req.path)) {
+    flash(req, 'aviso', 'Defina uma nova senha para continuar.');
+    return res.redirect('/conta');
+  }
+  next();
+}
+
+function requireCompanyAdmin(req, res, next) {
+  if (!req.user || req.user.role !== 'admin') return res.status(403).render('erro', { titulo: 'Acesso negado', mensagem: 'Somente o administrador da empresa pode acessar esta página.' });
+  next();
+}
+
+function requirePlatformAdmin(req, res, next) {
+  if (!req.user || !req.user.is_platform_admin) return res.status(403).render('erro', { titulo: 'Acesso negado', mensagem: 'Somente administradores da plataforma podem acessar esta página.' });
+  next();
+}
+
+// CSRF: token por sessão, enviado em todos os formulários POST como _csrf.
+function csrf(req, res, next) {
+  if (!req.session.csrf) req.session.csrf = crypto.randomBytes(24).toString('hex');
+  res.locals.csrf = req.session.csrf;
+  if (req.method === 'POST') {
+    const sent = (req.body && req.body._csrf) || req.get('x-csrf-token');
+    if (!sent || sent !== req.session.csrf) {
+      return res.status(403).render('erro', { titulo: 'Sessão expirada', mensagem: 'Recarregue a página e tente novamente.' });
+    }
+  }
+  next();
+}
+
+function flash(req, tipo, msg) {
+  req.session.flash = req.session.flash || [];
+  req.session.flash.push({ tipo, msg });
+}
+function flashLocals(req, res, next) {
+  res.locals.flash = req.session.flash || [];
+  delete req.session.flash;
+  next();
+}
+
+// Limitador simples de tentativas de login (em memória, por IP+e-mail).
+const tentativas = new Map();
+function loginLimiter(req, res, next) {
+  const key = `${req.ip}|${String((req.body && req.body.email) || '').toLowerCase()}`;
+  const agora = Date.now();
+  const t = tentativas.get(key) || { n: 0, desde: agora };
+  if (agora - t.desde > 15 * 60_000) { t.n = 0; t.desde = agora; }
+  if (t.n >= 10) return res.status(429).render('login', { erro: 'Muitas tentativas. Aguarde 15 minutos.', email: req.body.email, next: '' });
+  t.n++;
+  tentativas.set(key, t);
+  req.resetLoginLimiter = () => tentativas.delete(key);
+  next();
+}
+
+module.exports = { loadUser, requireLogin, requireCompanyAdmin, requirePlatformAdmin, csrf, flash, flashLocals, loginLimiter };

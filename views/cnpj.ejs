@@ -1,0 +1,93 @@
+<%- include('partials/header', { titulo: 'Produtos e serviços do CNPJ' }) %>
+<p><a href="/empresa/perfil" class="muted">« Perfil da empresa</a></p>
+<h1><%= c.razao_social || formatarCnpj(c.cnpj) %></h1>
+<p class="muted">CNPJ <%= formatarCnpj(c.cnpj) %><%= c.nome_fantasia ? ' · ' + c.nome_fantasia : '' %>. As categorias e os produtos/serviços abaixo definem a nota de aderência (1 a 5) dos editais para este CNPJ.</p>
+
+<section class="card">
+  <h2>1. Site da empresa</h2>
+  <p class="muted">Lemos o site (página inicial e páginas de produtos, serviços e "sobre") e as atividades (CNAEs) para sugerir categorias do catálogo CATMAT/CATSER do Compras.gov.br.</p>
+  <form method="post" action="/empresa/cnpjs/<%= c.id %>/site" class="form inline">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <input name="site" value="<%= c.site || '' %>" placeholder="www.suaempresa.com.br">
+    <button class="btn">Analisar e sugerir categorias</button>
+  </form>
+  <% if (!tamCatalogo) { %><p class="flash aviso">O catálogo CATMAT/CATSER ainda não foi importado nesta instalação.</p><% } %>
+</section>
+
+<% if (sug) { %>
+<section class="card" id="sugestoes">
+  <h2>2. Sugestões</h2>
+  <% if (sug.erroSite) { %><p class="perigo"><small>Não foi possível ler o site: <%= sug.erroSite %></small></p><% } %>
+  <form method="post" action="/empresa/cnpjs/<%= c.id %>/categorias" class="form">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <% if (sug.categorias.length) { %>
+      <p class="muted">Categorias do catálogo (marque as que se aplicam):</p>
+      <div class="cats">
+      <% for (const r of sug.categorias) { %>
+        <label class="cat"><input type="checkbox" name="cat" value="<%= r.tipo %>|<%= r.codigo %>">
+          <span class="tag <%= r.tipo === 'material' ? '' : 'fav' %>"><%= r.tipo === 'material' ? 'CATMAT' : 'CATSER' %></span>
+          <strong><%= r.nome %></strong> <small class="muted"><%= r.codigo %><%= r.classe ? ' · ' + r.classe : '' %></small></label>
+      <% } %>
+      </div>
+    <% } else { %><p class="muted">Nenhuma categoria sugerida.</p><% } %>
+    <% if (sug.termosSite.length) { %>
+      <p class="muted">Termos mais frequentes no site (marque para usar como produto/serviço):</p>
+      <div class="chips"><% for (const t of sug.termosSite) { %><label class="chip"><input type="checkbox" name="termo" value="<%= t %>"> <%= t %></label><% } %></div>
+    <% } %>
+    <button class="btn">Incluir selecionados</button>
+  </form>
+</section>
+<% } %>
+
+<section class="card">
+  <h2>Categorias CATMAT / CATSER escolhidas (<%= categorias.length %>)</h2>
+  <% if (!categorias.length) { %><p class="muted">Nenhuma categoria escolhida ainda.</p><% } %>
+  <div class="cats">
+  <% for (const k of categorias) { %>
+    <div class="cat linha">
+      <span><span class="tag <%= k.tipo === 'material' ? '' : 'fav' %>"><%= k.tipo === 'material' ? 'CATMAT' : 'CATSER' %></span> <strong><%= k.nome %></strong> <small class="muted"><%= k.codigo %></small></span>
+      <form method="post" action="/empresa/cnpjs/<%= c.id %>/categorias/remover">
+        <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="tipo" value="<%= k.tipo %>"><input type="hidden" name="codigo" value="<%= k.codigo %>">
+        <button class="link perigo">Remover</button>
+      </form>
+    </div>
+  <% } %>
+  </div>
+
+  <h3>Incluir categoria do catálogo</h3>
+  <form method="get" action="/empresa/cnpjs/<%= c.id %>" class="form inline">
+    <input name="q" value="<%= q %>" placeholder="Buscar no CATMAT/CATSER (ex.: notebook, limpeza, manutenção de ar condicionado)">
+    <select name="tipo" style="max-width:160px">
+      <option value="">Materiais e serviços</option>
+      <option value="material" <%= tipo === 'material' ? 'selected' : '' %>>Só CATMAT</option>
+      <option value="servico" <%= tipo === 'servico' ? 'selected' : '' %>>Só CATSER</option>
+    </select>
+    <button class="btn sec">Buscar</button>
+  </form>
+  <% if (q) { %>
+    <% if (!resultados.length) { %><p class="muted">Nada encontrado para "<%= q %>".</p><% } else { %>
+    <form method="post" action="/empresa/cnpjs/<%= c.id %>/categorias" class="form">
+      <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="voltar_q" value="<%= q %>">
+      <div class="cats">
+      <% for (const r of resultados) { %>
+        <label class="cat"><input type="checkbox" name="cat" value="<%= r.tipo %>|<%= r.codigo %>">
+          <span class="tag <%= r.tipo === 'material' ? '' : 'fav' %>"><%= r.tipo === 'material' ? 'CATMAT' : 'CATSER' %></span>
+          <strong><%= r.nome %></strong> <small class="muted"><%= r.codigo %><%= r.classe ? ' · ' + r.classe : '' %></small></label>
+      <% } %>
+      </div>
+      <button class="btn">Incluir selecionadas</button>
+    </form>
+    <% } %>
+  <% } %>
+</section>
+
+<section class="card">
+  <h2>Produtos e serviços deste CNPJ (palavras-chave)</h2>
+  <form method="post" action="/empresa/cnpjs/<%= c.id %>/palavras" class="form">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <label>Uma por linha. As categorias escolhidas entram aqui automaticamente; você pode incluir, editar ou apagar livremente.
+      <textarea name="palavras_chave" rows="10"><%= (c.palavras_chave || []).join('\n') %></textarea></label>
+    <button class="btn">Salvar</button>
+  </form>
+</section>
+<%- include('partials/footer') %>

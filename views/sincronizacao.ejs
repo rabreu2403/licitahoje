@@ -1,0 +1,23 @@
+<%- include('partials/header', { titulo: 'Sincronização' }) %>
+<h1>Plataforma</h1>
+<%- include('partials/plataforma-nav') %>
+<section class="card linha">
+  <div>
+    <p><strong><%= total.toLocaleString('pt-BR') %></strong> licitações na base.
+    Sincronização automática: <%= config.intervalMinutes > 0 ? 'a cada ' + config.intervalMinutes + ' min' : 'desligada' %>,
+    últimos <%= config.daysBack %> dia(s) de publicações.</p>
+    <% if (rodando) { %><p class="tag warn">Sincronização em andamento…</p><% } %>
+  </div>
+  <form method="post" action="/plataforma/sincronizacao"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn" <%= rodando ? 'disabled' : '' %>>Sincronizar agora</button></form>
+</section>
+<table class="tabela">
+  <thead><tr><th>Fonte</th><th>Início</th><th>Fim</th><th>Situação</th><th>Recebidos</th><th>Novos</th><th>Mensagem</th></tr></thead>
+  <tbody>
+  <% for (const r of runs) { %>
+    <tr><td><%= r.fonte %></td><td><%= dataHora(r.started_at) %></td><td><%= dataHora(r.finished_at) %></td>
+      <td class="<%= r.status === 'ok' ? 'ok' : (r.status === 'running' ? '' : 'perigo') %>"><%= r.status %></td>
+      <td><%= r.recebidos %></td><td><%= r.novos %></td><td><small><%= resumo(r.mensagem, 160) %></small></td></tr>
+  <% } %>
+  </tbody>
+</table>
+<%- include('partials/footer') %>

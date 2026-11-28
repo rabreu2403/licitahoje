@@ -1,0 +1,15 @@
+<%- include('partials/header', { titulo: 'Entrar' }) %>
+<section class="card estreito">
+  <h1>Entrar</h1>
+  <% if (erro) { %><div class="flash erro"><%= erro %></div><% } %>
+  <form method="post" action="/login" class="form">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <input type="hidden" name="next" value="<%= next %>">
+    <label>E-mail <input type="email" name="email" value="<%= email %>" required autofocus autocomplete="username"></label>
+    <label>Senha <input type="password" name="senha" required autocomplete="current-password"></label>
+    <button class="btn">Entrar</button>
+  </form>
+  <% if (allowSignup) { %><p class="muted">Sua empresa ainda não usa o licitahoje? <a href="/cadastro">Cadastre a empresa</a>.</p><% } %>
+  <p class="muted">Esqueceu a senha? Peça ao administrador da sua empresa para gerar uma nova.</p>
+</section>
+<%- include('partials/footer') %>

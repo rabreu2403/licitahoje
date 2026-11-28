@@ -1,0 +1,13 @@
+<%- include('partials/header', { titulo: 'Catálogo' }) %>
+<h1>Plataforma</h1>
+<%- include('partials/plataforma-nav') %>
+<section class="card linha">
+  <div>
+    <p>Catálogo de Materiais (CATMAT) e Serviços (CATSER) do Compras.gov.br, usado para sugerir categorias às empresas.</p>
+    <p><strong><%= (cont.material || 0).toLocaleString('pt-BR') %></strong> categorias de material ·
+       <strong><%= (cont.servico || 0).toLocaleString('pt-BR') %></strong> serviços</p>
+    <% if (importando) { %><p class="tag warn">Importação em andamento…</p><% } %>
+  </div>
+  <form method="post" action="/plataforma/catalogo"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn" <%= importando ? 'disabled' : '' %>>Importar / atualizar catálogo</button></form>
+</section>
+<%- include('partials/footer') %>

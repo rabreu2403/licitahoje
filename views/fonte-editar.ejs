@@ -1,0 +1,21 @@
+<%- include('partials/header', { titulo: 'Editar fonte' }) %>
+<h1>Plataforma</h1>
+<%- include('partials/plataforma-nav') %>
+<section class="card medio">
+  <h2>Editar fonte: <%= f.nome %></h2>
+  <form method="post" action="/plataforma/fontes/<%= f.id %>" class="form">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <label>Nome <input name="nome" value="<%= f.nome %>" required></label>
+    <div class="lado">
+      <label>Tipo <select name="tipo"><% for (const [k, v] of Object.entries(TIPOS)) { %><option value="<%= k %>" <%= k === f.tipo ? 'selected' : '' %>><%= v %></option><% } %></select></label>
+      <label>Site <input name="site" value="<%= f.site || '' %>"></label>
+    </div>
+    <label>Configuração (JSON) <textarea name="config" rows="8" class="mono"><%= JSON.stringify(f.config, null, 2) %></textarea></label>
+    <button class="btn">Salvar</button>
+  </form>
+  <form method="post" action="/plataforma/fontes/<%= f.id %>/excluir" class="form">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <button class="link perigo">Excluir esta fonte</button>
+  </form>
+</section>
+<%- include('partials/footer') %>

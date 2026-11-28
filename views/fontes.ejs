@@ -1,0 +1,56 @@
+<%- include('partials/header', { titulo: 'Fontes' }) %>
+<h1>Plataforma</h1>
+<%- include('partials/plataforma-nav') %>
+<p class="muted">Fontes de onde o robô coleta licitações. Valem para todas as empresas.</p>
+<% if (previa) { %>
+<section class="card">
+  <h2>Teste: <%= previa.fonte %></h2>
+  <% if (previa.logs.length) { %><pre class="log"><%= previa.logs.join('\n') %></pre><% } %>
+  <% if (!previa.itens.length) { %><p class="muted">Nenhum item retornado.</p><% } %>
+  <ol><% for (const i of previa.itens) { %><li><%= i.objeto %> <small class="muted"><%= i.orgao || '' %> <%= i.uf || '' %></small> <% if (i.link) { %><a href="<%= i.link %>" target="_blank" rel="noopener">link</a><% } %></li><% } %></ol>
+</section>
+<% } %>
+<table class="tabela">
+  <thead><tr><th>Fonte</th><th>Tipo</th><th>Licitações</th><th>Última coleta</th><th>Situação</th><th></th></tr></thead>
+  <tbody>
+  <% for (const f of fontes) { %>
+    <tr class="<%= f.ativo ? '' : 'inativo' %>">
+      <td><strong><%= f.nome %></strong><br><small class="muted"><%= f.slug %><% if (f.site) { %> · <a href="<%= f.site %>" target="_blank" rel="noopener">site</a><% } %></small></td>
+      <td><small><%= TIPOS[f.tipo] %></small></td>
+      <td><%= f.total.toLocaleString('pt-BR') %></td>
+      <td><small><%= f.tipo === 'plataforma' ? 'via PNCP' : dataHora(f.ult_fim) %>
+        <% if (f.ult_status) { %><br><span class="<%= f.ult_status === 'ok' ? 'ok' : 'perigo' %>"><%= f.ult_status %></span> · <%= f.ult_recebidos %> receb. / <%= f.ult_novos %> novos<% } %>
+        <% if (f.ult_msg) { %><br><span class="perigo"><%= resumo(f.ult_msg, 120) %></span><% } %></small></td>
+      <td><%= f.ativo ? 'Ativa' : 'Desativada' %></td>
+      <td class="acoes-tab">
+        <a class="link" href="/plataforma/fontes/<%= f.id %>">Editar</a>
+        <% if (f.tipo !== 'plataforma') { %><form method="post" action="/plataforma/fontes/<%= f.id %>/testar"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="link">Testar</button></form><% } %>
+        <form method="post" action="/plataforma/fontes/<%= f.id %>/ativo"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="link"><%= f.ativo ? 'Desativar' : 'Ativar' %></button></form>
+      </td>
+    </tr>
+  <% } %>
+  </tbody>
+</table>
+
+<section class="card">
+  <h2>Cadastrar nova fonte</h2>
+  <form method="post" action="/plataforma/fontes" class="form">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <div class="lado">
+      <label>Nome <input name="nome" placeholder="Ex.: Diário Oficial do Estado de SP" required></label>
+      <label>Identificador (opcional) <input name="slug" placeholder="doe-sp"></label>
+    </div>
+    <div class="lado">
+      <label>Tipo
+        <select name="tipo"><% for (const [k, v] of Object.entries(TIPOS)) { %><option value="<%= k %>" <%= k === 'web' ? 'selected' : '' %>><%= v %></option><% } %></select></label>
+      <label>Site (opcional) <input name="site" placeholder="https://"></label>
+    </div>
+    <label>Configuração (JSON)
+      <textarea name="config" rows="7" class="mono"><%= EXEMPLOS.web %></textarea></label>
+    <details><summary class="muted">Exemplos de configuração por tipo</summary>
+      <% for (const [k, v] of Object.entries(EXEMPLOS)) { %><p><strong><%= TIPOS[k] %></strong></p><pre class="log"><%= v %></pre><% } %>
+    </details>
+    <button class="btn">Cadastrar fonte</button>
+  </form>
+</section>
+<%- include('partials/footer') %>

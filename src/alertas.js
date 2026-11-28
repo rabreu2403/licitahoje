@@ -1,0 +1,88 @@
+'use strict';
+/**
+ * Alertas por WhatsApp: avisa cada usuário (com WhatsApp cadastrado e alertas ligados) sobre
+ * NOVAS oportunidades com aderência >= nota mínima do usuário (padrão 4), ainda abertas,
+ * com o link para abrir a oportunidade no aplicativo. Cada oportunidade é enviada uma única vez por usuário.
+ */
+const db = require('./db');
+const config = require('./config');
+const whatsapp = require('./whatsapp');
+const { moeda, dataHora, resumo } = require('./format');
+const { formatarCnpj } = require('./perfil');
+
+const MAX_POR_USUARIO = 10; // por rodada; o excedente vai num resumo com link para a lista
+
+function appUrl() {
+  if (process.env.APP_URL) return process.env.APP_URL.replace(/\/$/, '');
+  const dom = (process.env.REPLIT_DOMAINS || process.env.REPLIT_DEV_DOMAIN || '').split(',')[0];
+  return dom ? `https://${dom}` : `http://localhost:${config.port}`;
+}
+
+function montarMensagem(o) {
+  const link = `${appUrl()}/licitacoes/${o.id}`;
+  const empresa = o.razao_social || formatarCnpj(o.cnpj);
+  const local = [o.municipio, o.uf].filter(Boolean).join('/');
+  const prazo = o.data_encerramento ? `Propostas até ${dataHora(o.data_encerramento)}` : '';
+  const texto = [
+    `🔔 *licitahoje* · Nova oportunidade · aderência *${o.nota}/5*`,
+    `Para: ${empresa}`,
+    '',
+    resumo(o.objeto, 300),
+    '',
+    [o.orgao_nome, local].filter(Boolean).join(' · '),
+    `Valor estimado: ${moeda(o.valor_estimado)}`,
+    prazo,
+    '',
+    `Abrir no app: ${link}`,
+  ].filter((l, i, a) => !(l === '' && a[i - 1] === '')).join('\n');
+  return {
+    texto,
+    params: [`${o.nota}/5`, empresa, resumo(o.objeto, 300), [o.orgao_nome, local, prazo].filter(Boolean).join(' · '), link],
+  };
+}
+
+async function enviarAlertas({ log = console.log } = {}) {
+  const { rows: usuarios } = await db.query(
+    `SELECT id, company_id, whatsapp, alerta_nota_minima, whatsapp_desde FROM users
+      WHERE active AND alerta_whatsapp AND whatsapp IS NOT NULL AND whatsapp <> ''`);
+  let enviados = 0;
+  for (const u of usuarios) {
+    // Melhor nota da oportunidade entre os CNPJs da empresa; só editais que entraram depois que o usuário ligou o alerta.
+    const { rows } = await db.query(
+      `SELECT DISTINCT ON (l.id) l.id, l.objeto, l.orgao_nome, l.uf, l.municipio, l.valor_estimado, l.data_encerramento,
+              a.nota, e.cnpj, e.razao_social
+         FROM aderencias a
+         JOIN licitacoes l ON l.id = a.licitacao_id
+         JOIN empresa_cnpjs e ON e.id = a.cnpj_id
+        WHERE a.company_id = $1 AND a.nota >= $2
+          AND l.created_at >= coalesce($3, now() - interval '1 day')
+          AND (l.data_encerramento IS NULL OR l.data_encerramento > now())
+          AND NOT EXISTS (SELECT 1 FROM notificacoes n WHERE n.user_id = $4 AND n.licitacao_id = l.id AND n.canal = 'whatsapp')
+        ORDER BY l.id, a.nota DESC`,
+      [u.company_id, u.alerta_nota_minima || 4, u.whatsapp_desde, u.id]);
+    rows.sort((a, b) => b.nota - a.nota || (a.data_encerramento || 0) - (b.data_encerramento || 0));
+    const agora = rows.slice(0, MAX_POR_USUARIO);
+    for (const o of agora) {
+      let status = 'enviado';
+      let erro = null;
+      try { await whatsapp.enviar(u.whatsapp, montarMensagem(o)); enviados++; } catch (e) { status = 'erro'; erro = String(e.message).slice(0, 500); }
+      await db.query(
+        `INSERT INTO notificacoes (user_id, licitacao_id, nota, status, erro) VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (user_id, licitacao_id, canal) DO NOTHING`, [u.id, o.id, o.nota, status, erro]);
+    }
+    const resto = rows.slice(MAX_POR_USUARIO);
+    if (resto.length) {
+      const texto = `🔔 *licitahoje* · Mais ${resto.length} oportunidade(s) com aderência ${u.alerta_nota_minima}+ para sua empresa.\nVer todas: ${appUrl()}/licitacoes?compat=1&aderencia_min=${u.alerta_nota_minima}&abertas=1&ordem=aderencia`;
+      const link = `${appUrl()}/licitacoes?compat=1&aderencia_min=${u.alerta_nota_minima}&abertas=1&ordem=aderencia`;
+      try { await whatsapp.enviar(u.whatsapp, { texto, params: [`${u.alerta_nota_minima}+`, 'sua empresa', `Mais ${resto.length} oportunidade(s) compatíveis`, 'Veja a lista completa no app', link] }); } catch (e) { log(`[alertas] resumo falhou: ${e.message}`); }
+      for (const o of resto) {
+        await db.query(`INSERT INTO notificacoes (user_id, licitacao_id, nota, status) VALUES ($1, $2, $3, 'resumo')
+                        ON CONFLICT (user_id, licitacao_id, canal) DO NOTHING`, [u.id, o.id, o.nota]);
+      }
+    }
+  }
+  log(`[alertas] ${enviados} alerta(s) enviados por WhatsApp (${whatsapp.PROVIDER})`);
+  return enviados;
+}
+
+module.exports = { enviarAlertas, montarMensagem, appUrl };

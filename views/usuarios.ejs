@@ -1,0 +1,47 @@
+<%- include('partials/header', { titulo: 'Usuários' }) %>
+<h1>Usuários da empresa</h1>
+<p class="muted">Você é o administrador. Cada empresa tem um único administrador; para passar a função a outra pessoa, use "Tornar administrador".</p>
+<% if (novaSenha) { %>
+  <div class="flash ok">Senha temporária de <strong><%= novaSenha.email %></strong>: <code class="senha"><%= novaSenha.senha %></code><br>
+  Envie para a pessoa. Ela deverá trocar a senha no primeiro acesso. Esta senha não será mostrada novamente.</div>
+<% } %>
+<section class="card">
+  <h2>Adicionar usuário</h2>
+  <form method="post" action="/empresa/usuarios" class="form inline">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <input name="nome" placeholder="Nome" required>
+    <input type="email" name="email" placeholder="E-mail" required>
+    <button class="btn">Adicionar</button>
+  </form>
+</section>
+<table class="tabela">
+  <thead><tr><th>Nome</th><th>E-mail</th><th>Papel</th><th>Situação</th><th>Último acesso</th><th></th></tr></thead>
+  <tbody>
+  <% for (const u of usuarios) { %>
+    <tr class="<%= u.active ? '' : 'inativo' %>">
+      <td><%= u.name %></td><td><%= u.email %></td>
+      <td><%= u.role === 'admin' ? 'Administrador' : 'Usuário' %></td>
+      <td><%= u.active ? 'Ativo' : 'Desativado' %></td>
+      <td><%= dataHora(u.last_login_at) %></td>
+      <td class="acoes-tab">
+        <% if (u.role !== 'admin') { %>
+          <form method="post" action="/empresa/usuarios/<%= u.id %>/senha"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="link">Nova senha</button></form>
+          <form method="post" action="/empresa/usuarios/<%= u.id %>/ativo"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="link"><%= u.active ? 'Desativar' : 'Reativar' %></button></form>
+          <form method="post" action="/empresa/usuarios/<%= u.id %>/excluir"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="link perigo">Excluir</button></form>
+          <% if (u.active) { %>
+          <details><summary class="link">Tornar administrador</summary>
+            <form method="post" action="/empresa/usuarios/<%= u.id %>/transferir" class="form inline">
+              <input type="hidden" name="_csrf" value="<%= csrf %>">
+              <input type="password" name="senha" placeholder="Sua senha para confirmar" required>
+              <button class="btn perigo">Transferir</button>
+            </form>
+            <small class="muted">Você passará a ser usuário comum.</small>
+          </details>
+          <% } %>
+        <% } %>
+      </td>
+    </tr>
+  <% } %>
+  </tbody>
+</table>
+<%- include('partials/footer') %>

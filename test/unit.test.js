@@ -1,0 +1,81 @@
+'use strict';
+process.env.DATABASE_URL = process.env.DATABASE_URL || 'postgres://localhost/nao-usado';
+const test = require('node:test');
+const assert = require('node:assert');
+const { calcularNota } = require('../src/aderencia');
+const perfil = require('../src/perfil');
+const pncp = require('../src/sources/pncp');
+const dou = require('../src/sources/dou');
+const web = require('../src/sources/web');
+const { plataformaTagger } = require('../src/sync');
+const { detectarModalidade } = require('../src/sources/text');
+const whatsapp = require('../src/whatsapp');
+const catalogo = require('../src/catalogo');
+
+const P = { palavras: ['notebook', 'manutenção predial', 'suprimentos informática'], excluir: ['pavimentação'], ufs: [], cnaes: ['Comércio varejista de equipamentos de informática'] };
+
+test('aderência: 5 para produto composto no objeto', () => {
+  assert.strictEqual(calcularNota({ objeto: 'Contratação de empresa para manutenção predial preventiva' }, P).nota, 5);
+});
+test('aderência: 4 para produto de uma palavra (com plural)', () => {
+  assert.strictEqual(calcularNota({ objeto: 'Aquisição de notebooks para escolas' }, P).nota, 4);
+});
+test('aderência: 5 para dois produtos', () => {
+  assert.strictEqual(calcularNota({ objeto: 'Aquisição de notebooks e suprimentos de informática' }, P).nota, 5);
+});
+test('aderência: 3 só nas informações complementares', () => {
+  assert.strictEqual(calcularNota({ objeto: 'Aquisição de equipamentos diversos', informacao_complementar: 'inclui notebook' }, P).nota, 3);
+});
+test('aderência: 2 por CNAE, 1 sem relação, 1 com exclusão', () => {
+  assert.strictEqual(calcularNota({ objeto: 'Aquisição de equipamentos de informática diversos' }, P).nota, 2);
+  assert.strictEqual(calcularNota({ objeto: 'Gêneros alimentícios para merenda' }, P).nota, 1);
+  assert.strictEqual(calcularNota({ objeto: 'Notebook e pavimentação asfáltica' }, P).nota, 1);
+});
+test('aderência: fora da UF de interesse cai 1 ponto', () => {
+  assert.strictEqual(calcularNota({ objeto: 'Aquisição de notebooks', uf: 'AM' }, { ...P, ufs: ['SP'] }).nota, 3);
+});
+test('CNPJ: validação e extração', () => {
+  assert.ok(perfil.cnpjValido('00.000.000/0001-91'));
+  assert.ok(!perfil.cnpjValido('11.111.111/1111-11'));
+  assert.deepStrictEqual(perfil.extrairCnpjs('a 00.000.000/0001-91\n33000167000101'), ['00000000000191', '33000167000101']);
+});
+test('CNAE -> palavras sugeridas', () => {
+  const s = perfil.sugerirPalavras([{ descricao: 'Comércio varejista especializado de equipamentos e suprimentos de informática' }]);
+  assert.ok(s.length && s.every((x) => !/comércio|varejista/.test(x)), s.join('|'));
+});
+test('PNCP normalize', () => {
+  const n = pncp.normalize({ numeroControlePNCP: '1-1-1/2026', anoCompra: 2026, sequencialCompra: 7, objetoCompra: 'X', modalidadeId: 6,
+    orgaoEntidade: { cnpj: '123', razaoSocial: 'ORG', esferaId: 'M' }, unidadeOrgao: { ufSigla: 'SP', municipioNome: 'Santos' }, valorTotalEstimado: 10.5,
+    dataEncerramentoProposta: '2026-12-01T10:00:00' });
+  assert.strictEqual(n.chave, '1-1-1/2026');
+  assert.strictEqual(n.link, 'https://pncp.gov.br/app/editais/123/2026/7');
+  assert.strictEqual(n.esfera, 'Municipal');
+  assert.strictEqual(n.modalidade, 'Pregão - Eletrônico');
+});
+test('Plataforma: marca Licitar Digital pelo link de origem', () => {
+  const tag = plataformaTagger([{ slug: 'licitardigital', tipo: 'plataforma', ativo: true, config: { dominios: ['licitardigital.com.br'] } }]);
+  assert.deepStrictEqual(tag({ fontes: ['pncp'], link_origem: 'https://app.licitardigital.com.br/x' }).fontes, ['pncp', 'licitardigital']);
+});
+test('DOU: extrai resultados do HTML', () => {
+  const html = '<script id="_br_com_seatecnologia_in_buscadou_BuscaDouPortlet_params" type="application/json">{"jsonArray":[{"urlTitle":"aviso-1","title":"AVISO DE LICITAÇÃO PREGÃO ELETRÔNICO Nº 90012/2026","content":"Objeto: aquisição de notebooks. Valor R$ 1.234,56","pubDate":"27/11/2026","hierarchyStr":"Ministério X/Secretaria Y"}]}</script>';
+  const it = dou.normalize(dou.extrairResultados(html)[0], 'dou');
+  assert.strictEqual(it.modalidade_id, 6);
+  assert.strictEqual(it.valor_estimado, 1234.56);
+  assert.strictEqual(it.orgao_nome, 'Ministério X');
+  assert.strictEqual(it.link, 'https://www.in.gov.br/web/dou/-/aviso-1');
+});
+test('Web: RSS e HTML', () => {
+  const rss = web.parseFeed('<rss><channel><item><title>Pregão 10/2026</title><link>https://a.gov.br/1</link><description><![CDATA[<p>Edital</p>]]></description></item></channel></rss>');
+  assert.strictEqual(rss[0].link, 'https://a.gov.br/1');
+  const links = web.parseHtmlLinks('<a href="/ed/2">Aviso de licitação - Pregão Eletrônico 2/2026</a>', 'https://b.gov.br/lista');
+  assert.strictEqual(links[0].link, 'https://b.gov.br/ed/2');
+  assert.strictEqual(detectarModalidade('CONCORRÊNCIA ELETRÔNICA 3').modalidade_id, 4);
+});
+test('WhatsApp: normaliza telefone', () => {
+  assert.strictEqual(whatsapp.normalizarTelefone('(11) 98888-7777'), '5511988887777');
+  assert.strictEqual(whatsapp.normalizarTelefone('123'), null);
+});
+test('Site: termos frequentes', () => {
+  const t = catalogo.termosFrequentes(catalogo.textoUtil('<title>Acme Notebooks</title><h2>Notebooks corporativos</h2><p>Venda de notebooks e impressoras</p><footer>contato</footer>'));
+  assert.strictEqual(t[0], 'notebooks');
+});

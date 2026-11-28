@@ -1,0 +1,59 @@
+<%- include('partials/header', { titulo: 'Licitação' }) %>
+<% const pz = prazo(l.data_encerramento); %>
+<p><a href="/licitacoes" class="muted">« Licitações</a></p>
+<section class="card">
+  <div class="item-topo">
+    <span class="tag"><%= l.modalidade || 'Modalidade não informada' %></span>
+    <% if (l.situacao) { %><span class="tag claro"><%= l.situacao %></span><% } %>
+    <% if (pz) { %><span class="tag <%= pz.cls %>"><%= pz.txt %></span><% } %>
+    <% for (const f of l.fontes) { %><span class="tag claro">Fonte: <%= nomesFontes[f] || f %></span><% } %>
+  </div>
+  <h1 class="objeto"><%= l.objeto || 'Sem descrição' %></h1>
+  <dl class="dados">
+    <dt>Órgão</dt><dd><%= l.orgao_nome || '—' %><%= l.orgao_cnpj ? ' (CNPJ ' + l.orgao_cnpj + ')' : '' %></dd>
+    <dt>Unidade</dt><dd><%= l.unidade_nome || '—' %></dd>
+    <dt>Local</dt><dd><%= [l.municipio, l.uf].filter(Boolean).join('/') || '—' %><%= l.esfera ? ' · ' + l.esfera : '' %></dd>
+    <dt>Número / processo</dt><dd><%= l.numero || '—' %><%= l.processo ? ' · Processo ' + l.processo : '' %></dd>
+    <dt>Valor estimado</dt><dd><strong><%= moeda(l.valor_estimado) %></strong><%= l.srp ? ' · Registro de preços' : '' %></dd>
+    <dt>Modo de disputa</dt><dd><%= l.modo_disputa || '—' %></dd>
+    <dt>Publicação</dt><dd><%= dataHora(l.data_publicacao) %></dd>
+    <dt>Abertura das propostas</dt><dd><%= dataHora(l.data_abertura) %></dd>
+    <dt>Encerramento das propostas</dt><dd><%= dataHora(l.data_encerramento) %></dd>
+    <% if (l.numero_controle_pncp) { %><dt>Nº de controle PNCP</dt><dd><%= l.numero_controle_pncp %></dd><% } %>
+  </dl>
+  <% if (notas.length) { %>
+  <h2>Aderência aos CNPJs da empresa</h2>
+  <table class="tabela">
+    <thead><tr><th>CNPJ</th><th>Nota</th><th>Produtos/serviços encontrados</th></tr></thead>
+    <tbody><% for (const n of notas) { %>
+      <tr><td><%= formatarCnpj(n.cnpj) %><br><small class="muted"><%= n.razao_social || '' %></small></td>
+        <td><span class="nota n<%= n.nota %>"><%= n.nota %>/5</span></td>
+        <td><%= n.termos.length ? n.termos.join(', ') : '—' %></td></tr>
+    <% } %></tbody>
+  </table>
+  <% } %>
+  <% if (l.informacao_complementar) { %><h2>Informações complementares</h2><p class="pre"><%= l.informacao_complementar %></p><% } %>
+  <div class="acoes">
+    <% if (l.link) { %><a class="btn" href="<%= l.link %>" target="_blank" rel="noopener">Ver edital na fonte oficial</a><% } %>
+    <% if (l.link_origem && l.link_origem !== l.link) { %><a class="btn sec" href="<%= l.link_origem %>" target="_blank" rel="noopener">Sistema de origem (disputa)</a><% } %>
+    <form method="post" action="/licitacoes/<%= l.id %>/favorito">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <button class="btn sec"><%= fav ? '☆ Deixar de acompanhar' : '★ Acompanhar' %></button>
+    </form>
+  </div>
+</section>
+<% if (fav) { %>
+<section class="card">
+  <h2>Acompanhamento da empresa</h2>
+  <p class="muted">Adicionado por <%= fav.autor || '—' %> em <%= dataHora(fav.created_at) %>. Visível para todos os usuários da empresa.</p>
+  <form method="post" action="/favoritos/<%= l.id %>" class="form">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <label>Situação
+      <select name="status"><% for (const [k, v] of Object.entries(STATUS)) { %><option value="<%= k %>" <%= fav.status === k ? 'selected' : '' %>><%= v %></option><% } %></select>
+    </label>
+    <label>Anotações <textarea name="notas" rows="4"><%= fav.notas || '' %></textarea></label>
+    <button class="btn">Salvar</button>
+  </form>
+</section>
+<% } %>
+<%- include('partials/footer') %>

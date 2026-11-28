@@ -1,0 +1,55 @@
+'use strict';
+// Utilitários para extrair informação de textos de editais (DOU, diários, páginas web).
+const crypto = require('crypto');
+const { MODALIDADES, UFS } = require('./modalidades');
+
+const sem = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+
+const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+function decodeEntities(s) {
+  return String(s || '')
+    .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(parseInt(d, 10)))
+    .replace(/&([a-z]+);/gi, (m, n) => ENTITIES[n.toLowerCase()] ?? m);
+}
+function stripHtml(s) {
+  return decodeEntities(String(s || '').replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
+}
+
+// Identifica a modalidade pelo texto (ex.: "AVISO DE LICITAÇÃO - PREGÃO ELETRÔNICO Nº 90012/2026").
+const PADROES = [
+  [6, /pregao\s+eletronico/], [7, /pregao\s+presencial/], [6, /pregao/],
+  [4, /concorrencia\s+eletronica/], [5, /concorrencia\s+presencial/], [4, /concorrencia/],
+  [1, /leilao\s+eletronico/], [13, /leilao/], [2, /dialogo\s+competitivo/], [3, /concurso/],
+  [8, /dispensa/], [9, /inexigibilidade/], [12, /credenciamento/], [11, /pre-?qualificacao/],
+  [10, /manifestacao\s+de\s+interesse/],
+];
+function detectarModalidade(texto) {
+  const t = sem(texto);
+  for (const [id, re] of PADROES) if (re.test(t)) return { modalidade_id: id, modalidade: MODALIDADES[id] };
+  return { modalidade_id: null, modalidade: null };
+}
+
+function detectarValor(texto) {
+  const m = String(texto || '').match(/R\$\s*([\d.]+,\d{2})/);
+  if (!m) return null;
+  const n = Number(m[1].replace(/\./g, '').replace(',', '.'));
+  return Number.isFinite(n) ? n : null;
+}
+
+// "dd/mm/aaaa" -> Date
+function dataBr(s) {
+  const m = String(s || '').match(/(\d{2})\/(\d{2})\/(\d{4})/);
+  return m ? new Date(`${m[3]}-${m[2]}-${m[1]}T12:00:00-03:00`) : null;
+}
+
+function detectarUf(texto) {
+  const m = String(texto || '').match(/\b([A-Z]{2})\b(?=\s*$|\s*[-/,.)])/g);
+  if (m) for (const uf of m.reverse()) if (UFS.includes(uf)) return uf;
+  return null;
+}
+
+const hash = (s) => crypto.createHash('sha1').update(String(s)).digest('hex').slice(0, 16);
+
+module.exports = { sem, stripHtml, decodeEntities, detectarModalidade, detectarValor, detectarUf, dataBr, hash };

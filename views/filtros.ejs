@@ -1,0 +1,16 @@
+<%- include('partials/header', { titulo: 'Buscas salvas' }) %>
+<h1>Buscas salvas</h1>
+<p class="muted">Buscas salvas ficam disponíveis para todos da empresa e mostram quantas licitações novas entraram desde a última vez que foram abertas. Para criar, faça uma busca em "Licitações" e clique em "Salvar esta busca".</p>
+<% if (!filtros.length) { %><div class="card vazio">Nenhuma busca salva ainda.</div><% } %>
+<div class="lista">
+<% for (const f of filtros) { %>
+  <div class="card linha">
+    <div>
+      <h3><a href="/filtros/<%= f.id %>/abrir"><%= f.nome %></a> <% if (f.novos) { %><span class="tag ok"><%= f.novos %> nova(s)</span><% } %></h3>
+      <p class="muted"><small><%= f.params.compat ? 'Compatíveis com o perfil · ' : '' %><%= f.params.q ? '"' + f.params.q + '" · ' : '' %><%= (f.params.uf || []).join(', ') %> · criada por <%= f.autor || '—' %></small></p>
+    </div>
+    <form method="post" action="/filtros/<%= f.id %>/excluir"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="link perigo">Excluir</button></form>
+  </div>
+<% } %>
+</div>
+<%- include('partials/footer') %>

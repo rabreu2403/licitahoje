@@ -1,0 +1,29 @@
+'use strict';
+// Carrega .env simples (sem dependência externa) quando existir.
+const fs = require('fs');
+const path = require('path');
+const envFile = path.join(__dirname, '..', '.env');
+if (fs.existsSync(envFile)) {
+  for (const line of fs.readFileSync(envFile, 'utf8').split(/\r?\n/)) {
+    const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
+    if (m && process.env[m[1]] === undefined) process.env[m[1]] = m[2].replace(/^["']|["']$/g, '');
+  }
+}
+
+const int = (v, d) => (v === undefined || v === '' || isNaN(parseInt(v, 10)) ? d : parseInt(v, 10));
+
+module.exports = {
+  port: int(process.env.PORT, 3000),
+  databaseUrl: process.env.DATABASE_URL,
+  sessionSecret: process.env.SESSION_SECRET || 'dev-inseguro-troque-isto',
+  isProd: process.env.NODE_ENV === 'production' || !!process.env.REPLIT_DEPLOYMENT,
+  platformAdmins: (process.env.PLATFORM_ADMIN_EMAILS || '')
+    .split(',').map((s) => s.trim().toLowerCase()).filter(Boolean),
+  allowSignup: (process.env.ALLOW_SIGNUP || 'true').toLowerCase() !== 'false',
+  sync: {
+    intervalMinutes: int(process.env.SYNC_INTERVAL_MINUTES, 60),
+    daysBack: int(process.env.SYNC_DAYS_BACK, 3),
+    maxPages: int(process.env.SYNC_MAX_PAGES, 100),
+    sources: (process.env.SYNC_SOURCES || '').split(',').map((s) => s.trim()).filter(Boolean),
+  },
+};

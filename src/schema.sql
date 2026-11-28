@@ -1,0 +1,241 @@
+-- Esquema idempotente: pode rodar a cada inicialização.
+
+CREATE TABLE IF NOT EXISTS companies (
+  id          SERIAL PRIMARY KEY,
+  name        TEXT NOT NULL,
+  cnpj        TEXT UNIQUE,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS users (
+  id             SERIAL PRIMARY KEY,
+  company_id     INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  name           TEXT NOT NULL,
+  email          TEXT NOT NULL,
+  password_hash  TEXT NOT NULL,
+  role           TEXT NOT NULL DEFAULT 'member' CHECK (role IN ('admin', 'member')),
+  active         BOOLEAN NOT NULL DEFAULT true,
+  must_change_password BOOLEAN NOT NULL DEFAULT false,
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+  last_login_at  TIMESTAMPTZ
+);
+CREATE UNIQUE INDEX IF NOT EXISTS users_email_uq ON users (lower(email));
+-- Regra de negócio: no máximo UM administrador por empresa (garantido pelo banco).
+CREATE UNIQUE INDEX IF NOT EXISTS users_one_admin_per_company ON users (company_id) WHERE role = 'admin';
+CREATE INDEX IF NOT EXISTS users_company_idx ON users (company_id);
+
+-- Licitações agregadas de todas as fontes (dados públicos, compartilhados entre empresas).
+CREATE TABLE IF NOT EXISTS licitacoes (
+  id                 BIGSERIAL PRIMARY KEY,
+  chave              TEXT NOT NULL UNIQUE,      -- numeroControlePNCP quando houver; senão "fonte:id"
+  fontes             TEXT[] NOT NULL DEFAULT '{}',
+  numero_controle_pncp TEXT,
+  numero             TEXT,
+  processo           TEXT,
+  objeto             TEXT,
+  informacao_complementar TEXT,
+  modalidade_id      INTEGER,
+  modalidade         TEXT,
+  modo_disputa       TEXT,
+  situacao           TEXT,
+  srp                BOOLEAN,
+  orgao_cnpj         TEXT,
+  orgao_nome         TEXT,
+  esfera             TEXT,
+  unidade_nome       TEXT,
+  uf                 TEXT,
+  municipio          TEXT,
+  codigo_ibge        TEXT,
+  valor_estimado     NUMERIC(18,2),
+  data_publicacao    TIMESTAMPTZ,
+  data_abertura      TIMESTAMPTZ,
+  data_encerramento  TIMESTAMPTZ,
+  link               TEXT,
+  link_origem        TEXT,
+  raw                JSONB,
+  busca              TSVECTOR GENERATED ALWAYS AS (
+                       to_tsvector('portuguese',
+                         coalesce(objeto, '') || ' ' || coalesce(informacao_complementar, '') || ' ' ||
+                         coalesce(orgao_nome, '') || ' ' || coalesce(unidade_nome, '') || ' ' || coalesce(municipio, ''))
+                     ) STORED,
+  created_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at         TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS licitacoes_busca_idx ON licitacoes USING GIN (busca);
+CREATE INDEX IF NOT EXISTS licitacoes_uf_idx ON licitacoes (uf);
+CREATE INDEX IF NOT EXISTS licitacoes_pub_idx ON licitacoes (data_publicacao DESC);
+CREATE INDEX IF NOT EXISTS licitacoes_enc_idx ON licitacoes (data_encerramento);
+CREATE INDEX IF NOT EXISTS licitacoes_created_idx ON licitacoes (created_at);
+
+-- Favoritos / acompanhamento: por EMPRESA (todos os usuários da empresa veem).
+CREATE TABLE IF NOT EXISTS favoritos (
+  company_id    INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  licitacao_id  BIGINT NOT NULL REFERENCES licitacoes(id) ON DELETE CASCADE,
+  status        TEXT NOT NULL DEFAULT 'em_analise'
+                CHECK (status IN ('em_analise', 'vai_participar', 'proposta_enviada', 'ganhou', 'perdeu', 'descartada')),
+  notas         TEXT,
+  created_by    INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (company_id, licitacao_id)
+);
+
+-- Buscas salvas (alertas) por empresa.
+CREATE TABLE IF NOT EXISTS filtros_salvos (
+  id            SERIAL PRIMARY KEY,
+  company_id    INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  user_id       INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  nome          TEXT NOT NULL,
+  params        JSONB NOT NULL,
+  last_seen_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS filtros_company_idx ON filtros_salvos (company_id);
+
+-- Histórico de sincronizações.
+CREATE TABLE IF NOT EXISTS sync_runs (
+  id           SERIAL PRIMARY KEY,
+  fonte        TEXT NOT NULL,
+  started_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  finished_at  TIMESTAMPTZ,
+  status       TEXT NOT NULL DEFAULT 'running',
+  recebidos    INTEGER NOT NULL DEFAULT 0,
+  novos        INTEGER NOT NULL DEFAULT 0,
+  mensagem     TEXT
+);
+
+-- Sessões (connect-pg-simple)
+CREATE TABLE IF NOT EXISTS "session" (
+  "sid" varchar NOT NULL COLLATE "default" PRIMARY KEY,
+  "sess" json NOT NULL,
+  "expire" timestamp(6) NOT NULL
+);
+CREATE INDEX IF NOT EXISTS "IDX_session_expire" ON "session" ("expire");
+
+ALTER TABLE users ADD COLUMN IF NOT EXISTS is_platform_admin BOOLEAN NOT NULL DEFAULT false;
+
+-- Fontes de licitações (globais). Novas fontes podem ser cadastradas pela tela "Fontes".
+--  tipo = 'pncp'        API do PNCP (base nacional)
+--         'comprasgov'  API de dados abertos do Compras.gov.br
+--         'plataforma'  identifica registros do PNCP publicados por uma plataforma (ex.: Licitar Digital, Licitações-e)
+--                       pelo domínio do link de origem. config: {"dominios": ["licitardigital.com.br"]}
+--         'dou'         Diário Oficial da União (seção 3). config: {"termos": ["pregão eletrônico", ...]}
+--         'web'         página HTML ou feed RSS/Atom (ex.: diário oficial estadual).
+--                       config: {"url": "...", "uf": "SP", "palavras": ["licitação", "pregão"]}
+CREATE TABLE IF NOT EXISTS fontes (
+  id          SERIAL PRIMARY KEY,
+  slug        TEXT NOT NULL UNIQUE,
+  nome        TEXT NOT NULL,
+  tipo        TEXT NOT NULL CHECK (tipo IN ('pncp', 'comprasgov', 'plataforma', 'dou', 'web')),
+  config      JSONB NOT NULL DEFAULT '{}',
+  ativo       BOOLEAN NOT NULL DEFAULT true,
+  site        TEXT,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+INSERT INTO fontes (slug, nome, tipo, config, site, ativo) VALUES
+  ('pncp', 'PNCP - Portal Nacional de Contratações Públicas', 'pncp', '{}', 'https://pncp.gov.br', true),
+  ('comprasgov', 'Compras.gov.br', 'comprasgov', '{}', 'https://www.gov.br/compras', true),
+  ('licitardigital', 'Licitar Digital', 'plataforma', '{"dominios": ["licitardigital.com.br"]}', 'https://licitardigital.com.br', true),
+  ('licitacoese', 'Licitações-e (Banco do Brasil)', 'plataforma', '{"dominios": ["licitacoes-e.com.br", "licitacoes-e2.bb.com.br", "licitacoes-e.bb.com.br"]}', 'https://www.licitacoes-e.com.br', true),
+  ('dou', 'Diário Oficial da União - Seção 3', 'dou',
+     '{"termos": ["aviso de licitação", "pregão eletrônico", "concorrência eletrônica", "aviso de dispensa"]}', 'https://www.in.gov.br', true)
+ON CONFLICT (slug) DO NOTHING;
+
+-- CNPJs que participam das licitações (uma empresa/grupo pode ter vários).
+-- Os CNAEs (atividades) de cada CNPJ alimentam o perfil de busca de editais compatíveis.
+CREATE TABLE IF NOT EXISTS empresa_cnpjs (
+  id                 SERIAL PRIMARY KEY,
+  company_id         INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  cnpj               TEXT NOT NULL,
+  razao_social       TEXT,
+  nome_fantasia      TEXT,
+  uf                 TEXT,
+  municipio          TEXT,
+  situacao           TEXT,
+  cnaes              JSONB NOT NULL DEFAULT '[]',   -- [{codigo, descricao, principal}]
+  consulta_ok        BOOLEAN NOT NULL DEFAULT false,
+  consulta_erro      TEXT,
+  atualizado_em      TIMESTAMPTZ,
+  created_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (company_id, cnpj)
+);
+
+-- Perfil de interesse da empresa (palavras-chave de produtos/serviços).
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS palavras_chave TEXT[] NOT NULL DEFAULT '{}';
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS palavras_excluir TEXT[] NOT NULL DEFAULT '{}';
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS ufs_interesse TEXT[] NOT NULL DEFAULT '{}';
+
+-- Palavras-chave próprias de cada CNPJ (produtos/serviços que aquele CNPJ oferece).
+ALTER TABLE empresa_cnpjs ADD COLUMN IF NOT EXISTS palavras_chave TEXT[] NOT NULL DEFAULT '{}';
+-- Até quando (created/updated_at da licitação) a aderência deste CNPJ já foi calculada.
+ALTER TABLE empresa_cnpjs ADD COLUMN IF NOT EXISTS pontuado_ate TIMESTAMPTZ;
+
+-- Nota de aderência (1 = mínima, 5 = máxima) de cada edital para cada CNPJ participante.
+-- Só são gravadas notas >= 2 (ausência de registro = nota 1).
+CREATE TABLE IF NOT EXISTS aderencias (
+  licitacao_id  BIGINT NOT NULL REFERENCES licitacoes(id) ON DELETE CASCADE,
+  cnpj_id       INTEGER NOT NULL REFERENCES empresa_cnpjs(id) ON DELETE CASCADE,
+  company_id    INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  nota          SMALLINT NOT NULL CHECK (nota BETWEEN 1 AND 5),
+  termos        TEXT[] NOT NULL DEFAULT '{}',
+  calculado_em  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (licitacao_id, cnpj_id)
+);
+CREATE INDEX IF NOT EXISTS aderencias_company_idx ON aderencias (company_id, nota DESC);
+
+-- WhatsApp do usuário e preferências de alerta.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS whatsapp TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS alerta_whatsapp BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS alerta_nota_minima SMALLINT NOT NULL DEFAULT 4;
+
+-- Alertas enviados (evita mandar a mesma oportunidade duas vezes para o mesmo usuário).
+CREATE TABLE IF NOT EXISTS notificacoes (
+  id            BIGSERIAL PRIMARY KEY,
+  user_id       INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  licitacao_id  BIGINT NOT NULL REFERENCES licitacoes(id) ON DELETE CASCADE,
+  canal         TEXT NOT NULL DEFAULT 'whatsapp',
+  nota          SMALLINT,
+  status        TEXT NOT NULL DEFAULT 'enviado',
+  erro          TEXT,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (user_id, licitacao_id, canal)
+);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS whatsapp_desde TIMESTAMPTZ;
+
+-- Catálogo de Materiais (CATMAT) e Serviços (CATSER) do Compras.gov.br (importado por "npm run catalogo"
+-- ou pela tela Plataforma > Catálogo). Guardamos as classes/PDMs de material e os itens de serviço.
+CREATE TABLE IF NOT EXISTS catalogo (
+  tipo        TEXT NOT NULL CHECK (tipo IN ('material', 'servico')),
+  codigo      TEXT NOT NULL,
+  nome        TEXT NOT NULL,
+  classe      TEXT,
+  grupo       TEXT,
+  busca       TSVECTOR GENERATED ALWAYS AS (
+                setweight(to_tsvector('portuguese', coalesce(nome, '')), 'A') ||
+                setweight(to_tsvector('portuguese', coalesce(classe, '')), 'B') ||
+                setweight(to_tsvector('portuguese', coalesce(grupo, '')), 'C')) STORED,
+  PRIMARY KEY (tipo, codigo)
+);
+CREATE INDEX IF NOT EXISTS catalogo_busca_idx ON catalogo USING GIN (busca);
+
+-- Site da empresa (por CNPJ) e categorias CATMAT/CATSER escolhidas pelo administrador.
+ALTER TABLE empresa_cnpjs ADD COLUMN IF NOT EXISTS site TEXT;
+CREATE TABLE IF NOT EXISTS cnpj_categorias (
+  cnpj_id   INTEGER NOT NULL REFERENCES empresa_cnpjs(id) ON DELETE CASCADE,
+  tipo      TEXT NOT NULL,
+  codigo    TEXT NOT NULL,
+  nome      TEXT NOT NULL,
+  PRIMARY KEY (cnpj_id, tipo, codigo)
+);
+
+-- Índices "simples" sem acento, para busca por prefixo (ex.: "notebo:*", "manuten:*"),
+-- tolerante a acentos, plural e palavras estrangeiras que o dicionário português não reduz.
+ALTER TABLE licitacoes ADD COLUMN IF NOT EXISTS busca_simples TSVECTOR GENERATED ALWAYS AS (
+  to_tsvector('simple', translate(lower(coalesce(objeto, '') || ' ' || coalesce(informacao_complementar, '')),
+    'áàâãäéèêëíìîïóòôõöúùûüçñ', 'aaaaaeeeeiiiiooooouuuucn'))) STORED;
+CREATE INDEX IF NOT EXISTS licitacoes_busca_simples_idx ON licitacoes USING GIN (busca_simples);
+ALTER TABLE catalogo ADD COLUMN IF NOT EXISTS busca_simples TSVECTOR GENERATED ALWAYS AS (
+  setweight(to_tsvector('simple', translate(lower(coalesce(nome, '')), 'áàâãäéèêëíìîïóòôõöúùûüçñ', 'aaaaaeeeeiiiiooooouuuucn')), 'A') ||
+  setweight(to_tsvector('simple', translate(lower(coalesce(classe, '') || ' ' || coalesce(grupo, '')), 'áàâãäéèêëíìîïóòôõöúùûüçñ', 'aaaaaeeeeiiiiooooouuuucn')), 'C')) STORED;
+CREATE INDEX IF NOT EXISTS catalogo_busca_simples_idx ON catalogo USING GIN (busca_simples);
