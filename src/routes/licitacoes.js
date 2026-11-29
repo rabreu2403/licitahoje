@@ -47,6 +47,8 @@ const ESPECIAL_SQL = (ci) => `(SELECT bool_or(cardinality(a.especiais) > 0 AND N
 
 router.get('/licitacoes', requireLogin, async (req, res, next) => {
   try {
+    // Lembra a busca (com filtros e página) para voltar a ela depois de marcar um edital como sem relevância.
+    if (req.originalUrl.length < 2000) req.session.ultimaBusca = req.originalUrl;
     const perfilOk = await temPerfil(req.user.company_id);
     const p = limparParams(req.query);
     // Por padrão mostra os editais compatíveis com o perfil (quando há perfil) e só os abertos.
@@ -434,7 +436,9 @@ router.post('/licitacoes/:id/irrelevante', requireLogin, async (req, res, next) 
     if (excluir.length) partes.push(`editais com ${excluir.map((t) => `"${t}"`).join(', ')} são excluídos (veja em Perfil → Palavras excluídas)`);
     if (!cnpjs.length) partes.shift(); // só palavras de exclusão
     flash(req, 'ok', `Obrigado! Aprendido${cnpjs.length ? ` para ${cnpjs.length} CNPJ(s)` : ''}: ${partes.join('; ')}. As notas estão sendo recalculadas.`);
-    res.redirect(`/licitacoes/${id}`);
+    // Volta para a busca de onde o usuário veio (mesmos filtros), ou para a lista padrão.
+    const busca = req.session.ultimaBusca;
+    res.redirect(typeof busca === 'string' && /^\/licitacoes(\?|$)/.test(busca) ? busca : '/licitacoes');
   } catch (e) { next(e); }
 });
 
