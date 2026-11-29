@@ -42,15 +42,18 @@
 <div class="resultado-topo">
   <p><strong><%= total.toLocaleString('pt-BR') %></strong> licitação(ões) encontrada(s)
     <span class="muted">· base atualizada em <%= dataHora(ultimaSync) %></span></p>
-  <details class="salvar">
-    <summary class="btn sec">Salvar esta busca</summary>
-    <form method="post" action="/filtros" class="form inline">
-      <input type="hidden" name="_csrf" value="<%= csrf %>">
-      <input type="hidden" name="query" value="<%= qs({ pagina: '' }) %>">
-      <input name="nome" placeholder="Nome da busca" required>
-      <button class="btn">Salvar</button>
-    </form>
-  </details>
+  <div class="acoes-busca">
+    <details class="salvar">
+      <summary class="btn sec">Salvar esta busca</summary>
+      <form method="post" action="/filtros" class="form inline">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <input type="hidden" name="query" value="<%= qs({ pagina: '' }) %>">
+        <input name="nome" placeholder="Nome da busca" required>
+        <button class="btn">Salvar</button>
+      </form>
+    </details>
+    <a class="btn sec" href="/filtros">Buscas salvas</a>
+  </div>
 </div>
 
 <% if (!itens.length) { %>
