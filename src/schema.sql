@@ -480,3 +480,13 @@ CREATE TABLE IF NOT EXISTS analise_pareceres (
   UNIQUE (analise_id, user_id)
 );
 CREATE INDEX IF NOT EXISTS analise_pareceres_pend ON analise_pareceres (respondido_em, urgencia_enviada_em);
+
+-- Quem incluiu cada palavra excluída da empresa, e quando (Perfil → Palavras excluídas).
+CREATE TABLE IF NOT EXISTS palavras_excluidas_autoria (
+  company_id    INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  palavra       TEXT NOT NULL,           -- em minúsculas
+  user_id       INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  licitacao_id  BIGINT REFERENCES licitacoes(id) ON DELETE SET NULL, -- quando veio de "Não tem relevância"
+  criado_em     TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (company_id, palavra)
+);

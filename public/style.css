@@ -189,6 +189,8 @@ details.incluir[open] summary { margin-bottom: .8rem; }
 .caixa-exclusao { border: 1px solid #fecdca; background: #fffbfa; border-radius: 8px; padding: .8rem 1rem; margin: .6rem 0 1rem; }
 .chip.excluida { background: #fee4e2; color: #912018; }
 .chip.excluida button { background: none; border: 0; color: #912018; cursor: pointer; font-weight: 700; padding: 0 0 0 .2rem; }
+.chip.excluida .autoria { color: #b42318; font-weight: 400; opacity: .85; }
+.autoria-marc + .autoria-marc { margin-top: .35rem; }
 /* Lista suspensa com seleção múltipla */
 .campo { display: flex; flex-direction: column; gap: .25rem; font-weight: 500; font-size: .9rem; min-width: 0; }
 details.multi { position: relative; font-weight: 400; }
