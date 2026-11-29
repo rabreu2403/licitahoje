@@ -12,19 +12,35 @@ const db = require('./db');
 const configurado = () => !!(process.env.RESEND_API_KEY && process.env.EMAIL_FROM);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-// Layout simples e legível em qualquer cliente de e-mail.
+// Layout no visual do app (verde-mata, creme e limão), só com tabelas e estilos inline,
+// para ficar igual no Gmail, Outlook e celular. Títulos em fonte serifada com alternativas seguras.
+const COR = { mata: '#0e3b32', creme: '#f5f1e8', papel: '#fffdf8', borda: '#e2dccd', tinta: '#10201c', muted: '#66706a', lima: '#c8f169', verde: '#1e7a4c' };
+const SERIF = "'Instrument Serif',Georgia,'Times New Roman',serif";
+const SANS = "Inter,'Segoe UI',Helvetica,Arial,sans-serif";
+
 function html({ titulo, paragrafos = [], botao = null, rodape = '' }) {
-  return `<!doctype html><html><body style="margin:0;background:#f4f6fa;font-family:Arial,Helvetica,sans-serif;color:#1d2433">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px 12px">
-<table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;background:#fff;border-radius:10px;border:1px solid #e2e6ee">
-<tr><td style="background:#0f2240;color:#fff;padding:16px 24px;font-size:20px;font-weight:bold;border-radius:10px 10px 0 0">Licita<span style="color:#7fb3ff">OK</span></td></tr>
-<tr><td style="padding:24px">
-<h1 style="font-size:19px;margin:0 0 14px">${esc(titulo)}</h1>
-${paragrafos.map((p) => `<p style="font-size:15px;line-height:1.5;margin:0 0 12px">${p}</p>`).join('\n')}
-${botao ? `<p style="margin:22px 0"><a href="${esc(botao.href)}" style="background:#0e3b32;color:#fff;text-decoration:none;padding:12px 20px;border-radius:7px;font-weight:bold;display:inline-block">${esc(botao.texto)}</a></p>
-<p style="font-size:12px;color:#667085;margin:0">Se o botão não abrir, copie este endereço: ${esc(botao.href)}</p>` : ''}
-${rodape ? `<p style="font-size:12px;color:#667085;margin:18px 0 0">${rodape}</p>` : ''}
-</td></tr></table></td></tr></table></body></html>`;
+  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<title>${esc(titulo)}</title></head>
+<body style="margin:0;padding:0;background:${COR.creme};font-family:${SANS};color:${COR.tinta}">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${COR.creme}"><tr><td align="center" style="padding:28px 12px">
+<table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;background:${COR.papel};border:1px solid ${COR.borda};border-radius:20px;overflow:hidden">
+<tr><td style="background:${COR.mata};padding:22px 28px;border-radius:20px 20px 0 0">
+<table role="presentation" cellpadding="0" cellspacing="0"><tr>
+<td style="background:${COR.lima};color:${COR.mata};width:28px;height:28px;border-radius:9px;text-align:center;font-size:15px;font-weight:800;line-height:28px">&#10003;</td>
+<td style="padding-left:10px;font-family:${SANS};font-size:21px;font-weight:700;letter-spacing:-0.5px;color:#ffffff">Licita<span style="color:${COR.lima}">OK</span></td>
+</tr></table></td></tr>
+<tr><td style="padding:30px 28px 28px">
+<h1 style="font-family:${SERIF};font-weight:400;font-size:32px;line-height:1.1;margin:0 0 18px;color:${COR.tinta}">${esc(titulo)}</h1>
+${paragrafos.map((p) => `<p style="font-size:15px;line-height:1.6;margin:0 0 14px;color:${COR.tinta}">${p}</p>`).join('\n')}
+${botao ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:26px 0 14px"><tr><td style="background:${COR.mata};border-radius:999px">
+<a href="${esc(botao.href)}" style="display:inline-block;padding:13px 26px;font-family:${SANS};font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:999px">${esc(botao.texto)} &rarr;</a></td></tr></table>
+<p style="font-size:12px;line-height:1.5;color:${COR.muted};margin:0;word-break:break-all">Se o botão não abrir, copie este endereço: <a href="${esc(botao.href)}" style="color:${COR.verde}">${esc(botao.href)}</a></p>` : ''}
+${rodape ? `<p style="font-size:12px;line-height:1.5;color:${COR.muted};margin:20px 0 0;padding-top:16px;border-top:1px solid ${COR.borda}">${rodape}</p>` : ''}
+</td></tr></table>
+<p style="font-size:11px;color:${COR.muted};margin:16px 0 0;font-family:${SANS}">LicitaOK · licitações compatíveis com a sua empresa</p>
+</td></tr></table></body></html>`;
 }
 
 async function registrar(para, assunto, tipo, status, erro = null) {

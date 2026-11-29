@@ -54,7 +54,7 @@ async function pedidoAnalise({ analiseId, licitacaoId, para, nome, solicitante, 
   const p = [
     `Olá, ${esc(nome)}!`,
     urgente
-      ? `<strong style="color:#b42318">Seu parecer está pendente há mais de ${PRAZO_HORAS} horas.</strong> ${esc(solicitante || 'A equipe')} pediu a avaliação da Análise Inicial em ${esc(dataHora(criadaEm))} e aguarda a sua opinião para decidir se a empresa começa a trabalhar nesta oportunidade.`
+      ? `<strong style="color:#b3261e">Seu parecer está pendente há mais de ${PRAZO_HORAS} horas.</strong> ${esc(solicitante || 'A equipe')} pediu a avaliação da Análise Inicial em ${esc(dataHora(criadaEm))} e aguarda a sua opinião para decidir se a empresa começa a trabalhar nesta oportunidade.`
       : `${esc(solicitante || 'Um colega')} pediu a avaliação da equipe de <strong>Análise Inicial</strong> para decidir se a empresa começa a trabalhar nesta oportunidade. Você tem <strong>${PRAZO_HORAS} horas</strong> para registrar sua opinião.`,
     ...(observacao ? [`<em>Observação de quem pediu:</em> ${esc(observacao)}`] : []),
     ...resumoEdital(l),
