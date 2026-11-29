@@ -499,3 +499,5 @@ body.tela-dividida { display: grid; grid-template-columns: 1fr 1fr; min-height: 
 /* Lista de Acompanhamento: etiquetas no topo, sem a grade de 3 colunas da lista de licitações */
 .item.acomp { display: block; }
 .item.acomp .item-topo { margin-bottom: .4rem; }
+.tabela-rolagem { overflow-x: auto; margin-bottom: 1rem; }
+.tabela-rolagem .tabela { margin-bottom: 0; min-width: 560px; }

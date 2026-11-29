@@ -13,14 +13,28 @@
   <% if (!parecerIA.configurado()) { %>
     <p class="muted">O parecer de IA está desligado. O administrador da plataforma precisa definir a chave <code>ANTHROPIC_API_KEY</code> nos Secrets do Replit.</p>
   <% } else if (!pa) { %>
-    <p class="muted">A IA lê o edital e os anexos publicados no PNCP (e os PDFs que você anexar na etapa 1) e diz se vale a pena participar, o que é exigido e quais são os riscos.</p>
+    <p class="muted">A IA lê o Edital e o Termo de Referência publicados no PNCP (inclusive dentro de arquivos ZIP), os demais anexos e os PDFs que você anexar na etapa 1, e diz se vale a pena participar, o que é exigido e quais são os riscos.</p>
   <% } else if (pa.status === 'gerando') { %>
     <p><span class="tag warn">Lendo o edital…</span> O parecer fica pronto em 1 a 3 minutos. <a href="<%= base %>#parecer">Atualizar</a></p>
   <% } else if (pa.status === 'erro') { %>
     <p><span class="tag danger">Não foi possível gerar</span> <%= pa.erro %></p>
   <% } else if (c) { %>
     <p><strong><%= c.motivo_veredito %></strong></p>
+    <% const tr = c.termo_referencia; %>
+    <% if (tr && tr.situacao === 'nao_encontrado') { %>
+      <p class="aviso-tr"><span class="tag danger">Termo de Referência não encontrado</span> <%= tr.observacao %> A análise técnica ficou incompleta: anexe o TR na etapa 1 do fluxo e clique em <strong>Gerar de novo</strong>.</p>
+    <% } else if (tr) { %>
+      <p><span class="tag ok">Termo de Referência analisado</span> <small class="muted"><%= tr.observacao %></small></p>
+    <% } %>
     <p><%= c.resumo %></p>
+
+    <% if ((c.itens_tecnicos || []).length) { %>
+    <h3>Especificações técnicas (Termo de Referência)</h3>
+    <div class="tabela-rolagem"><table class="tabela">
+      <thead><tr><th>Item</th><th>Qtd.</th><th>Especificação</th><th>Onde</th></tr></thead>
+      <tbody><% for (const x of c.itens_tecnicos) { %><tr><td><%= x.item %></td><td><%= x.quantidade %></td><td><%= x.especificacao %></td><td><small class="muted"><%= x.onde %></small></td></tr><% } %></tbody>
+    </table></div>
+    <% } %>
 
     <% if (c.condicoes.length) { %>
     <h3>Condições principais</h3>
@@ -56,7 +70,10 @@
     <p class="muted"><small>Para enviar, registre na etapa 4 (Questionamentos).</small></p>
     <% } %>
 
-    <p class="muted"><small>Base: <%= c.base %><% if (pa.arquivos.length) { %> · Arquivos lidos: <%= pa.arquivos.join(', ') %><% } %><% if (pa.ignorados.length) { %> · Não lidos: <%= pa.ignorados.join(', ') %><% } %>.
+    <h3>Documentos analisados</h3>
+    <% if (pa.arquivos.length) { %><ul><% for (const a of pa.arquivos) { %><li><%= a %></li><% } %></ul><% } else { %><p class="muted">Nenhum arquivo do edital pôde ser lido; o parecer usou só os dados publicados no PNCP.</p><% } %>
+    <% if (pa.ignorados.length) { %><p class="muted"><small>Não lidos: <%= pa.ignorados.join('; ') %>.</small></p><% } %>
+    <p class="muted"><small>Base: <%= c.base %> ·
       Gerado em <%= dataHora(pa.atualizado_em) %><%= pa.autor ? ' a pedido de ' + pa.autor : '' %>. A IA pode errar: confira sempre no edital oficial.</small></p>
   <% } %>
 </section>
