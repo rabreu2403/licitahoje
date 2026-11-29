@@ -21,7 +21,7 @@ function html({ titulo, paragrafos = [], botao = null, rodape = '' }) {
 <tr><td style="padding:24px">
 <h1 style="font-size:19px;margin:0 0 14px">${esc(titulo)}</h1>
 ${paragrafos.map((p) => `<p style="font-size:15px;line-height:1.5;margin:0 0 12px">${p}</p>`).join('\n')}
-${botao ? `<p style="margin:22px 0"><a href="${esc(botao.href)}" style="background:#1556c0;color:#fff;text-decoration:none;padding:12px 20px;border-radius:7px;font-weight:bold;display:inline-block">${esc(botao.texto)}</a></p>
+${botao ? `<p style="margin:22px 0"><a href="${esc(botao.href)}" style="background:#0e3b32;color:#fff;text-decoration:none;padding:12px 20px;border-radius:7px;font-weight:bold;display:inline-block">${esc(botao.texto)}</a></p>
 <p style="font-size:12px;color:#667085;margin:0">Se o botão não abrir, copie este endereço: ${esc(botao.href)}</p>` : ''}
 ${rodape ? `<p style="font-size:12px;color:#667085;margin:18px 0 0">${rodape}</p>` : ''}
 </td></tr></table></td></tr></table></body></html>`;

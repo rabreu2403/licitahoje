@@ -1,7 +1,8 @@
 <%- include('partials/header', { titulo: 'Licitação' }) %>
 <% const pz = prazo(l.data_encerramento); %>
-<p><a href="/licitacoes" class="muted">« Licitações</a></p>
-<section class="card">
+<p><a href="/licitacoes" class="muted">« Licitações</a><% if (l.numero) { %> <span class="muted">/ <%= l.numero %></span><% } %></p>
+<div class="det-grade">
+<div>
   <div class="item-topo">
     <span class="tag"><%= l.modalidade || 'Modalidade não informada' %></span>
     <% if (l.situacao) { %><span class="tag claro"><%= l.situacao %></span><% } %>
@@ -9,7 +10,16 @@
     <% for (const f of l.fontes) { %><span class="tag claro">Fonte: <%= nomesFontes[f] || f %></span><% } %>
   </div>
   <h1 class="objeto"><%= l.objeto || 'Sem descrição' %></h1>
-  <dl class="dados">
+  <p class="muted"><%= l.orgao_nome || '' %><%= l.unidade_nome && l.unidade_nome !== l.orgao_nome ? ' · ' + l.unidade_nome : '' %></p>
+  <section class="card numeros">
+    <div><small>Valor estimado</small><span class="grande"><%= moeda(l.valor_estimado) %></span></div>
+    <div><small>Publicação</small><strong><%= dataHora(l.data_publicacao) %></strong></div>
+    <div><small>Abertura das propostas</small><strong><%= dataHora(l.data_abertura) %></strong></div>
+    <div><small>Propostas até</small><strong><%= dataHora(l.data_encerramento) %></strong></div>
+  </section>
+  <section class="card">
+    <h2>Dados do edital</h2>
+    <dl class="dados">
     <dt>Órgão</dt><dd><%= l.orgao_nome || '—' %><%= l.orgao_cnpj ? ' (CNPJ ' + l.orgao_cnpj + ')' : '' %></dd>
     <dt>Perfil do licitante</dt><dd><%= orgao && LICITANTE.rotulo(orgao) ? LICITANTE.rotulo(orgao) : 'Ainda não classificado' %>
       <% if (orgao && orgao.fonte) { %><small class="muted">(<%= orgao.fonte === 'receita' ? 'natureza jurídica na Receita: ' + (orgao.natureza_descricao || orgao.natureza_codigo) : orgao.fonte === 'manual' ? 'corrigido manualmente' : 'provisório, pelo nome do órgão' %>)</small><% } %>
@@ -23,28 +33,10 @@
     <dt>Abertura das propostas</dt><dd><%= dataHora(l.data_abertura) %></dd>
     <dt>Encerramento das propostas</dt><dd><%= dataHora(l.data_encerramento) %></dd>
     <% if (l.numero_controle_pncp) { %><dt>Nº de controle PNCP</dt><dd><%= l.numero_controle_pncp %></dd><% } %>
-  </dl>
-  <% if (notas.length) { %>
-  <h2>Aderência aos CNPJs da empresa</h2>
-  <table class="tabela">
-    <thead><tr><th>CNPJ</th><th>Nota</th><th>Por que esta nota</th></tr></thead>
-    <tbody><% for (const n of notas) { %>
-      <tr><td><%= formatarCnpj(n.cnpj) %><br><small class="muted"><%= n.razao_social || '' %></small></td>
-        <td><% if (n.especiais.length && !n.verificar) { %><span class="nota especial">★ 5+</span><% } else { %><span class="nota n<%= n.nota %>"><%= n.nota %>/5</span><% } %><% if (n.verificar && !notas.some((x) => x.nota >= 3)) { %><br><span class="tag verificar">A verificar</span><% } %></td>
-        <td><% if (n.irrelevante_em) { %><strong>Marcada como sem relevância</strong> por <%= n.irrelevante_autor || 'usuário removido' %> em <%= dataHora(n.irrelevante_em) %>.<% if ((n.irrelevante_excluir || []).length) { %><br><small>Palavras ou frases de exclusão: <%= n.irrelevante_excluir.map((x) => '“' + x + '”').join(', ') %></small><% } %><% if (n.irrelevante_comentario) { %><br><small class="muted">Comentário: “<%= n.irrelevante_comentario %>”</small><% } %><% } else { %><%= n.motivo || (n.termos.length ? 'Encontrado: ' + n.termos.join(', ') : 'Nenhum produto/serviço confirmado do CNPJ aparece no edital.') %><% } %></td></tr>
-    <% } %></tbody>
-  </table>
-  <div class="acoes">
-    <% if (notas.some((n) => n.irrelevante_em)) { %>
-      <form method="post" action="/licitacoes/<%= l.id %>/irrelevante/desfazer">
-        <input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn sec">Desfazer "sem relevância"</button>
-      </form>
-    <% } %>
-    <% if (notas.some((n) => !n.irrelevante_em)) { %><a class="btn perigo" href="/licitacoes/<%= l.id %>/irrelevante">👎 Não tem relevância</a><% } %>
-  </div>
-  <% } %>
+    </dl>
   <% if (l.informacao_complementar) { %><h2>Informações complementares</h2><p class="pre"><%= l.informacao_complementar %></p><% } %>
-  <div class="acoes">
+  </section>
+  <div class="acoes" style="justify-content:flex-start">
     <% if (l.link) { %><a class="btn" href="<%= l.link %>" target="_blank" rel="noopener">Ver edital na fonte oficial</a><% } %>
     <% if (l.link_origem && l.link_origem !== l.link) { %><a class="btn sec" href="<%= l.link_origem %>" target="_blank" rel="noopener">Sistema de origem (disputa)</a><% } %>
     <form method="post" action="/licitacoes/<%= l.id %>/favorito">
@@ -52,7 +44,31 @@
       <button class="btn sec"><%= fav ? '☆ Deixar de acompanhar' : '★ Acompanhar' %></button>
     </form>
   </div>
-</section>
+</div>
+<aside>
+  <% if (notas.length) { %>
+  <section class="card painel-escuro">
+    <p class="rotulo-sec">Aderência aos CNPJs da empresa</p>
+    <% for (const n of notas) { %>
+    <div class="ader-cnpj">
+      <% if (n.especiais.length && !n.verificar) { %><span class="nota-circ especial">5+</span><% } else { %><span class="nota-circ n<%= n.nota %>"><%= n.nota %></span><% } %>
+      <div>
+        <strong><%= n.razao_social || formatarCnpj(n.cnpj) %></strong><% if (n.razao_social) { %><br><small><%= formatarCnpj(n.cnpj) %></small><% } %>
+        <% if (n.verificar && !notas.some((x) => x.nota >= 3)) { %> <span class="tag verificar">A verificar</span><% } %>
+        <p><% if (n.irrelevante_em) { %><strong>Marcada como sem relevância</strong> por <%= n.irrelevante_autor || 'usuário removido' %> em <%= dataHora(n.irrelevante_em) %>.<% if ((n.irrelevante_excluir || []).length) { %><br><small>Palavras ou frases de exclusão: <%= n.irrelevante_excluir.map((x) => '“' + x + '”').join(', ') %></small><% } %><% if (n.irrelevante_comentario) { %><br><small>Comentário: “<%= n.irrelevante_comentario %>”</small><% } %><% } else { %><%= n.motivo || (n.termos.length ? 'Encontrado: ' + n.termos.join(', ') : 'Nenhum produto/serviço confirmado do CNPJ aparece no edital.') %><% } %></p>
+      </div>
+    </div>
+    <% } %>
+    <div class="acoes" style="justify-content:flex-start">
+    <% if (notas.some((n) => n.irrelevante_em)) { %>
+      <form method="post" action="/licitacoes/<%= l.id %>/irrelevante/desfazer">
+        <input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn lima">Desfazer "sem relevância"</button>
+      </form>
+    <% } %>
+    <% if (notas.some((n) => !n.irrelevante_em)) { %><a class="btn sec" style="color:#fff;border-color:rgba(255,255,255,.3)" href="/licitacoes/<%= l.id %>/irrelevante">👎 Não tem relevância</a><% } %>
+  </div>
+  </section>
+  <% } %>
 <% if (fav) { %>
 <section class="card">
   <div class="linha"><h2>Acompanhamento da empresa</h2><a class="btn" href="/processos/<%= l.id %>">Abrir fluxo da licitação (6 etapas)</a></div>
@@ -67,4 +83,6 @@
   </form>
 </section>
 <% } %>
+</aside>
+</div>
 <%- include('partials/footer') %>

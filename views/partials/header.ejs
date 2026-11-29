@@ -1,16 +1,12 @@
 <!doctype html>
 <html lang="pt-BR">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title><%= typeof titulo !== 'undefined' && titulo ? titulo + ' · ' : '' %>LicitaOK</title>
-  <link rel="stylesheet" href="/static/style.css">
-  <link rel="stylesheet" href="/static/ajuda.css">
+  <%- include('head', { titulo: typeof titulo !== 'undefined' ? titulo : '' }) %>
 </head>
 <body>
 <header class="topo">
   <div class="wrap topo-in">
-    <a class="marca" href="/">Licita<span>OK</span></a>
+    <a class="marca" href="/"><i>✓</i>Licita<span>OK</span></a>
     <% if (user) { %>
     <nav class="menu">
       <a href="/licitacoes" class="<%= (path.startsWith('/licitacoes') || path.startsWith('/filtros')) ? 'on' : '' %>">Licitações</a>
@@ -24,8 +20,8 @@
       <% if (user.is_platform_admin) { %><a href="/plataforma/fontes" class="<%= path.startsWith('/plataforma') ? 'on' : '' %>">Plataforma</a><% } %>
     </nav>
     <div class="quem">
-      <a href="/conta"><%= user.name %></a>
-      <small><%= user.company_name %><%= user.role === 'admin' ? ' · administrador' : '' %></small>
+      <span class="nome"><a href="/conta"><%= user.name %></a><small><%= user.company_name %><%= user.role === 'admin' ? ' · administrador' : '' %></small></span>
+      <a class="avatar" href="/conta" title="Minha conta"><%= (user.name || '?').trim().charAt(0).toUpperCase() %></a>
       <form method="post" action="/logout"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="link">Sair</button></form>
     </div>
     <% } %>

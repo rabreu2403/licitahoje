@@ -61,7 +61,7 @@
 
 <section class="card" id="especiais">
   <h2><span class="nota especial">★</span> Palavras especiais</h2>
-  <p class="muted">Palavras de grande interesse (uma por linha). Se o edital tiver uma delas <strong>e</strong> um produto/serviço confirmado de um CNPJ, ganha estrela azul e aderência <strong>5+</strong> (e alerta no WhatsApp). Se tiver a palavra mas nenhum produto/serviço confirmado, vai para a lista <a href="/a-verificar">A ser verificado</a>.</p>
+  <p class="muted">Palavras de grande interesse (uma por linha). Se o edital tiver uma delas <strong>e</strong> um produto/serviço confirmado de um CNPJ, ganha a nota <strong>5+</strong> em destaque (e alerta no WhatsApp). Se tiver a palavra mas nenhum produto/serviço confirmado, vai para a lista <a href="/a-verificar">A ser verificado</a>.</p>
   <form method="post" action="/empresa/perfil/especiais" class="form">
     <input type="hidden" name="_csrf" value="<%= csrf %>">
     <textarea name="palavras_especiais" rows="4" placeholder="Ex.: inteligência artificial&#10;data center&#10;ata de registro de preços nacional"><%= (empresa.palavras_especiais || []).join('\n') %></textarea>
