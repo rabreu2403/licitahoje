@@ -115,11 +115,18 @@ router.get('/licitacoes/:id', requireLogin, async (req, res, next) => {
          LEFT JOIN irrelevantes i ON i.cnpj_id = e.id AND i.licitacao_id = $2
          LEFT JOIN users iu ON iu.id = i.user_id
         WHERE e.company_id = $1 ORDER BY nota DESC, e.id`, [req.user.company_id, id]);
-    // Sem nota gravada (nota 1): explica na hora o motivo.
-    if (notas.some((n) => !n.motivo)) {
-      const ex = await aderencia.explicar(req.user.company_id, id);
-      for (const n of notas) if (!n.motivo && ex.has(n.id)) n.motivo = ex.get(n.id).motivo;
+    // A nota e o "por que esta nota" vêm do mesmo cálculo, feito agora com o perfil atual. Se a nota
+    // gravada estiver diferente (antiga, ou o edital ficou fora do cálculo em lote), ela é corrigida.
+    // CNPJs que marcaram o edital como "sem relevância" mantêm a nota gravada.
+    const marcados = new Set(notas.filter((n) => n.irrelevante_em).map((n) => n.id));
+    const ex = await aderencia.sincronizar(req.user.company_id, id, notas, marcados);
+    for (const n of notas) {
+      const r = ex.get(n.id);
+      if (!r) continue;
+      if (marcados.has(n.id)) { if (!n.motivo) n.motivo = r.motivo; continue; }
+      Object.assign(n, { nota: r.nota, termos: r.termos || [], motivo: r.motivo, especiais: r.especiais || [], verificar: !!r.verificar });
     }
+    notas.sort((a, b) => b.nota - a.nota || a.id - b.id);
     const nomes = Object.fromEntries((await listaFontes()).map((f) => [f.slug, f.nome]));
     const { rows: [org] } = await db.query('SELECT * FROM orgaos WHERE cnpj = $1', [l.orgao_cnpj || '']);
     const orgao = org ? { ...org, esfera: org.esfera || l.esfera } : null;

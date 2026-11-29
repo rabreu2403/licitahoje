@@ -339,6 +339,22 @@ function calcularBase(edital, perfil) {
 // ----------------------------------------------------------------------------------------------
 // Cálculo em lote no banco
 // ----------------------------------------------------------------------------------------------
+// Grava a nota de um edital × CNPJ (nota 1 sem "a verificar" = sem registro). Retorna true se gravou.
+async function gravar(c, licitacaoId, cnpjId, companyId, { nota, termos, motivo, especiais, verificar }) {
+  if (nota >= 2 || verificar) {
+    await c.query(
+      `INSERT INTO aderencias (licitacao_id, cnpj_id, company_id, nota, termos, motivo, especiais, verificar)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+       ON CONFLICT (licitacao_id, cnpj_id) DO UPDATE SET nota = EXCLUDED.nota, termos = EXCLUDED.termos,
+         motivo = EXCLUDED.motivo, especiais = EXCLUDED.especiais, verificar = EXCLUDED.verificar, calculado_em = now()`,
+      [licitacaoId, cnpjId, companyId, nota, termos, motivo, especiais, verificar]);
+    return true;
+  }
+  await c.query('DELETE FROM aderencias WHERE licitacao_id = $1 AND cnpj_id = $2', [licitacaoId, cnpjId]);
+  return false;
+}
+
+// ----------------------------------------------------------------------------------------------
 const JANELA_DIAS = 60; // ao (re)calcular do zero, considera editais atualizados nos últimos N dias
 
 async function carregarPerfis(companyId) {
@@ -411,7 +427,9 @@ async function pontuarAgora({ companyId = null, recalcular = false, log = () => 
   let total = 0;
   for (const p of perfis) {
     // Palavras candidatas: produtos/serviços confirmados + palavras especiais (a nota é calculada em JS).
-    const palavras = [...new Set([...p.perfil.palavras.flatMap(tokens), ...p.perfil.especiais.flatMap(tokens), ...p.perfil.combinacoes.flatMap(tokens)])].slice(0, 300);
+    // Sem limite de palavras: antes só as 300 primeiras entravam na busca, e editais com produtos/serviços
+    // do fim da lista ficavam sem nota (apareciam com 1 na tela, mas com a explicação de nota 5).
+    const palavras = [...new Set([...p.perfil.palavras.flatMap(tokens), ...p.perfil.especiais.flatMap(tokens), ...p.perfil.combinacoes.flatMap(tokens)])];
     if (!palavras.length) continue;
     const desde = p.pontuadoAte || new Date(Date.now() - JANELA_DIAS * 86400000);
     if (!p.pontuadoAte) await db.query('DELETE FROM aderencias WHERE cnpj_id = $1', [p.cnpjId]);
@@ -432,17 +450,7 @@ async function pontuarAgora({ companyId = null, recalcular = false, log = () => 
       await db.tx(async (c) => {
         for (const r of rows) {
           const { nota, termos, motivo, especiais, verificar } = calcularNota({ ...r, licitante: { classificacao: r.classificacao, esfera: r.esfera, administracao: r.administracao } }, p.perfil);
-          if (nota >= 2 || verificar) {
-            await c.query(
-              `INSERT INTO aderencias (licitacao_id, cnpj_id, company_id, nota, termos, motivo, especiais, verificar)
-               VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-               ON CONFLICT (licitacao_id, cnpj_id) DO UPDATE SET nota = EXCLUDED.nota, termos = EXCLUDED.termos,
-                 motivo = EXCLUDED.motivo, especiais = EXCLUDED.especiais, verificar = EXCLUDED.verificar, calculado_em = now()`,
-              [r.id, p.cnpjId, p.companyId, nota, termos, motivo, especiais, verificar]);
-            total++;
-          } else {
-            await c.query('DELETE FROM aderencias WHERE licitacao_id = $1 AND cnpj_id = $2', [r.id, p.cnpjId]);
-          }
+          if (await gravar(c, r.id, p.cnpjId, p.companyId, { nota, termos, motivo, especiais, verificar })) total++;
         }
       });
       cursor = rows[rows.length - 1].updated_at;
@@ -474,4 +482,27 @@ async function explicar(companyId, licitacaoId) {
   return out;
 }
 
-module.exports = { semLinks, radicaisDelimitados, formas, contem, explicar, calcularNota, parseCombinacoes, combinacoesNoTexto, pontuar, tokens, radicais, raiz, prefixQuery, generica, semelhanca, carregarPerfis, marcarGenericas, GENERICAS };
+/**
+ * Recalcula na hora a nota do edital para cada CNPJ da empresa e corrige a nota gravada quando ela
+ * está diferente (nota antiga, ou edital que ficou fora do cálculo em lote). Assim a nota e o
+ * "por que esta nota" da tela sempre vêm do mesmo cálculo. CNPJs com o edital marcado como
+ * "sem relevância" (ignorarCnpjs) mantêm a nota gravada.
+ * Retorna o Map de explicar().
+ */
+async function sincronizar(companyId, licitacaoId, atuais = [], ignorarCnpjs = new Set()) {
+  const ex = await explicar(companyId, licitacaoId);
+  const porId = new Map(atuais.map((a) => [a.id, a]));
+  for (const [cnpjId, r] of ex) {
+    if (ignorarCnpjs.has(cnpjId)) continue;
+    const a = porId.get(cnpjId);
+    const gravada = a ? { nota: Number(a.nota) || 1, motivo: a.motivo || null } : null;
+    const nova = (r.nota >= 2 || r.verificar) ? { nota: r.nota, motivo: r.motivo } : null;
+    const igual = (!gravada || (gravada.nota === 1 && !gravada.motivo)) ? !nova
+      : nova && gravada.nota === nova.nota && gravada.motivo === nova.motivo;
+    if (igual) continue;
+    await gravar(db, licitacaoId, cnpjId, companyId, r);
+  }
+  return ex;
+}
+
+module.exports = { sincronizar, semLinks, radicaisDelimitados, formas, contem, explicar, calcularNota, parseCombinacoes, combinacoesNoTexto, pontuar, tokens, radicais, raiz, prefixQuery, generica, semelhanca, carregarPerfis, marcarGenericas, GENERICAS };
