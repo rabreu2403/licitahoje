@@ -1,0 +1,62 @@
+<%# Parecer de IA do edital. Espera: parecer (ou null), parecerIA, base, csrf. %>
+<% const pa = parecer; const c = pa && pa.conteudo; const corVer = { vale: 'ok', talvez: 'warn', nao: 'danger' }; const corGrav = { alta: 'danger', media: 'warn', baixa: 'claro' }; %>
+<section class="card parecer-ia" id="parecer">
+  <div class="linha">
+    <h2>Parecer de IA do edital <% if (pa && pa.status === 'pronto' && c) { %><span class="tag <%= corVer[c.veredito] %>"><%= parecerIA.VEREDITOS[c.veredito] %></span><% } %></h2>
+    <% if (parecerIA.configurado() && !(pa && pa.status === 'gerando')) { %>
+    <form method="post" action="<%= base %>/parecer">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <button class="btn <%= pa ? 'sec pequeno' : '' %>"><%= pa ? 'Gerar de novo' : 'Gerar parecer' %></button>
+    </form>
+    <% } %>
+  </div>
+  <% if (!parecerIA.configurado()) { %>
+    <p class="muted">O parecer de IA está desligado. O administrador da plataforma precisa definir a chave <code>ANTHROPIC_API_KEY</code> nos Secrets do Replit.</p>
+  <% } else if (!pa) { %>
+    <p class="muted">A IA lê o edital e os anexos publicados no PNCP (e os PDFs que você anexar na etapa 1) e diz se vale a pena participar, o que é exigido e quais são os riscos.</p>
+  <% } else if (pa.status === 'gerando') { %>
+    <p><span class="tag warn">Lendo o edital…</span> O parecer fica pronto em 1 a 3 minutos. <a href="<%= base %>#parecer">Atualizar</a></p>
+  <% } else if (pa.status === 'erro') { %>
+    <p><span class="tag danger">Não foi possível gerar</span> <%= pa.erro %></p>
+  <% } else if (c) { %>
+    <p><strong><%= c.motivo_veredito %></strong></p>
+    <p><%= c.resumo %></p>
+
+    <% if (c.condicoes.length) { %>
+    <h3>Condições principais</h3>
+    <dl class="dados"><% for (const x of c.condicoes) { %><dt><%= x.item %></dt><dd><%= x.valor %></dd><% } %></dl>
+    <% } %>
+
+    <% if (c.prazos.length) { %>
+    <h3>Prazos</h3>
+    <dl class="dados"><% for (const x of c.prazos) { %><dt><%= x.evento %></dt><dd><%= x.quando %></dd><% } %></dl>
+    <% } %>
+
+    <% if (c.exigencias.length) { %>
+    <h3>O que o edital exige</h3>
+    <% for (const [tipo, rot] of Object.entries(parecerIA.TIPOS_EXIGENCIA)) { const itens = c.exigencias.filter((x) => x.tipo === tipo); if (!itens.length) continue; %>
+      <p class="rotulo-sec"><%= rot %></p>
+      <ul><% for (const x of itens) { %><li><%= x.descricao %><% if (x.onde) { %> <small class="muted">(<%= x.onde %>)</small><% } %></li><% } %></ul>
+    <% } %>
+    <% } %>
+
+    <% if (c.riscos.length) { %>
+    <h3>Riscos</h3>
+    <ul><% for (const x of c.riscos) { %><li><span class="tag <%= corGrav[x.gravidade] %>"><%= x.gravidade === 'media' ? 'média' : x.gravidade %></span> <%= x.descricao %></li><% } %></ul>
+    <% } %>
+
+    <% if (c.pontos_atencao.length) { %>
+    <h3>Pontos de atenção</h3>
+    <ul><% for (const x of c.pontos_atencao) { %><li><%= x %></li><% } %></ul>
+    <% } %>
+
+    <% if (c.perguntas.length) { %>
+    <h3>Esclarecimentos sugeridos</h3>
+    <ul><% for (const x of c.perguntas) { %><li><%= x %></li><% } %></ul>
+    <p class="muted"><small>Para enviar, registre na etapa 4 (Questionamentos).</small></p>
+    <% } %>
+
+    <p class="muted"><small>Base: <%= c.base %><% if (pa.arquivos.length) { %> · Arquivos lidos: <%= pa.arquivos.join(', ') %><% } %><% if (pa.ignorados.length) { %> · Não lidos: <%= pa.ignorados.join(', ') %><% } %>.
+      Gerado em <%= dataHora(pa.atualizado_em) %><%= pa.autor ? ' a pedido de ' + pa.autor : '' %>. A IA pode errar: confira sempre no edital oficial.</small></p>
+  <% } %>
+</section>

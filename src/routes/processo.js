@@ -4,6 +4,7 @@ const express = require('express');
 const multer = require('multer');
 const db = require('../db');
 const P = require('../processo');
+const parecerIA = require('../parecer');
 const { getJson } = require('../sources/http');
 const { requireLogin, flash } = require('../middleware');
 
@@ -64,6 +65,7 @@ router.get('/processos/:lid', async (req, res, next) => {
     ]);
     const atual = etapas.rows.find((e) => e.etapa === etapa);
     const equipe = await dadosEquipe(req);
+    const parecer = await parecerIA.obter(ci, li);
     // Totais da precificação por cenário.
     const tot = { referencia: 0, custo: 0, bom: 0, minimo: 0 };
     for (const i of itens.rows) {
@@ -77,8 +79,19 @@ router.get('/processos/:lid', async (req, res, next) => {
     res.render('processo', {
       ...equipe, lic: req.lic, etapa, etapas: etapas.rows, atual, usuarios: usuarios.rows, checklist: checklist.rows, chkResumo,
       docs: docs.rows, quest: quest.rows, itens: itens.rows, tot, cont: cont.rows, prog: P.progresso(etapas.rows), P, MAX_MB,
+      parecer, parecerIA,
       podeImportar: !!(req.lic.raw && req.lic.raw.orgaoEntidade && req.lic.raw.anoCompra && req.lic.raw.sequencialCompra),
     });
+  } catch (e) { next(e); }
+});
+
+// ---------- Parecer de IA do edital ----------
+router.post('/processos/:lid/parecer', async (req, res, next) => {
+  try {
+    const r = await parecerIA.iniciar(req.user.company_id, req.lic.licitacao_id, req.user.id);
+    if (!r.ok) flash(req, 'erro', r.erro);
+    else flash(req, 'ok', 'A IA está lendo o edital. O parecer fica pronto em 1 a 3 minutos; atualize a página.');
+    res.redirect(`${base(req)}#parecer`);
   } catch (e) { next(e); }
 });
 
