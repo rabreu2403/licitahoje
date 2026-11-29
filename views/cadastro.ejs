@@ -2,6 +2,7 @@
 <section class="card medio">
   <h1>Cadastrar empresa</h1>
   <p class="muted">Quem faz o cadastro será o <strong>administrador</strong> da empresa e poderá adicionar os demais usuários. Cada empresa tem um único administrador.</p>
+  <p class="muted">A empresa começa no plano <strong>Grátis</strong>, para testar a plataforma. <a href="/planos">Ver planos</a></p>
   <% if (erro) { %><div class="flash erro"><%= erro %></div><% } %>
   <form method="post" action="/cadastro" class="form">
     <input type="hidden" name="_csrf" value="<%= csrf %>">

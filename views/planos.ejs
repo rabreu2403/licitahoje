@@ -1,0 +1,35 @@
+<%- include('partials/header', { titulo: 'Planos' }) %>
+<section class="planos-topo">
+  <h1>Planos do LicitaOK</h1>
+  <% if (atual) { %>
+  <p class="muted">Sua empresa está no plano <strong><%= atual.nome %></strong><% if (planoDesde) { %> desde <%= new Date(planoDesde).toLocaleDateString('pt-BR') %><% } %>. Os planos pagos serão habilitados em breve.</p>
+  <% } else { %>
+  <p class="muted">Comece grátis para testar a plataforma. Os planos pagos serão habilitados em breve.</p>
+  <% } %>
+</section>
+<div class="planos">
+  <% for (const p of PLANOS) { const ehAtual = atual && atual.id === p.id; %>
+  <article class="plano<%= p.destaque ? ' destaque' : '' %><%= ehAtual ? ' atual' : '' %><%= p.disponivel ? '' : ' em-breve' %>">
+    <header>
+      <h2><%= p.nome %></h2>
+      <% if (ehAtual) { %><span class="tag ok">Seu plano</span><% } else if (!p.disponivel) { %><span class="tag warn">Em breve</span><% } %>
+    </header>
+    <p class="preco"><% if (p.precoMensal) { %><strong><%= precoBRL(p.precoMensal) %></strong><small>/mês</small><% } else { %><strong>R$ 0</strong><small>/mês</small><% } %></p>
+    <p class="muted"><%= p.resumo %></p>
+    <ul>
+      <% for (const r of p.recursos) { %><li><%= r %></li><% } %>
+    </ul>
+    <div class="plano-acao">
+      <% if (p.disponivel) { %>
+        <% if (ehAtual) { %><button class="btn sec" disabled>Plano atual</button>
+        <% } else if (!user) { %><% if (allowSignup) { %><a class="btn" href="/cadastro">Começar grátis</a><% } else { %><a class="btn" href="/login">Entrar</a><% } %>
+        <% } %>
+      <% } else { %>
+        <button class="btn" disabled title="Este plano será habilitado em breve">Assinar (em breve)</button>
+        <small class="muted">Será habilitado em breve.</small>
+      <% } %>
+    </div>
+  </article>
+  <% } %>
+</div>
+<%- include('partials/footer') %>

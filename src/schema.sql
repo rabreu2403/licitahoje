@@ -549,3 +549,7 @@ CREATE TABLE IF NOT EXISTS perfil_sugestoes (
 );
 CREATE INDEX IF NOT EXISTS perfil_sugestoes_pend ON perfil_sugestoes (company_id, status, criado_em DESC);
 ALTER TABLE companies ADD COLUMN IF NOT EXISTS assistente_revisao_em TIMESTAMPTZ;
+
+-- Assinatura: plano atual da empresa (por enquanto todas começam no plano Grátis; ver src/planos.js).
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS plano TEXT NOT NULL DEFAULT 'gratis';
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS plano_desde TIMESTAMPTZ NOT NULL DEFAULT now();

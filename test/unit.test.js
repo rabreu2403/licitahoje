@@ -264,3 +264,10 @@ test('palavras especiais: só entre espaço/vírgula/ponto, e links não contam'
   assert.equal(calcularNota({ objeto: 'Ver https://loja.br/notebook para detalhes' }, P).nota, 1);
   assert.notEqual(calcularNota({ objeto: 'Aquisição de notebook, ver www.pavimentacao.gov.br' }, P).nota, 1);
 });
+
+const planos = require('../src/planos');
+test('planos: só o Grátis está disponível; pagos com preço mensal', () => {
+  assert.deepStrictEqual(planos.PLANOS.filter((p) => p.disponivel).map((p) => p.id), ['gratis']);
+  assert.deepStrictEqual(planos.PLANOS.filter((p) => !p.disponivel).map((p) => [p.nome, p.precoMensal]), [['Essencial', 197], ['Profissional', 397], ['Empresarial', 797]]);
+  assert.strictEqual(planos.plano('inexistente').id, 'gratis');
+});
