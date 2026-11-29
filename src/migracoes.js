@@ -59,6 +59,12 @@ MIGRACOES['2026-11-29-especiais-delimitadas-sem-links'] = async () => {
   return 'recálculo iniciado (palavras especiais só entre espaço/vírgula/ponto; links ignorados)';
 };
 
+MIGRACOES['2026-11-29-combinacao-prevalece-exclusao'] = async () => {
+  await db.query('UPDATE empresa_cnpjs SET pontuado_ate = NULL');
+  require('./aderencia').pontuar({ log: console.log }).catch((e) => console.error('[aderencia]', e.message));
+  return 'recálculo iniciado (combinação de palavras prevalece sobre palavras excluídas)';
+};
+
 async function rodar() {
   await db.query('CREATE TABLE IF NOT EXISTS migracoes_dados (nome TEXT PRIMARY KEY, executada_em TIMESTAMPTZ NOT NULL DEFAULT now(), resultado TEXT)');
   for (const [nome, fn] of Object.entries(MIGRACOES)) {

@@ -173,7 +173,7 @@ test('filtros de lista aceitam várias opções e buscas salvas antigas', () => 
 });
 
 test('combinações de palavras: todas as partes em qualquer parte do texto', () => {
-  const { parseCombinacoes } = require('../src/aderencia');
+  const { parseCombinacoes, radicais } = require('../src/aderencia');
   assert.deepEqual(parseCombinacoes('switch&gerenciável &  PoE\n\n  merenda & agricultura  familiar \nSWITCH & gerenciável & poe\nlimpeza & materiais'),
     ['switch & gerenciável & PoE', 'merenda & agricultura familiar', 'limpeza & materiais']);
   const base = { palavras: ['switch'], excluir: [], ufs: [], cnaes: [], especiais: [], combinacoes: ['switch & gerenciável & PoE'] };
@@ -188,8 +188,20 @@ test('combinações de palavras: todas as partes em qualquer parte do texto', ()
   const semProduto = calcularNota({ objeto: 'Rede com equipamento gerenciável PoE e switch', uf: 'SP' }, { ...base, palavras: ['notebook'] });
   assert.equal(semProduto.nota, 5);
   assert.equal(semProduto.verificar, false);
-  // Palavra de exclusão continua valendo.
-  assert.equal(calcularNota({ objeto: 'Switch gerenciável PoE para a marinha', uf: 'SP' }, { ...base, excluir: ['marinha'] }).nota, 1);
+  // Combinação prevalece sobre a palavra excluída, e a explicação diz isso.
+  const sobre = calcularNota({ objeto: 'Switch gerenciável PoE para a marinha', uf: 'SP' }, { ...base, excluir: ['marinha'] });
+  assert.equal(sobre.nota, 5);
+  assert.match(sobre.motivo, /A combinação prevaleceu sobre a palavra excluída "marinha"/);
+  // Exemplo do Roberto: "Saas & Taxone" contra a palavra excluída "saas".
+  const saas = calcularNota({ objeto: 'Contratação de solução SaaS Taxone para apuração de tributos', uf: 'SP' },
+    { ...base, palavras: [], combinacoes: ['Saas & Taxone'], excluir: ['saas'] });
+  assert.equal(saas.nota, 5);
+  assert.match(saas.motivo, /prevaleceu sobre a palavra excluída "saas"/);
+  // Sem combinação, a exclusão continua valendo.
+  assert.equal(calcularNota({ objeto: 'Switch gerenciável para a marinha', uf: 'SP' }, { ...base, excluir: ['marinha'] }).nota, 1);
+  // Edital parecido com um marcado como sem relevância continua com nota 1.
+  const rej = { ...base, rejeitados: [{ objeto: 'Switch gerenciável PoE para a marinha', radicais: radicais('Switch gerenciável PoE para a marinha') }] };
+  assert.equal(calcularNota({ objeto: 'Switch gerenciável PoE para a marinha', uf: 'SP' }, rej).nota, 1);
 });
 
 test('palavra inteira: "SAP" casa "Sistema SAP." mas não "SAPATO"', () => {

@@ -240,22 +240,29 @@ function calcularNota(edital0, perfil) {
     objeto_completo: objSemLinks,
     objeto_original: edital0.objeto || '', informacao_complementar_original: edital0.informacao_complementar || '',
     objeto_limpo: limpoObj, informacao_complementar_limpo: limpoInfo };
-  const r = calcularBase(edital, perfil);
-  if (r.final) return { nota: r.nota, termos: r.termos, motivo: r.motivo, especiais: [], verificar: false };
   const conj = new Set([...radicais(edital.objeto), ...radicais(edital.informacao_complementar)]);
+  const combos = combinacoesNoTexto(conj, perfil);
+  let r = calcularBase(edital, perfil);
+  // Combinação de palavras prevalece sobre as palavras excluídas (do Perfil ou vindas de "sem relevância"),
+  // pedido do Roberto. Perfil do licitante e editais parecidos com um marcado como sem relevância continuam valendo.
+  let sobrepos = '';
+  if (r.final && r.exclusoes && combos.length) {
+    sobrepos = ` A combinação prevaleceu sobre a palavra excluída ${r.exclusoes.map((e) => `"${e}"`).join(', ')}.`;
+    r = calcularBase(edital, { ...perfil, excluir: [] });
+  }
+  if (r.final) return { nota: r.nota, termos: r.termos, motivo: r.motivo, especiais: [], verificar: false };
   const conjEsp = new Set([...radicaisDelimitados(edital.objeto), ...radicaisDelimitados(edital.informacao_complementar)]);
   const palavrasEsp = especiaisNoTexto(conjEsp, perfil);
-  const combos = combinacoesNoTexto(conj, perfil);
   const listaEsp = palavrasEsp.map((e) => `"${e}"`).join(', ');
   // Palavra especial + produto confirmado: 5+ com estrela (vale mais que a combinação).
   if (palavrasEsp.length && r.notaBase >= 3) {
     return { nota: 5, termos: r.termos, especiais: palavrasEsp, verificar: false,
-      motivo: `⭐ 5+: palavra especial ${listaEsp} com produto/serviço confirmado. ${r.motivoBase}${ondeAchou(edital, palavrasEsp, true)}` };
+      motivo: `⭐ 5+: palavra especial ${listaEsp} com produto/serviço confirmado. ${r.motivoBase}${ondeAchou(edital, palavrasEsp, true)}${sobrepos}` };
   }
   // Combinação de palavras (Perfil): quando a linha bate, nota 5 direto (pedido do Roberto).
   if (combos.length) {
     return { nota: 5, termos: r.termos, especiais: [], verificar: false,
-      motivo: `Nota 5: combinação ${combos.map((e) => `"${e}"`).join(', ')} encontrada no texto do edital.${ondeAchou(edital, [...new Set(combos.flatMap((c) => partesCombinacao(c).filter((p) => tokens(p).length)))])}` };
+      motivo: `Nota 5: combinação ${combos.map((e) => `"${e}"`).join(', ')} encontrada no texto do edital.${ondeAchou(edital, [...new Set(combos.flatMap((c) => partesCombinacao(c).filter((p) => tokens(p).length)))])}${sobrepos}` };
   }
   if (palavrasEsp.length) {
     return { nota: r.nota, termos: r.termos, especiais: palavrasEsp, verificar: true,
@@ -271,10 +278,11 @@ function calcularBase(edital, perfil) {
   const info = radicais(edital.informacao_complementar);
   const linhas = (perfil.palavras || []).map((l) => ({ txt: l, ws: tokens(l) })).filter((l) => l.ws.length);
 
-  for (const ex of perfil.excluir || []) {
+  const exclusoes = (perfil.excluir || []).filter((ex) => {
     const ws = tokens(ex);
-    if (ws.length && ws.every((w) => contem(objCompleto, w))) return { final: true, nota: 1, termos: [], motivo: `Contém a palavra de exclusão "${ex}".` };
-  }
+    return ws.length && ws.every((w) => contem(objCompleto, w));
+  });
+  if (exclusoes.length) return { final: true, nota: 1, termos: [], exclusoes, motivo: `Contém a palavra de exclusão "${exclusoes[0]}".` };
   if (perfil.licitante && edital.licitante && !licitante.dentroDoPerfil(edital.licitante, perfil.licitante)) {
     return { final: true, nota: 1, termos: [], motivo: `Licitante fora do perfil da empresa: ${licitante.rotulo(edital.licitante)}.` };
   }
