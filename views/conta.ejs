@@ -11,6 +11,7 @@
     <input type="hidden" name="_csrf" value="<%= csrf %>">
     <label>Nome <input name="nome" value="<%= user.name %>" required></label>
     <fieldset><legend>Alertas por WhatsApp</legend>
+      <% if (user.plano === 'gratis') { %><div class="flash aviso">O plano Grátis não inclui alertas por WhatsApp. Você continua recebendo os alertas por e-mail. <a href="/planos">Ver planos</a></div><% } %>
       <label>WhatsApp <input name="whatsapp" value="<%= user.whatsapp ? '+' + user.whatsapp : '' %>" placeholder="(11) 98888-7777" inputmode="tel"></label>
       <label class="check"><input type="checkbox" name="alerta_whatsapp" value="1" <%= user.alerta_whatsapp ? 'checked' : '' %>> Avisar-me de novas oportunidades</label>
       <label>Avisar quando a aderência for
