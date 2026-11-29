@@ -19,10 +19,13 @@
  */
 const db = require('./db');
 const P = require('./processo');
+const EA = require('./edital-arquivos');
 
 const MODELO = process.env.PARECER_MODELO || process.env.ASSISTENTE_MODELO || 'claude-opus-5-5';
 const ESFORCO = ['low', 'medium', 'high', 'xhigh', 'max'].includes(process.env.PARECER_ESFORCO) ? process.env.PARECER_ESFORCO : 'medium';
-const MAX_ARQUIVOS = 6;
+const MAX_ARQUIVOS = 8; // PDFs enviados à IA
+const MAX_DOWNLOADS = 15; // arquivos baixados do PNCP
+const MAX_BAIXADO = 80 * 1024 * 1024; // soma dos downloads (ZIPs grandes de edital e anexos)
 const MAX_BYTES_TOTAL = 20 * 1024 * 1024; // o pedido à API aceita até 32 MB (base64 aumenta ~33%)
 const TRAVADO_MIN = 20; // um parecer "gerando" há mais tempo que isso é considerado perdido (ex.: reinício)
 
@@ -43,11 +46,22 @@ const str = { type: 'string' };
 const SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['veredito', 'motivo_veredito', 'resumo', 'condicoes', 'exigencias', 'prazos', 'riscos', 'pontos_atencao', 'perguntas', 'base'],
+  required: ['veredito', 'motivo_veredito', 'resumo', 'termo_referencia', 'itens_tecnicos', 'condicoes', 'exigencias', 'prazos', 'riscos', 'pontos_atencao', 'perguntas', 'base'],
   properties: {
     veredito: { type: 'string', enum: ['vale', 'talvez', 'nao'] },
     motivo_veredito: str,
     resumo: str,
+    termo_referencia: {
+      type: 'object', additionalProperties: false, required: ['situacao', 'observacao'],
+      properties: { situacao: { type: 'string', enum: ['arquivo_proprio', 'anexo_do_edital', 'nao_encontrado'] }, observacao: str },
+    },
+    itens_tecnicos: {
+      type: 'array',
+      items: {
+        type: 'object', additionalProperties: false, required: ['item', 'quantidade', 'especificacao', 'onde'],
+        properties: { item: str, quantidade: str, especificacao: str, onde: str },
+      },
+    },
     condicoes: {
       type: 'array',
       items: { type: 'object', additionalProperties: false, required: ['item', 'valor'], properties: { item: str, valor: str } },
@@ -87,11 +101,14 @@ const TIPOS_EXIGENCIA = {
 
 const SISTEMA = `Você é um analista sênior de licitações públicas brasileiras (Lei 14.133/2021, e Lei 8.666/93 quando o edital ainda a citar) e trabalha para o LicitaOK, uma plataforma usada por empresas fornecedoras do governo.
 
-Sua tarefa: ler o edital e seus anexos e escrever um PARECER objetivo para a empresa decidir se participa e se preparar para não ser inabilitada nem desclassificada.
+Sua tarefa: ler o EDITAL e o TERMO DE REFERÊNCIA (TR, ou Projeto Básico) e os demais anexos e escrever um PARECER objetivo para a empresa decidir se participa e se preparar para não ser inabilitada nem desclassificada.
 
 Regras:
 - Escreva em português do Brasil, simples e direto, para quem não é advogado.
 - Use só o que está nos documentos e nos dados fornecidos. Não invente números, datas, exigências ou artigos. Se algo não aparece, diga "não informado no edital".
+- O Termo de Referência é o documento mais importante para a parte técnica: é nele que estão as especificações, quantidades, prazos de entrega/execução, garantia, local e forma de execução. Leia o TR por inteiro e com cuidado, e cruze com o Edital. Se o Edital e o TR disserem coisas diferentes (prazo, quantidade, exigência, garantia), aponte a divergência em "riscos" e em "perguntas".
+- "termo_referencia": diga se o TR veio em arquivo próprio ("arquivo_proprio"), se está como anexo dentro do edital ("anexo_do_edital") ou se não foi encontrado ("nao_encontrado"); em "observacao", diga em uma frase onde está (arquivo, anexo e páginas) ou o que faltou.
+- "itens_tecnicos": os itens ou lotes do TR com quantidade e as especificações técnicas que mais importam para a empresa saber se atende (marca/modelo de referência, desempenho, dimensões, normas, certificações, garantia, prazo). Em "onde", o item/página do TR. Se o TR não foi encontrado, use o que houver no edital.
 - Em "exigencias", liste cada documento ou requisito de habilitação e de proposta exigido, um por item, e em "onde" indique a localização (ex.: "Edital, item 9.4.2" ou "TR, anexo I, item 5"). Inclua índices contábeis mínimos, capital/patrimônio mínimo, atestados (quantidades e percentuais), registros em conselho, certificações, amostras e visita técnica.
 - Em "condicoes", traga as condições que mais pesam: critério de julgamento, modo de disputa, lotes/itens, exclusividade ou cota ME/EPP, consórcio, subcontratação, garantia de proposta e de contrato, prazo de entrega/execução, vigência, local, pagamento, reajuste, amostra e visita técnica.
 - Em "prazos", traga as datas e prazos (sessão, limite de propostas, esclarecimentos, impugnação, entrega, vigência) como aparecem no edital.
@@ -99,8 +116,8 @@ Regras:
 - Em "perguntas", sugira pedidos de esclarecimento ou pontos de impugnação que a empresa deveria enviar ao órgão, quando houver ambiguidade ou exigência restritiva.
 - O veredito ("vale", "talvez" ou "nao") considera o perfil da empresa: se o objeto combina com o que ela vende e se as exigências parecem atingíveis. Explique em 1 a 3 frases em "motivo_veredito". Use "talvez" quando faltar informação sobre a empresa (ex.: atestados), dizendo o que ela precisa confirmar.
 - "resumo": 3 a 6 frases sobre o que o órgão quer comprar ou contratar, quantidades, local e valor estimado.
-- "base": diga em uma frase o que você leu (ex.: "Edital e termo de referência (PDF, 48 páginas)" ou "Somente o resumo publicado no PNCP; o edital completo não estava disponível").
-- Listas curtas e úteis: até 25 exigências, 12 condições, 10 prazos, 10 riscos, 8 pontos de atenção e 8 perguntas.`;
+- "base": diga em uma frase o que você leu, nomeando Edital e Termo de Referência (ex.: "Edital (32 páginas) e Termo de Referência (18 páginas)" ou "Somente o resumo publicado no PNCP; o edital completo não estava disponível").
+- Listas curtas e úteis: até 30 itens técnicos, 25 exigências, 12 condições, 10 prazos, 10 riscos, 8 pontos de atenção e 8 perguntas.`;
 
 // ---------------------------------------------------------------------------------------------
 // Arquivos do edital
@@ -126,50 +143,44 @@ function nomeDoCabecalho(cd) {
   try { return m ? decodeURIComponent(m[1]) : null; } catch { return m ? m[1] : null; }
 }
 
-const ehPdf = (buf) => buf && buf.length > 4 && buf.subarray(0, 5).toString('latin1') === '%PDF-';
+const ehPdf = EA.ehPdf;
 
-// Arquivos publicados no PNCP para a compra (edital, TR, anexos). Retorna PDFs e o que ficou de fora.
+// Arquivos publicados no PNCP para a compra (edital, termo de referência, anexos, ZIPs).
+// Baixa primeiro os que parecem Edital e TR. Retorna { baixados: [{ titulo, tipoInformado, buf }], ignorados }.
 async function arquivosPncp(raw) {
   const cnpj = raw && raw.orgaoEntidade && raw.orgaoEntidade.cnpj;
-  if (!cnpj || !raw.anoCompra || !raw.sequencialCompra) return { pdfs: [], ignorados: [] };
+  if (!cnpj || !raw.anoCompra || !raw.sequencialCompra) return { baixados: [], ignorados: [], semPncp: true };
   const url = `https://pncp.gov.br/api/pncp/v1/orgaos/${cnpj}/compras/${raw.anoCompra}/${raw.sequencialCompra}/arquivos`;
   const { getJson } = require('./sources/http');
   const lista = (await getJson(url, { retries: 2, timeoutMs: 30_000 }).catch(() => null)) || [];
   const ativos = (Array.isArray(lista) ? lista : []).filter((a) => a && a.url && a.statusAtivo !== false);
-  // Edital e termo de referência primeiro.
-  const peso = (a) => (/edital/i.test(a.tipoDocumentoNome || a.titulo || '') ? 0 : /refer[eê]ncia|projeto b[aá]sico/i.test(a.tipoDocumentoNome || a.titulo || '') ? 1 : 2);
-  ativos.sort((a, b) => peso(a) - peso(b) || (a.sequencialDocumento || 0) - (b.sequencialDocumento || 0));
-  const pdfs = [];
+  const peso = { edital: 0, tr: 0, anexo: 1 };
+  ativos.sort((a, b) => peso[EA.classificar(a.tipoDocumentoNome, a.titulo)] - peso[EA.classificar(b.tipoDocumentoNome, b.titulo)]
+    || (a.sequencialDocumento || 0) - (b.sequencialDocumento || 0));
+  const baixados = [];
   const ignorados = [];
   let total = 0;
   for (const a of ativos) {
     const titulo = a.titulo || a.tipoDocumentoNome || `Arquivo ${a.sequencialDocumento || ''}`.trim();
-    if (pdfs.length >= MAX_ARQUIVOS) { ignorados.push(`${titulo} (limite de arquivos)`); continue; }
+    if (baixados.length >= MAX_DOWNLOADS || total >= MAX_BAIXADO) { ignorados.push(`${titulo} (limite de arquivos)`); continue; }
     try {
-      const r = await baixar(a.url, { maxBytes: MAX_BYTES_TOTAL - total });
-      if (!ehPdf(r.buf)) { ignorados.push(`${titulo} (não é PDF${/zip/i.test(r.tipo) ? ': arquivo compactado' : ''})`); continue; }
+      const r = await baixar(a.url, { maxBytes: Math.min(40 * 1024 * 1024, MAX_BAIXADO - total) });
       total += r.buf.length;
-      pdfs.push({ titulo, buf: r.buf });
+      const nome = r.nome && !String(titulo).toLowerCase().includes(String(r.nome).toLowerCase()) ? `${titulo} (${r.nome})` : titulo;
+      baixados.push({ titulo: nome, tipoInformado: a.tipoDocumentoNome, buf: r.buf });
     } catch (e) {
       ignorados.push(`${titulo} (${e.message})`);
     }
   }
-  return { pdfs, ignorados, total };
+  return { baixados, ignorados, total: ativos.length };
 }
 
-// PDFs anexados pela empresa na etapa 1 do fluxo.
-async function arquivosEmpresa(companyId, licitacaoId, restante) {
+// Arquivos anexados pela empresa na etapa 1 do fluxo (PDF ou ZIP; ex.: o TR quando não está no PNCP).
+async function arquivosEmpresa(companyId, licitacaoId) {
   const { rows } = await db.query(
-    `SELECT nome_arquivo, conteudo FROM documentos WHERE company_id=$1 AND licitacao_id=$2 AND etapa=1 ORDER BY created_at DESC`,
+    `SELECT nome_arquivo, conteudo FROM documentos WHERE company_id=$1 AND licitacao_id=$2 AND etapa=1 ORDER BY created_at`,
     [companyId, licitacaoId]);
-  const pdfs = [];
-  let total = 0;
-  for (const d of rows) {
-    if (!ehPdf(d.conteudo) || total + d.conteudo.length > restante) continue;
-    total += d.conteudo.length;
-    pdfs.push({ titulo: `${d.nome_arquivo} (anexado pela empresa)`, buf: d.conteudo });
-  }
-  return pdfs;
+  return rows.map((d) => ({ titulo: `${d.nome_arquivo} (anexado pela empresa)`, tipoInformado: null, buf: d.conteudo }));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -287,20 +298,27 @@ async function gerar(companyId, licitacaoId) {
   const { rows: [l] } = await db.query('SELECT * FROM licitacoes WHERE id=$1', [licitacaoId]);
   if (!l) throw Object.assign(new Error('licitação não encontrada'), { publico: 'Licitação não encontrada.' });
   const pncp = await arquivosPncp(l.raw);
-  const daEmpresa = await arquivosEmpresa(companyId, licitacaoId, MAX_BYTES_TOTAL - (pncp.total || 0));
-  const pdfs = [...pncp.pdfs, ...daEmpresa];
+  const daEmpresa = await arquivosEmpresa(companyId, licitacaoId);
+  const ext = EA.extrairPdfs([...pncp.baixados, ...daEmpresa]);
+  const { lidos: pdfs, fora } = EA.escolher(ext.pdfs, { maxBytes: MAX_BYTES_TOTAL, maxArquivos: MAX_ARQUIVOS });
+  const ignorados = [...pncp.ignorados, ...ext.ignorados, ...fora];
+  const temEdital = pdfs.some((p) => p.tipo === 'edital');
+  const temTR = pdfs.some((p) => p.tipo === 'tr');
   const ctx = await contexto(companyId, l);
 
   const content = [];
   for (const p of pdfs) {
-    content.push({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: p.buf.toString('base64') }, title: p.titulo.slice(0, 200) });
+    content.push({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: p.buf.toString('base64') }, title: `${EA.TIPOS[p.tipo]}: ${p.titulo}`.slice(0, 200) });
   }
   content.push({
     type: 'text',
     text: [
-      pdfs.length ? `Acima estão ${pdfs.length} arquivo(s) do edital: ${pdfs.map((p) => p.titulo).join('; ')}.`
+      pdfs.length ? `Acima estão ${pdfs.length} arquivo(s), na ordem: ${pdfs.map((p) => `[${EA.TIPOS[p.tipo]}] ${p.titulo}`).join('; ')}.`
         : 'O edital completo não estava disponível para leitura; use apenas os dados abaixo e deixe isso claro em "base" e no veredito.',
-      pncp.ignorados.length ? `Arquivos que não puderam ser lidos: ${pncp.ignorados.join('; ')}.` : '',
+      pdfs.length && !temEdital ? 'Nenhum arquivo foi identificado pelo nome como Edital; verifique se algum dos arquivos acima é o edital.' : null,
+      temTR ? 'O Termo de Referência veio em arquivo próprio: analise-o em detalhe junto com o Edital.'
+        : 'ATENÇÃO: nenhum arquivo de Termo de Referência (ou Projeto Básico) foi encontrado separado. Procure o TR como anexo DENTRO do edital e dos outros arquivos. Se achar, use termo_referencia.situacao = "anexo_do_edital" e diga onde está; se não achar, use "nao_encontrado" e avise no parecer que a análise técnica ficou incompleta.',
+      ignorados.length ? `Arquivos que não foram lidos: ${ignorados.join('; ')}.` : null,
       '', 'DADOS DA LICITAÇÃO', ctx.licitacao, '', 'PERFIL DA EMPRESA', ctx.empresa, '',
       'Escreva o parecer.',
     ].filter((x) => x !== null).join('\n'),
@@ -313,11 +331,13 @@ async function gerar(companyId, licitacaoId) {
   let parecer;
   try { parecer = JSON.parse(texto); } catch { throw Object.assign(new Error('json inválido'), { publico: 'A resposta da IA veio incompleta. Tente de novo.' }); }
 
-  const arquivos = pdfs.map((p) => p.titulo);
+  // Se o TR veio em arquivo próprio, isso é fato (não depende da IA).
+  if (temTR) parecer.termo_referencia = { ...parecer.termo_referencia, situacao: 'arquivo_proprio' };
+  const arquivos = pdfs.map((p) => `${EA.TIPOS[p.tipo]}: ${p.titulo}`);
   await db.query(
     `UPDATE pareceres_ia SET status='pronto', veredito=$3, conteudo=$4, arquivos=$5, ignorados=$6, modelo=$7, erro=NULL, atualizado_em=now()
       WHERE company_id=$1 AND licitacao_id=$2`,
-    [companyId, licitacaoId, parecer.veredito, JSON.stringify(parecer), arquivos, pncp.ignorados, r.model || MODELO]);
+    [companyId, licitacaoId, parecer.veredito, JSON.stringify(parecer), arquivos, ignorados, r.model || MODELO]);
   await preencherEtapa1(companyId, licitacaoId, parecer);
   return parecer;
 }

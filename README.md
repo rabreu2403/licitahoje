@@ -194,7 +194,9 @@ O comando baixa a versão mais recente do GitHub, descartando alterações locai
 - **Só para licitações acompanhadas:** ao clicar em **Acompanhar**, a IA (Claude) baixa os arquivos do edital publicados no PNCP (edital, termo de referência, anexos em PDF), lê junto com os PDFs que a empresa anexar na etapa 1 e com o perfil da empresa, e escreve o parecer em 1 a 3 minutos.
 - **O que mostra (no topo do fluxo de 6 etapas e no detalhe da licitação):** veredito (vale a pena, talvez, não vale) com o motivo, resumo, condições principais, prazos, o que o edital exige (com o item onde está), riscos, pontos de atenção e esclarecimentos sugeridos.
 - Os campos vazios da etapa 1 (resumo, pontos de atenção, riscos) são preenchidos com o parecer; o que a equipe já escreveu não é alterado. O botão **Gerar de novo** refaz o parecer (por exemplo, depois de anexar o edital na etapa 1).
-- Arquivos compactados (ZIP/RAR) e PDFs escaneados sem texto podem não ser lidos; o parecer diz o que leu. Custo típico: de alguns centavos a cerca de US$ 1 por edital, conforme o tamanho.
+- **Edital e Termo de Referência sempre juntos:** o app percorre todos os arquivos da compra no PNCP, abre os ZIPs e identifica o Edital e o Termo de Referência (também "TR", "Projeto Básico", "Especificações técnicas") pelo tipo e pelo nome. Os dois entram primeiro na leitura; o TR traz a tabela de especificações técnicas por item.
+- O parecer lista os documentos analisados (com o tipo de cada um) e avisa em vermelho quando o Termo de Referência não foi encontrado; nesse caso, anexe o TR na etapa 1 e clique em **Gerar de novo**.
+- Arquivos RAR/DOCX e PDFs escaneados sem texto podem não ser lidos; o parecer diz o que leu e o que ficou de fora. Custo típico: de alguns centavos a cerca de US$ 1 por edital, conforme o tamanho.
 - Usa a mesma `ANTHROPIC_API_KEY`. Opcional: `PARECER_MODELO` e `PARECER_ESFORCO` (low, medium, high). Tabela `pareceres_ia`, código em `src/parecer.js`.
 
 ### Configurar a chave da Anthropic
