@@ -39,10 +39,24 @@
   <div class="acoes" style="justify-content:flex-start">
     <% if (l.link) { %><a class="btn" href="<%= l.link %>" target="_blank" rel="noopener">Ver edital na fonte oficial</a><% } %>
     <% if (l.link_origem && l.link_origem !== l.link) { %><a class="btn sec" href="<%= l.link_origem %>" target="_blank" rel="noopener">Sistema de origem (disputa)</a><% } %>
+    <% if (fav) { %>
     <form method="post" action="/licitacoes/<%= l.id %>/favorito">
-      <input type="hidden" name="_csrf" value="<%= csrf %>">
-      <button class="btn sec"><%= fav ? '☆ Deixar de acompanhar' : '★ Acompanhar' %></button>
+      <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="acao" value="deixar">
+      <button class="btn sec">☆ Deixar de acompanhar</button>
     </form>
+    <% } else if (meusCnpjs.length) { %>
+    <form method="post" action="/licitacoes/<%= l.id %>/favorito" class="acompanhar-cnpj">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <label>Acompanhar pelo CNPJ
+        <select name="cnpj_id" required>
+          <% for (const c of meusCnpjs) { %><option value="<%= c.id %>" <%= c.id === cnpjSugerido ? 'selected' : '' %>><%= formatarCnpj(c.cnpj) %><%= c.razao_social ? ' · ' + c.razao_social : '' %></option><% } %>
+        </select>
+      </label>
+      <button class="btn sec">★ Acompanhar</button>
+    </form>
+    <% } else { %>
+    <p class="muted"><small>Para acompanhar, escolha em <a href="/conta#cnpjs">Minha conta</a> os CNPJs da empresa em que você está habilitado.</small></p>
+    <% } %>
   </div>
 </div>
 <aside>
@@ -79,6 +93,20 @@
     <% } else { %><span class="tag danger">Não gerado</span> <a href="/processos/<%= l.id %>#parecer">tentar de novo</a><% } %></p>
   <% } %>
   <p class="muted">Adicionado por <%= fav.autor || '—' %> em <%= dataHora(fav.created_at) %>. Visível para todos os usuários da empresa.</p>
+  <p id="cnpj-acomp">CNPJ do acompanhamento: <% if (fav.cnpj_id) { %><strong><%= formatarCnpj(fav.cnpj_numero) %></strong><%= fav.cnpj_razao ? ' · ' + fav.cnpj_razao : '' %><% } else { %><span class="tag verificar">Nenhum CNPJ vinculado</span><% } %></p>
+  <% const outros = meusCnpjs.filter((c) => c.id !== fav.cnpj_id); %>
+  <% if (outros.length) { %>
+  <details <%= fav.cnpj_id ? '' : 'open' %>><summary class="link"><%= fav.cnpj_id ? 'Trocar CNPJ' : 'Vincular um CNPJ' %></summary>
+    <form method="post" action="/favoritos/<%= l.id %>/cnpj" class="form inline">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <select name="cnpj_id" required>
+        <% for (const c of outros) { %><option value="<%= c.id %>" <%= c.id === cnpjSugerido ? 'selected' : '' %>><%= formatarCnpj(c.cnpj) %><%= c.razao_social ? ' · ' + c.razao_social : '' %></option><% } %>
+      </select>
+      <button class="btn sec">Salvar CNPJ</button>
+    </form>
+    <small class="muted">Aparecem só os CNPJs em que você está habilitado (<a href="/conta#cnpjs">Minha conta</a>).</small>
+  </details>
+  <% } else if (!meusCnpjs.length) { %><p class="muted"><small>Para trocar o CNPJ, habilite-se em CNPJs da empresa em <a href="/conta#cnpjs">Minha conta</a>.</small></p><% } %>
   <form method="post" action="/favoritos/<%= l.id %>" class="form">
     <input type="hidden" name="_csrf" value="<%= csrf %>">
     <label>Situação

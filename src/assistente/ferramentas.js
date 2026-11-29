@@ -139,6 +139,7 @@ async function verHistorico(companyId, dias) {
       WHERE i.company_id = $1 AND i.criado_em > now() - make_interval(days => $2) ORDER BY i.criado_em DESC LIMIT 80`, [companyId, dias]);
   const { rows: fav } = await db.query(
     `SELECT l.objeto, l.orgao_nome, l.modalidade, l.uf, f.status, f.created_at::date AS data,
+            (SELECT coalesce(e.razao_social, e.cnpj) FROM empresa_cnpjs e WHERE e.id = f.cnpj_id) AS cnpj_acompanhamento,
             (SELECT max(a.nota) FROM aderencias a WHERE a.licitacao_id = f.licitacao_id AND a.company_id = f.company_id) AS nota
        FROM favoritos f JOIN licitacoes l ON l.id = f.licitacao_id
       WHERE f.company_id = $1 AND f.updated_at > now() - make_interval(days => $2) ORDER BY f.updated_at DESC LIMIT 80`, [companyId, dias]);

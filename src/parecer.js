@@ -176,11 +176,13 @@ async function arquivosEmpresa(companyId, licitacaoId, restante) {
 // Contexto da empresa e da licitação
 // ---------------------------------------------------------------------------------------------
 async function contexto(companyId, l) {
-  const [{ rows: [emp] }, { rows: cnpjs }, { rows: notas }] = await Promise.all([
+  const [{ rows: [emp] }, { rows: cnpjs }, { rows: notas }, { rows: [fav] }] = await Promise.all([
     db.query('SELECT name, palavras_chave, ufs_interesse FROM companies WHERE id=$1', [companyId]),
     db.query('SELECT id, cnpj, razao_social, uf, municipio, cnaes, palavras_chave FROM empresa_cnpjs WHERE company_id=$1 ORDER BY id', [companyId]),
     db.query('SELECT a.cnpj_id, a.nota, a.motivo FROM aderencias a JOIN empresa_cnpjs e ON e.id = a.cnpj_id WHERE e.company_id=$1 AND a.licitacao_id=$2', [companyId, l.id]),
+    db.query('SELECT cnpj_id FROM favoritos WHERE company_id=$1 AND licitacao_id=$2', [companyId, l.id]),
   ]);
+  const participante = fav && fav.cnpj_id;
   const nota = new Map(notas.map((n) => [n.cnpj_id, n]));
   const linhas = [`Empresa: ${emp ? emp.name : '—'}`];
   if (emp && emp.palavras_chave && emp.palavras_chave.length) linhas.push(`Produtos/serviços da empresa: ${emp.palavras_chave.join(', ')}`);
@@ -188,7 +190,7 @@ async function contexto(companyId, l) {
   for (const c of cnpjs) {
     const cn = (c.cnaes || []).slice(0, 6).map((x) => x.descricao).filter(Boolean).join('; ');
     const n = nota.get(c.id);
-    linhas.push(`- CNPJ ${c.cnpj} ${c.razao_social || ''} (${[c.municipio, c.uf].filter(Boolean).join('/')})` +
+    linhas.push(`- ${c.id === participante ? '[CNPJ QUE VAI PARTICIPAR] ' : ''}CNPJ ${c.cnpj} ${c.razao_social || ''} (${[c.municipio, c.uf].filter(Boolean).join('/')})` +
       `${c.palavras_chave && c.palavras_chave.length ? ` · produtos/serviços: ${c.palavras_chave.join(', ')}` : ''}` +
       `${cn ? ` · atividades: ${cn}` : ''}${n ? ` · nota de aderência ${n.nota}/5 (${n.motivo || ''})` : ''}`);
   }

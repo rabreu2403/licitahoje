@@ -30,8 +30,8 @@ router.param('lid', async (req, res, next, lid) => {
   try {
     const { rows: [f] } = await db.query(
       `SELECT f.*, l.objeto, l.orgao_nome, l.uf, l.municipio, l.modalidade, l.valor_estimado, l.data_encerramento,
-              l.data_abertura, l.numero, l.link, l.link_origem, l.raw
-         FROM favoritos f JOIN licitacoes l ON l.id = f.licitacao_id
+              l.data_abertura, l.numero, l.link, l.link_origem, l.raw, ec.cnpj AS cnpj_numero, ec.razao_social AS cnpj_razao
+         FROM favoritos f JOIN licitacoes l ON l.id = f.licitacao_id LEFT JOIN empresa_cnpjs ec ON ec.id = f.cnpj_id
         WHERE f.company_id = $1 AND f.licitacao_id = $2`, [req.user.company_id, id(lid)]);
     if (!f) {
       flash(req, 'aviso', 'Clique em "Acompanhar" para incluir a licitação no fluxo da empresa.');

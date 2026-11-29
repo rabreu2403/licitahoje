@@ -13,6 +13,7 @@
   </div>
   <h1 class="objeto"><a href="/licitacoes/<%= L.licitacao_id %>"><%= resumo(L.objeto, 260) %></a></h1>
   <p class="muted"><%= L.orgao_nome %> · <%= moeda(L.valor_estimado) %><%= L.data_encerramento ? ' · Propostas até ' + dataHora(L.data_encerramento) : '' %></p>
+  <p class="muted"><small>CNPJ do acompanhamento: <% if (L.cnpj_numero) { %><strong><%= L.cnpj_razao || L.cnpj_numero.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') %></strong><% } else { %>nenhum<% } %> · <a href="/licitacoes/<%= L.licitacao_id %>#cnpj-acomp">trocar</a></small></p>
   <div class="progresso"><div style="width: <%= prog.pct %>%"></div></div>
   <p class="muted"><small><%= prog.feitas %> de <%= prog.total %> etapas concluídas</small></p>
 </section>

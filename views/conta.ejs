@@ -11,6 +11,7 @@
     <input type="hidden" name="_csrf" value="<%= csrf %>">
     <label>Nome <input name="nome" value="<%= user.name %>" required></label>
     <fieldset><legend>Alertas por WhatsApp</legend>
+      <% if (user.plano === 'gratis') { %><div class="flash aviso">O plano Grátis não inclui alertas por WhatsApp. Você continua recebendo os alertas por e-mail. <a href="/planos">Ver planos</a></div><% } %>
       <label>WhatsApp <input name="whatsapp" value="<%= user.whatsapp ? '+' + user.whatsapp : '' %>" placeholder="(11) 98888-7777" inputmode="tel"></label>
       <label class="check"><input type="checkbox" name="alerta_whatsapp" value="1" <%= user.alerta_whatsapp ? 'checked' : '' %>> Avisar-me de novas oportunidades</label>
       <label>Avisar quando a aderência for
@@ -21,6 +22,18 @@
       <small class="muted">Você recebe uma mensagem por oportunidade nova, ainda aberta, com o link para abri-la no app.</small>
     </fieldset>
     <button class="btn sec">Salvar</button>
+  </form>
+  <% } %>
+  <h2 id="cnpjs">CNPJs em que estou habilitado</h2>
+  <p class="muted"><small>Ao acompanhar um edital, você escolhe por qual destes CNPJs a empresa vai participar. O administrador da empresa também pode alterar esta lista em Usuários.</small></p>
+  <% if (!cnpjs.length) { %><p class="muted">A empresa ainda não tem CNPJs cadastrados.</p><% } else { %>
+  <form method="post" action="/conta/cnpjs" class="form equipes-form cnpjs-form">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <% for (const c of cnpjs) { %>
+      <label class="check"><input type="checkbox" name="cnpj" value="<%= c.id %>" <%= c.habilitado ? 'checked' : '' %>> <%= formatarCnpj(c.cnpj) %><%= c.razao_social ? ' · ' + c.razao_social : '' %></label>
+    <% } %>
+    <small class="equipes-status" aria-live="polite"></small>
+    <noscript><button class="btn sec">Salvar CNPJs</button></noscript>
   </form>
   <% } %>
   <h2>Alterar senha</h2>
@@ -34,4 +47,5 @@
     <button class="btn">Alterar senha</button>
   </form>
 </section>
+<script src="/static/equipes.js" defer></script>
 <%- include('partials/footer') %>
