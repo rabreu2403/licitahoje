@@ -64,9 +64,12 @@ const equipesDoForm = (b) => {
 router.post('/empresa/usuarios/:id/equipes', requireCompanyAdmin, async (req, res, next) => {
   try {
     const u = await alvo(req);
-    if (!u) return res.status(404).end();
+    const viaFetch = req.get('x-requested-with') === 'fetch';
+    if (!u) return viaFetch ? res.status(404).json({ ok: false, mensagem: 'Usuário não encontrado.' }) : res.status(404).end();
     const eq = equipesDoForm(req.body);
     await db.query('UPDATE users SET equipe_analise=$2, equipe_juridica=$3, gerente_bid=$4 WHERE id=$1', [u.id, eq.analise, eq.juridica, eq.gerente]);
+    // A tela de usuários salva cada caixa na hora (public/equipes.js), sem recarregar a página.
+    if (viaFetch) return res.json({ ok: true, mensagem: 'Salvo' });
     flash(req, 'ok', `Equipes de ${u.name} atualizadas.`);
     res.redirect('/empresa/usuarios');
   } catch (e) { next(e); }
