@@ -70,9 +70,9 @@ router.post('/cadastro', async (req, res, next) => {
     const userId = await db.tx(async (c) => {
       const { rows: [{ n }] } = await c.query('SELECT count(*)::int AS n FROM users');
       const { rows: [comp] } = await c.query(
-        `INSERT INTO companies (name, palavras_chave, licitante_classificacoes, licitante_esferas, licitante_administracoes)
-         VALUES ($1, $2, $3, $4, $5) RETURNING id`,
-        [v.empresa, perfil.parsePalavras(v.produtos), v.licitante.classificacoes, v.licitante.esferas, v.licitante.administracoes]);
+        `INSERT INTO companies (name, palavras_chave, licitante_classificacoes, licitante_esferas, licitante_administracoes, licitante_modalidades)
+         VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+        [v.empresa, perfil.parsePalavras(v.produtos), v.licitante.classificacoes, v.licitante.esferas, v.licitante.administracoes, v.licitante.modalidades]);
       for (const cnpj of cnpjs) await c.query('INSERT INTO empresa_cnpjs (company_id, cnpj) VALUES ($1, $2)', [comp.id, cnpj]);
       // O primeiro usuário da instalação também vira administrador da plataforma.
       const plat = n === 0 || config.platformAdmins.includes(v.email);

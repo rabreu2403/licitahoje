@@ -77,10 +77,10 @@ router.get('/licitacoes', requireLogin, async (req, res, next) => {
     );
     const ultimaSync = (await db.query("SELECT max(finished_at) AS t FROM sync_runs WHERE status='ok'")).rows[0].t;
     const { rows: [emp] } = await db.query(
-      'SELECT ufs_interesse, licitante_esferas, licitante_classificacoes, licitante_administracoes FROM companies WHERE id=$1', [req.user.company_id]);
+      'SELECT ufs_interesse, licitante_esferas, licitante_classificacoes, licitante_administracoes, licitante_modalidades FROM companies WHERE id=$1', [req.user.company_id]);
     // Os filtros mostram só as opções marcadas no perfil da empresa (perfil vazio = todas as opções).
     const doPerfil = {
-      uf: emp?.ufs_interesse || [], esfera: emp?.licitante_esferas || [],
+      uf: emp?.ufs_interesse || [], modalidade: emp?.licitante_modalidades || [], esfera: emp?.licitante_esferas || [],
       classificacao: emp?.licitante_classificacoes || [], administracao: emp?.licitante_administracoes || [],
     };
     const limitar = (nome, opcoes) => {

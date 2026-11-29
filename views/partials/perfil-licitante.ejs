@@ -1,4 +1,4 @@
-<%# Preferências do perfil do licitante. sel = { classificacoes, esferas, administracoes } %>
+<%# Preferências do perfil do licitante. sel = { classificacoes, esferas, administracoes, modalidades } %>
 <p class="muted"><small>Escolha de quais tipos de órgão a empresa quer participar. Nada marcado em um grupo = todos. Licitações de órgãos fora do perfil recebem nota 1 e não geram alerta.</small></p>
 <div class="lado3">
   <div><strong>Classificação jurídica</strong>
@@ -7,6 +7,10 @@
     <div class="chips col"><% for (const v of LICITANTE.ESFERAS) { %><label class="chip"><input type="checkbox" name="lic_esfera" value="<%= v %>" <%= (sel.esferas || []).includes(v) ? 'checked' : '' %>> <%= v %></label><% } %></div></div>
   <div><strong>Administração pública</strong>
     <div class="chips col"><% for (const v of LICITANTE.ADMINISTRACOES) { %><label class="chip"><input type="checkbox" name="lic_administracao" value="<%= v %>" <%= (sel.administracoes || []).includes(v) ? 'checked' : '' %>> <%= v %></label><% } %></div></div>
+</div>
+<div><strong>Modalidades de interesse</strong>
+  <p class="muted"><small>Nada marcado = todas. Na busca de editais, o filtro de modalidade mostra só as marcadas aqui.</small></p>
+  <div class="chips"><% for (const [v, t] of Object.entries(LICITANTE.MODALIDADES)) { %><label class="chip"><input type="checkbox" name="lic_modalidade" value="<%= v %>" <%= (sel.modalidades || []).map(String).includes(v) ? 'checked' : '' %>> <%= t %></label><% } %></div>
 </div>
 <details><summary class="muted"><small>Exemplos</small></summary>
   <table class="tabela"><thead><tr><th>Instituição</th><th>Classificação jurídica</th><th>Esfera</th><th>Administração</th></tr></thead><tbody>

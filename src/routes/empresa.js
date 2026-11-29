@@ -284,8 +284,8 @@ router.post('/empresa/perfil/combinacoes', async (req, res, next) => {
 router.post('/empresa/perfil/licitante', async (req, res, next) => {
   try {
     const p = require('../licitante').prefsDoForm(req.body);
-    await db.query('UPDATE companies SET licitante_classificacoes=$2, licitante_esferas=$3, licitante_administracoes=$4 WHERE id=$1',
-      [req.user.company_id, p.classificacoes, p.esferas, p.administracoes]);
+    await db.query('UPDATE companies SET licitante_classificacoes=$2, licitante_esferas=$3, licitante_administracoes=$4, licitante_modalidades=$5 WHERE id=$1',
+      [req.user.company_id, p.classificacoes, p.esferas, p.administracoes, p.modalidades]);
     recalcular(req.user.company_id);
     flash(req, 'ok', 'Perfil do licitante atualizado. As notas de aderência estão sendo recalculadas.');
     res.redirect('/empresa/perfil#licitante');

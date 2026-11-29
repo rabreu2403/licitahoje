@@ -27,7 +27,7 @@ app.use(session({
   cookie: { httpOnly: true, sameSite: 'lax', secure: config.isProd, maxAge: 1000 * 60 * 60 * 24 * 7 },
 }));
 const licitante = require('./licitante');
-const LICITANTE = { CLASSIFICACOES: licitante.CLASSIFICACOES, ESFERAS: licitante.ESFERAS, ADMINISTRACOES: licitante.ADMINISTRACOES, rotulo: licitante.rotulo };
+const LICITANTE = { CLASSIFICACOES: licitante.CLASSIFICACOES, ESFERAS: licitante.ESFERAS, ADMINISTRACOES: licitante.ADMINISTRACOES, rotulo: licitante.rotulo, MODALIDADES: require('./sources/modalidades').MODALIDADES };
 app.use((req, res, next) => { Object.assign(res.locals, fmt, { allowSignup: config.allowSignup, LICITANTE }); next(); });
 app.use(csrf);
 app.use(flashLocals);
