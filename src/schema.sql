@@ -553,3 +553,15 @@ ALTER TABLE companies ADD COLUMN IF NOT EXISTS assistente_revisao_em TIMESTAMPTZ
 -- Assinatura: plano atual da empresa (por enquanto todas começam no plano Grátis; ver src/planos.js).
 ALTER TABLE companies ADD COLUMN IF NOT EXISTS plano TEXT NOT NULL DEFAULT 'gratis';
 ALTER TABLE companies ADD COLUMN IF NOT EXISTS plano_desde TIMESTAMPTZ NOT NULL DEFAULT now();
+
+-- Horas de suporte (especialista em licitação e equipe jurídica, por videochamada).
+-- Cada linha é um crédito (pacote comprado, horas > 0) ou um consumo (horas < 0). Saldo = soma.
+CREATE TABLE IF NOT EXISTS horas_suporte (
+  id          SERIAL PRIMARY KEY,
+  company_id  INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  horas       NUMERIC(6,2) NOT NULL CHECK (horas <> 0),
+  descricao   TEXT NOT NULL,
+  created_by  INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS horas_suporte_company_idx ON horas_suporte (company_id, created_at DESC);

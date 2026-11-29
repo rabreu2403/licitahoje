@@ -271,3 +271,10 @@ test('planos: só o Grátis está disponível; pagos com preço mensal', () => {
   assert.deepStrictEqual(planos.PLANOS.filter((p) => !p.disponivel).map((p) => [p.nome, p.precoMensal]), [['Essencial', 49], ['Profissional', 99], ['Empresarial', 199]]);
   assert.strictEqual(planos.plano('inexistente').id, 'gratis');
 });
+test('planos: Grátis sem WhatsApp, pacotes de horas de R$ 400/h a R$ 200/h', () => {
+  assert.strictEqual(planos.temAlertaWhatsapp('gratis'), false);
+  assert.strictEqual(planos.temAlertaWhatsapp('essencial'), true);
+  const p = planos.PACOTES_HORAS;
+  assert.deepStrictEqual([p[0].horas, p[0].precoHora, p.at(-1).horas, p.at(-1).precoHora], [3, 400, 50, 200]);
+  assert.strictEqual(p.at(-1).total, 10000);
+});

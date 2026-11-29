@@ -1,12 +1,34 @@
 <%- include('partials/header', { titulo: 'Empresas' }) %>
 <h1>Plataforma</h1>
 <%- include('partials/plataforma-nav') %>
+<p class="muted">Plano e saldo de horas de suporte (especialista e jurídico) de cada empresa. Lance um <strong>crédito</strong> quando a empresa comprar um pacote e um <strong>consumo</strong> depois de cada videochamada.</p>
+<div class="rolar">
 <table class="tabela">
-  <thead><tr><th>Empresa</th><th>Administrador</th><th>Usuários</th><th>CNPJs</th><th>Cadastro</th></tr></thead>
+  <thead><tr><th>Empresa</th><th>Administrador</th><th>Usuários</th><th>CNPJs</th><th>Cadastro</th><th>Plano</th><th>Horas</th></tr></thead>
   <tbody>
   <% for (const e of empresas) { %>
-    <tr><td><%= e.name %></td><td><%= e.admin_email || '—' %></td><td><%= e.usuarios %></td><td><%= e.cnpjs %></td><td><%= data(e.created_at) %></td></tr>
+    <tr>
+      <td><%= e.name %></td><td><%= e.admin_email || '—' %></td><td><%= e.usuarios %></td><td><%= e.cnpjs %></td><td><%= data(e.created_at) %></td>
+      <td>
+        <form method="post" action="/plataforma/empresas/<%= e.id %>/plano" class="linha-form">
+          <input type="hidden" name="_csrf" value="<%= csrf %>">
+          <select name="plano"><% for (const p of PLANOS) { %><option value="<%= p.id %>" <%= e.plano === p.id ? 'selected' : '' %>><%= p.nome %></option><% } %></select>
+          <button class="btn pequeno sec">Salvar</button>
+        </form>
+      </td>
+      <td>
+        <strong><%= String(e.saldo_horas).replace('.', ',') %> h</strong>
+        <form method="post" action="/plataforma/empresas/<%= e.id %>/horas" class="linha-form">
+          <input type="hidden" name="_csrf" value="<%= csrf %>">
+          <select name="tipo"><option value="credito">Crédito</option><option value="consumo">Consumo</option></select>
+          <input name="horas" inputmode="decimal" placeholder="h" size="3" required>
+          <input name="descricao" placeholder="Descrição (ex.: pacote 10h)">
+          <button class="btn pequeno sec">Lançar</button>
+        </form>
+      </td>
+    </tr>
   <% } %>
   </tbody>
 </table>
+</div>
 <%- include('partials/footer') %>

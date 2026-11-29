@@ -479,3 +479,15 @@ body.tela-dividida { display: grid; grid-template-columns: 1fr 1fr; min-height: 
 .plano li { margin-bottom: .25rem; }
 .plano-acao { display: grid; gap: .3rem; justify-items: start; }
 .plano.destaque { color: var(--txt); }
+
+.horas { margin: 1rem 0 2rem; }
+.horas h2 { font-family: var(--serif); font-weight: 400; font-size: 1.8rem; margin-bottom: .3rem; }
+.saldo-horas { background: var(--card); border: 1px solid var(--borda); border-radius: 10px; padding: .6rem .9rem; display: inline-block; }
+.pacotes { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .8rem; margin: 1rem 0 1.5rem; }
+.pacote { background: var(--card); border: 1px solid var(--borda); border-radius: var(--raio); padding: 1rem; }
+.pacote h3 { margin: 0 0 .2rem; }
+.pacote .preco { margin: 0; } .pacote .preco strong { font-size: 1.3rem; } .pacote .preco small { color: var(--muted); }
+.pacote .muted { margin: .1rem 0 .6rem; }
+.rolar { overflow-x: auto; }
+.linha-form { display: flex; gap: .3rem; flex-wrap: wrap; align-items: center; margin-top: .3rem; }
+.linha-form input, .linha-form select { width: auto; padding: .3rem .4rem; font-size: .85rem; }

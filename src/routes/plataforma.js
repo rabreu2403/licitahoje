@@ -234,9 +234,46 @@ router.get('/plataforma/empresas', async (req, res, next) => {
       SELECT c.id, c.name, c.created_at,
              (SELECT count(*)::int FROM users u WHERE u.company_id = c.id) AS usuarios,
              (SELECT u.email FROM users u WHERE u.company_id = c.id AND u.role = 'admin') AS admin_email,
-             (SELECT count(*)::int FROM empresa_cnpjs e WHERE e.company_id = c.id) AS cnpjs
+             (SELECT count(*)::int FROM empresa_cnpjs e WHERE e.company_id = c.id) AS cnpjs,
+             c.plano,
+             (SELECT coalesce(sum(h.horas), 0)::float FROM horas_suporte h WHERE h.company_id = c.id) AS saldo_horas
         FROM companies c ORDER BY c.created_at DESC`);
-    res.render('empresas', { empresas: rows });
+    const { PLANOS } = require('../planos');
+    res.render('empresas', { empresas: rows, PLANOS });
+  } catch (e) { next(e); }
+});
+
+// Plano da empresa (por enquanto só o administrador da plataforma muda; ainda não há cobrança).
+router.post('/plataforma/empresas/:id/plano', async (req, res, next) => {
+  try {
+    const { PLANOS } = require('../planos');
+    const p = PLANOS.find((x) => x.id === req.body.plano);
+    if (!p) { flash(req, 'erro', 'Plano inválido.'); return res.redirect('/plataforma/empresas'); }
+    await db.query('UPDATE companies SET plano = $2, plano_desde = now() WHERE id = $1 AND plano IS DISTINCT FROM $2', [req.params.id, p.id]);
+    flash(req, 'ok', `Plano alterado para ${p.nome}.`);
+    res.redirect('/plataforma/empresas');
+  } catch (e) { next(e); }
+});
+
+// Horas de suporte: lança um crédito (pacote comprado) ou um consumo (videochamada realizada).
+router.post('/plataforma/empresas/:id/horas', async (req, res, next) => {
+  try {
+    const horas = Number(String(req.body.horas || '').replace(',', '.'));
+    const tipo = req.body.tipo === 'consumo' ? 'consumo' : 'credito';
+    const descricao = String(req.body.descricao || '').trim().slice(0, 300) || (tipo === 'consumo' ? 'Videochamada de suporte' : 'Pacote de horas');
+    if (!(horas > 0) || horas > 1000 || Math.round(horas * 4) !== horas * 4) {
+      flash(req, 'erro', 'Informe as horas em múltiplos de 15 minutos (ex.: 1 ou 1,5).');
+      return res.redirect('/plataforma/empresas');
+    }
+    const { rows: [s] } = await db.query('SELECT coalesce(sum(horas), 0)::float AS saldo FROM horas_suporte WHERE company_id = $1', [req.params.id]);
+    if (tipo === 'consumo' && horas > s.saldo) {
+      flash(req, 'erro', `Saldo insuficiente: a empresa tem ${String(s.saldo).replace('.', ',')} h.`);
+      return res.redirect('/plataforma/empresas');
+    }
+    await db.query('INSERT INTO horas_suporte (company_id, horas, descricao, created_by) VALUES ($1, $2, $3, $4)',
+      [req.params.id, tipo === 'consumo' ? -horas : horas, descricao, req.user.id]);
+    flash(req, 'ok', tipo === 'consumo' ? `${String(horas).replace('.', ',')} h descontadas do saldo.` : `${String(horas).replace('.', ',')} h creditadas.`);
+    res.redirect('/plataforma/empresas');
   } catch (e) { next(e); }
 });
 
