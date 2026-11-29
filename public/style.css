@@ -222,3 +222,5 @@ details.multi .opcoes.a-direita { left: auto; right: 0; }
 .equipes-form .check, .equipes-check .check { display: flex; gap: .3rem; align-items: center; font-weight: 400; }
 .equipes-form input, .equipes-check input { width: auto; }
 @media (max-width: 760px) { .equipe-bid { grid-template-columns: 1fr; } }
+
+[hidden] { display: none !important; }
