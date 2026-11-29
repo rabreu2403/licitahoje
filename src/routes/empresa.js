@@ -216,11 +216,21 @@ router.post('/empresa/perfil/excluidas/remover', async (req, res, next) => {
     // As marcações "sem relevância" que excluíram esta palavra também são desfeitas; senão o próprio
     // edital (e os parecidos com ele) continuariam com nota 1 mesmo sem a palavra.
     const d = await aprendizado.desfazer(req.user.company_id, { palavra });
-    const pronto = await aprendizado.recalcularAgora(req.user.company_id);
-    const extra = d.marcacoes.length ? ` Também foram desfeitas ${new Set(d.marcacoes.map((m) => m.licitacao_id)).size} marcação(ões) "sem relevância" feitas com ela.` : '';
+    const editais = [...new Set(d.marcacoes.map((m) => Number(m.licitacao_id)))];
+    const extra = editais.length ? ` Também foram desfeitas ${editais.length} marcação(ões) "sem relevância" feitas com ela.` : '';
+    if (req.get('x-requested-with') === 'fetch') {
+      // Tela do perfil (JS): a palavra some na hora e o recálculo das notas segue em segundo plano.
+      recalcular(req.user.company_id);
+      return res.json({ ok: true, editais, mensagem: `"${palavra}" não é mais palavra excluída.${extra} As notas estão sendo recalculadas; em instantes os editais com esta palavra voltam às listas.` });
+    }
+    // Sem JS: espera um pouco o recálculo, mas não segura a tela.
+    const pronto = await aprendizado.recalcularAgora(req.user.company_id, 3000);
     flash(req, 'ok', `"${palavra}" não é mais palavra excluída.${extra} ${pronto ? 'Notas recalculadas: os editais com esta palavra voltaram.' : 'As notas estão sendo recalculadas (pode levar alguns instantes).'}`);
     res.redirect('/empresa/perfil#excluidas');
-  } catch (e) { next(e); }
+  } catch (e) {
+    if (req.get('x-requested-with') === 'fetch') { console.error('[excluidas]', e.message); return res.status(500).json({ ok: false, mensagem: 'Não foi possível remover a palavra. Tente de novo.' }); }
+    next(e);
+  }
 });
 
 router.post('/empresa/perfil/especiais', async (req, res, next) => {
