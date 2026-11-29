@@ -56,4 +56,24 @@ async function recalcularAgora(companyId, ms = 20000) {
   return terminou;
 }
 
-module.exports = { desfazer, recalcularAgora };
+/** Entradas do histórico (seção "marcados") para marcações desfeitas: uma por edital. */
+async function entradasDesfeitas(marcacoes, motivo) {
+  if (!marcacoes || !marcacoes.length) return [];
+  const lics = [...new Set(marcacoes.map((m) => Number(m.licitacao_id)))];
+  const { rows: ls } = await db.query('SELECT id, objeto FROM licitacoes WHERE id = ANY($1::bigint[])', [lics]);
+  const { rows: cs } = await db.query('SELECT id, coalesce(razao_social, cnpj) AS nome FROM empresa_cnpjs WHERE id = ANY($1::int[])',
+    [[...new Set(marcacoes.map((m) => m.cnpj_id))]]);
+  const obj = new Map(ls.map((l) => [Number(l.id), l.objeto]));
+  const nome = new Map(cs.map((c) => [c.id, c.nome]));
+  return lics.map((id) => {
+    const doEdital = marcacoes.filter((m) => Number(m.licitacao_id) === id);
+    const cnpjs = [...new Set(doEdital.map((m) => nome.get(m.cnpj_id)).filter(Boolean))];
+    return {
+      acao: 'excluido', licitacaoId: id,
+      item: String(obj.get(id) || doEdital[0].objeto || `Edital ${id}`).slice(0, 300),
+      detalhe: [motivo, cnpjs.length ? `CNPJ: ${cnpjs.join(', ')}` : ''].filter(Boolean).join(' · '),
+    };
+  });
+}
+
+module.exports = { desfazer, recalcularAgora, entradasDesfeitas };
