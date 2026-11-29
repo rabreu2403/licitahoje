@@ -15,6 +15,8 @@ router.use('/empresa', requireLogin);
 const emailOk = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 const senhaTemporaria = () => crypto.randomBytes(6).toString('base64url');
 const aprendizado = require('../aprendizado');
+const historico = require('../historico');
+const registrar = (req, secao, entradas, q = db) => historico.registrar(q, req.user.company_id, req.user, secao, entradas);
 const recalcular = (companyId) => aderencia.pontuar({ companyId, recalcular: true }).catch((e) => console.error('[aderencia]', e.message));
 
 // ---------- Usuários ----------
@@ -154,19 +156,6 @@ router.get('/empresa/perfil', async (req, res, next) => {
       ...(empresa.palavras_excluir || []).map((palavra) => ({ palavra })),
       ...cnpjs.flatMap((c) => (c.palavras_excluir || []).map((palavra) => ({ palavra, cnpjId: c.id, cnpj: c.razao_social || perfil.formatarCnpj(c.cnpj) }))),
     ];
-    // Quem incluiu cada palavra e quando. Palavras antigas (sem registro) usam a marcação "sem relevância" mais antiga que a trouxe.
-    const { rows: autoria } = await db.query(
-      `SELECT a.palavra, a.criado_em, u.name AS autor FROM palavras_excluidas_autoria a
-         LEFT JOIN users u ON u.id = a.user_id WHERE a.company_id = $1`, [req.user.company_id]);
-    const { rows: deMarcacoes } = await db.query(
-      `SELECT DISTINCT ON (lower(x)) lower(x) AS palavra, i.criado_em, u.name AS autor
-         FROM irrelevantes i CROSS JOIN unnest(i.excluir) AS x LEFT JOIN users u ON u.id = i.user_id
-        WHERE i.company_id = $1 ORDER BY lower(x), i.criado_em`, [req.user.company_id]);
-    const quem = new Map([...deMarcacoes, ...autoria].map((a) => [a.palavra, a]));
-    for (const x of excluidas) {
-      const a = !x.cnpjId && quem.get(String(x.palavra).toLowerCase());
-      if (a) { x.autor = a.autor; x.criado_em = a.criado_em; }
-    }
     for (const x of excluidas.slice(0, 100)) {
       const q = prefixQuery(tokens(x.palavra), '&');
       x.qtd = q ? (await db.query("SELECT count(*)::int AS n FROM licitacoes WHERE busca_simples @@ to_tsquery('simple', $1)", [q])).rows[0].n : null;
@@ -203,8 +192,12 @@ router.post('/empresa/perfil/palavras', async (req, res, next) => {
   try {
     const { UFS } = require('../sources/modalidades');
     const ufs = [].concat(req.body.ufs || []).filter((u) => UFS.includes(u));
+    const { rows: [antes] } = await db.query('SELECT palavras_chave, ufs_interesse FROM companies WHERE id=$1', [req.user.company_id]);
+    const palavras = perfil.parsePalavras(req.body.palavras_chave);
+    await registrar(req, 'palavras', historico.diferencas(antes.palavras_chave, palavras));
+    await registrar(req, 'ufs', historico.diferencas(antes.ufs_interesse, ufs, 'UF '));
     await db.query('UPDATE companies SET palavras_chave=$2, ufs_interesse=$3 WHERE id=$1',
-      [req.user.company_id, perfil.parsePalavras(req.body.palavras_chave), ufs]);
+      [req.user.company_id, palavras, ufs]);
     recalcular(req.user.company_id);
     flash(req, 'ok', 'Perfil de busca atualizado. As notas de aderência estão sendo recalculadas.');
     res.redirect('/empresa/perfil');
@@ -216,6 +209,9 @@ router.post('/empresa/perfil/excluidas', async (req, res, next) => {
   try {
     const novas = perfil.parsePalavras(req.body.palavras).map((s) => s.toLowerCase());
     if (novas.length) {
+      const { rows: [antes] } = await db.query('SELECT palavras_excluir FROM companies WHERE id=$1', [req.user.company_id]);
+      const ja = new Set((antes.palavras_excluir || []).map((y) => y.toLowerCase()));
+      await registrar(req, 'excluidas', [...new Set(novas)].filter((x) => !ja.has(x)).map((item) => ({ acao: 'incluido', item })));
       await db.query(
         `UPDATE companies SET palavras_excluir = palavras_excluir || ARRAY(
            SELECT x FROM unnest($2::text[]) AS x WHERE lower(x) <> ALL (SELECT lower(y) FROM unnest(palavras_excluir) AS y))
@@ -246,6 +242,13 @@ router.post('/empresa/perfil/excluidas/remover', async (req, res, next) => {
     // edital (e os parecidos com ele) continuariam com nota 1 mesmo sem a palavra.
     const d = await aprendizado.desfazer(req.user.company_id, { palavra });
     const editais = [...new Set(d.marcacoes.map((m) => Number(m.licitacao_id)))];
+    let doCnpj = '';
+    if (cnpjId) {
+      const { rows: [k] } = await db.query('SELECT cnpj, razao_social FROM empresa_cnpjs WHERE id=$1 AND company_id=$2', [cnpjId, req.user.company_id]);
+      doCnpj = k ? `só para ${k.razao_social || perfil.formatarCnpj(k.cnpj)}` : '';
+    }
+    await registrar(req, 'excluidas', [{ acao: 'excluido', item: palavra, detalhe: doCnpj || null }]);
+    await registrar(req, 'marcados', await aprendizado.entradasDesfeitas(d.marcacoes, `desfeita ao remover a palavra excluída "${palavra}"`));
     const extra = editais.length ? ` Também foram desfeitas ${editais.length} marcação(ões) "sem relevância" feitas com ela.` : '';
     if (req.get('x-requested-with') === 'fetch') {
       // Tela do perfil (JS): a palavra some na hora e o recálculo das notas segue em segundo plano.
@@ -264,7 +267,10 @@ router.post('/empresa/perfil/excluidas/remover', async (req, res, next) => {
 
 router.post('/empresa/perfil/especiais', async (req, res, next) => {
   try {
-    await db.query('UPDATE companies SET palavras_especiais=$2 WHERE id=$1', [req.user.company_id, perfil.parsePalavras(req.body.palavras_especiais)]);
+    const novas = perfil.parsePalavras(req.body.palavras_especiais);
+    const { rows: [antes] } = await db.query('SELECT palavras_especiais FROM companies WHERE id=$1', [req.user.company_id]);
+    await registrar(req, 'especiais', historico.diferencas(antes.palavras_especiais, novas));
+    await db.query('UPDATE companies SET palavras_especiais=$2 WHERE id=$1', [req.user.company_id, novas]);
     recalcular(req.user.company_id);
     flash(req, 'ok', 'Palavras especiais salvas. As notas de aderência estão sendo recalculadas.');
     res.redirect('/empresa/perfil#especiais');
@@ -274,6 +280,8 @@ router.post('/empresa/perfil/especiais', async (req, res, next) => {
 router.post('/empresa/perfil/combinacoes', async (req, res, next) => {
   try {
     const linhas = aderencia.parseCombinacoes(req.body.palavras_combinadas);
+    const { rows: [antes] } = await db.query('SELECT palavras_combinadas FROM companies WHERE id=$1', [req.user.company_id]);
+    await registrar(req, 'combinacoes', historico.diferencas(antes.palavras_combinadas, linhas));
     await db.query('UPDATE companies SET palavras_combinadas=$2 WHERE id=$1', [req.user.company_id, linhas]);
     const pronto = await require('../aprendizado').recalcularAgora(req.user.company_id);
     flash(req, 'ok', `${linhas.length} combinação(ões) salva(s). ${pronto ? 'Notas recalculadas.' : 'As notas estão sendo recalculadas.'}`);
@@ -284,6 +292,16 @@ router.post('/empresa/perfil/combinacoes', async (req, res, next) => {
 router.post('/empresa/perfil/licitante', async (req, res, next) => {
   try {
     const p = require('../licitante').prefsDoForm(req.body);
+    const { rows: [antes] } = await db.query(
+      'SELECT licitante_classificacoes, licitante_esferas, licitante_administracoes, licitante_modalidades FROM companies WHERE id=$1', [req.user.company_id]);
+    const { MODALIDADES } = require('../sources/modalidades');
+    const nomeMod = (l) => (l || []).map((m) => MODALIDADES[m] || String(m));
+    await registrar(req, 'licitante', [
+      ...historico.diferencas(antes.licitante_classificacoes, p.classificacoes, 'Classificação jurídica: '),
+      ...historico.diferencas(antes.licitante_esferas, p.esferas, 'Esfera: '),
+      ...historico.diferencas(antes.licitante_administracoes, p.administracoes, 'Administração pública: '),
+      ...historico.diferencas(nomeMod(antes.licitante_modalidades), nomeMod(p.modalidades), 'Modalidade: '),
+    ]);
     await db.query('UPDATE companies SET licitante_classificacoes=$2, licitante_esferas=$3, licitante_administracoes=$4, licitante_modalidades=$5 WHERE id=$1',
       [req.user.company_id, p.classificacoes, p.esferas, p.administracoes, p.modalidades]);
     recalcular(req.user.company_id);
@@ -295,7 +313,14 @@ router.post('/empresa/perfil/licitante', async (req, res, next) => {
 router.post('/empresa/perfil/sugestoes', async (req, res, next) => {
   try {
     const escolhidas = [].concat(req.body.sugestao || []).map(String);
-    if (escolhidas.length) { await perfil.mesclarPalavras(req.user.company_id, escolhidas); recalcular(req.user.company_id); }
+    if (escolhidas.length) {
+      const { rows: [antes] } = await db.query('SELECT palavras_chave FROM companies WHERE id=$1', [req.user.company_id]);
+      await perfil.mesclarPalavras(req.user.company_id, escolhidas);
+      const { rows: [depois] } = await db.query('SELECT palavras_chave FROM companies WHERE id=$1', [req.user.company_id]);
+      await registrar(req, 'palavras', historico.diferencas(antes.palavras_chave, depois.palavras_chave)
+        .map((e) => ({ ...e, detalhe: 'sugestão dos CNAEs' })));
+      recalcular(req.user.company_id);
+    }
     flash(req, 'ok', `${escolhidas.length} palavra(s) adicionada(s) ao perfil.`);
     res.redirect('/empresa/perfil');
   } catch (e) { next(e); }
@@ -305,7 +330,14 @@ router.post('/empresa/cnpjs', requireCompanyAdmin, async (req, res, next) => {
   try {
     const lista = perfil.extrairCnpjs(req.body.cnpjs);
     if (!lista.length) { flash(req, 'erro', 'Nenhum CNPJ encontrado no texto.'); return res.redirect('/empresa/perfil'); }
+    const { rows: ja } = await db.query('SELECT cnpj FROM empresa_cnpjs WHERE company_id=$1', [req.user.company_id]);
     const r = await perfil.adicionarCnpjs(req.user.company_id, lista);
+    const existentes = new Set(ja.map((k) => k.cnpj));
+    const novos = [...new Set(lista.filter(perfil.cnpjValido))].filter((k) => !existentes.has(k));
+    if (novos.length) {
+      const { rows: dados } = await db.query('SELECT cnpj, razao_social FROM empresa_cnpjs WHERE company_id=$1 AND cnpj = ANY($2::text[])', [req.user.company_id, novos]);
+      await registrar(req, 'cnpjs', dados.map((k) => ({ acao: 'incluido', item: perfil.formatarCnpj(k.cnpj), detalhe: k.razao_social })));
+    }
     if (r.invalidos.length) flash(req, 'erro', `CNPJ(s) inválido(s): ${r.invalidos.map(perfil.formatarCnpj).join(', ')}`);
     if (r.adicionados) flash(req, 'ok', `${r.adicionados} CNPJ(s) adicionado(s); ${r.consultados} consultado(s) na Receita.`);
     res.redirect('/empresa/perfil');
@@ -325,9 +357,24 @@ router.post('/empresa/cnpjs/:id/atualizar', requireCompanyAdmin, async (req, res
 
 router.post('/empresa/cnpjs/:id/excluir', requireCompanyAdmin, async (req, res, next) => {
   try {
-    await db.query('DELETE FROM empresa_cnpjs WHERE id=$1 AND company_id=$2', [Number(req.params.id), req.user.company_id]);
+    const { rows: [k] } = await db.query('DELETE FROM empresa_cnpjs WHERE id=$1 AND company_id=$2 RETURNING cnpj, razao_social', [Number(req.params.id), req.user.company_id]);
+    if (k) await registrar(req, 'cnpjs', [{ acao: 'excluido', item: perfil.formatarCnpj(k.cnpj), detalhe: k.razao_social }]);
     flash(req, 'ok', 'CNPJ removido.');
     res.redirect('/empresa/perfil');
+  } catch (e) { next(e); }
+});
+
+const nomeCnpj = (c) => `${perfil.formatarCnpj(c.cnpj)}${c.razao_social ? ` · ${c.razao_social}` : ''}`;
+
+// ---------- Histórico de modificação de cada caixa do Perfil ----------
+router.get('/empresa/perfil/historico/:secao', async (req, res, next) => {
+  try {
+    const secao = req.params.secao;
+    if (!historico.SECOES[secao]) return res.redirect('/empresa/perfil');
+    const itens = await historico.listar(req.user.company_id, secao);
+    const dados = { secao, titulo: historico.SECOES[secao], itens, ACOES: historico.ACOES, parcial: req.query.parcial === '1' };
+    if (dados.parcial) return res.render('partials/historico', dados);
+    res.render('historico', dados);
   } catch (e) { next(e); }
 });
 
@@ -387,8 +434,17 @@ router.post('/empresa/cnpjs/:id/categorias', async (req, res, next) => {
   try {
     const c = await cnpjDaEmpresa(req);
     if (!c) return res.redirect('/empresa/perfil');
+    const { rows: catAntes } = await db.query('SELECT tipo, codigo FROM cnpj_categorias WHERE cnpj_id=$1', [c.id]);
     const n = await catalogo.adicionarCategorias(c.id, [].concat(req.body.cat || []));
     const termos = [].concat(req.body.termo || []).map(String).filter(Boolean);
+    const tinha = new Set(catAntes.map((k) => `${k.tipo}|${k.codigo}`));
+    const { rows: catDepois } = await db.query('SELECT tipo, codigo, nome FROM cnpj_categorias WHERE cnpj_id=$1', [c.id]);
+    await registrar(req, 'cnpjs', [
+      ...catDepois.filter((k) => !tinha.has(`${k.tipo}|${k.codigo}`))
+        .map((k) => ({ acao: 'modificado', item: nomeCnpj(c), detalhe: `categoria ${k.tipo === 'servico' ? 'CATSER' : 'CATMAT'} incluída: ${k.codigo} ${k.nome}` })),
+      ...historico.diferencas(c.palavras_chave, [...new Map([...(c.palavras_chave || []), ...termos].map((p) => [require('../sources/text').sem(p), p])).values()])
+        .filter((e) => e.acao === 'incluido').map((e) => ({ acao: 'modificado', item: nomeCnpj(c), detalhe: `produto/serviço incluído: ${e.item}` })),
+    ]);
     if (termos.length) {
       const atuais = new Map((c.palavras_chave || []).map((p) => [require('../sources/text').sem(p), p]));
       for (const t of termos) atuais.set(require('../sources/text').sem(t), t);
@@ -404,7 +460,9 @@ router.post('/empresa/cnpjs/:id/categorias/remover', async (req, res, next) => {
   try {
     const c = await cnpjDaEmpresa(req);
     if (!c) return res.redirect('/empresa/perfil');
+    const { rows: [cat] } = await db.query('SELECT tipo, codigo, nome FROM cnpj_categorias WHERE cnpj_id=$1 AND tipo=$2 AND codigo=$3', [c.id, String(req.body.tipo), String(req.body.codigo)]);
     await catalogo.removerCategoria(c.id, String(req.body.tipo), String(req.body.codigo));
+    if (cat) await registrar(req, 'cnpjs', [{ acao: 'modificado', item: nomeCnpj(c), detalhe: `categoria ${cat.tipo === 'servico' ? 'CATSER' : 'CATMAT'} excluída: ${cat.codigo} ${cat.nome}` }]);
     recalcular(req.user.company_id);
     flash(req, 'ok', 'Categoria removida.');
     res.redirect(`/empresa/cnpjs/${c.id}`);
@@ -415,7 +473,10 @@ router.post('/empresa/cnpjs/:id/palavras', async (req, res, next) => {
   try {
     const c = await cnpjDaEmpresa(req);
     if (!c) return res.redirect('/empresa/perfil');
-    await db.query('UPDATE empresa_cnpjs SET palavras_chave=$2, pontuado_ate=NULL WHERE id=$1', [c.id, perfil.parsePalavras(req.body.palavras_chave)]);
+    const novas = perfil.parsePalavras(req.body.palavras_chave);
+    await registrar(req, 'cnpjs', historico.diferencas(c.palavras_chave, novas)
+      .map((e) => ({ acao: 'modificado', item: nomeCnpj(c), detalhe: `produto/serviço ${historico.ACOES[e.acao].toLowerCase()}: ${e.item}${e.detalhe ? ` (${e.detalhe})` : ''}` })));
+    await db.query('UPDATE empresa_cnpjs SET palavras_chave=$2, pontuado_ate=NULL WHERE id=$1', [c.id, novas]);
     recalcular(req.user.company_id);
     flash(req, 'ok', 'Produtos e serviços do CNPJ atualizados. As notas de aderência estão sendo recalculadas.');
     res.redirect(`/empresa/cnpjs/${c.id}`);
@@ -439,7 +500,8 @@ router.post('/empresa/cnpjs/:id/irrelevantes/:lic/remover', async (req, res, nex
   try {
     const c = await cnpjDaEmpresa(req);
     if (!c) return res.redirect('/empresa/perfil');
-    await db.query('DELETE FROM irrelevantes WHERE cnpj_id=$1 AND licitacao_id=$2', [c.id, Number(req.params.lic) || 0]);
+    const { rows: tiradas } = await db.query('DELETE FROM irrelevantes WHERE cnpj_id=$1 AND licitacao_id=$2 RETURNING *', [c.id, Number(req.params.lic) || 0]);
+    await registrar(req, 'marcados', await aprendizado.entradasDesfeitas(tiradas, 'desfeita na página do CNPJ'));
     const pronto = await aprendizado.recalcularAgora(req.user.company_id);
     flash(req, 'ok', `Licitação removida do aprendizado.${pronto ? ' Notas recalculadas.' : ' As notas estão sendo recalculadas.'}`);
     res.redirect(`/empresa/cnpjs/${c.id}#aprendizado`);

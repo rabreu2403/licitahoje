@@ -3,7 +3,7 @@
 <h1>Perfil de oportunidades · <%= empresa.name %></h1>
 <p class="muted">Cada edital recebe uma nota de aderência de 1 (mínima) a 5 (máxima) para cada CNPJ participante, com base nos produtos e serviços do CNPJ (categorias CATMAT/CATSER e palavras-chave). Somente o administrador inclui ou remove CNPJs; qualquer usuário da empresa pode refinar os produtos e serviços.</p>
 
-<section class="card">
+<section class="card" id="cnpjs">
   <h2>CNPJs participantes</h2>
   <% if (pendentes) { %><div class="flash aviso">Consultando CNPJs na Receita Federal… atualize a página em alguns segundos.</div><% } %>
   <% if (!cnpjs.length) { %><p class="muted">Nenhum CNPJ cadastrado.</p><% } %>
@@ -38,6 +38,7 @@
     <button class="btn sec">Adicionar</button>
   </form>
   <% } %>
+  <div class="historico-rodape"><a class="btn preto" href="/empresa/perfil/historico/cnpjs" data-historico>Histórico de modificação</a></div>
 </section>
 
 <% if (sugestoes.length) { %>
@@ -60,6 +61,7 @@
     <textarea name="palavras_especiais" rows="4" placeholder="Ex.: inteligência artificial&#10;data center&#10;ata de registro de preços nacional"><%= (empresa.palavras_especiais || []).join('\n') %></textarea>
     <button class="btn">Salvar palavras especiais</button>
   </form>
+  <div class="historico-rodape"><a class="btn preto" href="/empresa/perfil/historico/especiais" data-historico>Histórico de modificação</a></div>
 </section>
 
 <section class="card" id="combinacoes">
@@ -70,6 +72,7 @@
     <textarea name="palavras_combinadas" rows="4" placeholder="Ex.: switch &amp; gerenciável &amp; PoE&#10;merenda &amp; agricultura familiar&#10;manutenção &amp; ar condicionado &amp; hospital"><%= (empresa.palavras_combinadas || []).join('\n') %></textarea>
     <button class="btn">Salvar combinações</button>
   </form>
+  <div class="historico-rodape"><a class="btn preto" href="/empresa/perfil/historico/combinacoes" data-historico>Histórico de modificação</a></div>
 </section>
 
 <section class="card" id="excluidas">
@@ -81,7 +84,7 @@
   <% for (const x of excluidas) { %>
     <form method="post" action="/empresa/perfil/excluidas/remover" class="chip excluida">
       <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="palavra" value="<%= x.palavra %>"><% if (x.cnpjId) { %><input type="hidden" name="cnpj_id" value="<%= x.cnpjId %>"><% } %>
-      <span><%= x.palavra %><% if (x.cnpj) { %> <small>(só <%= x.cnpj %>)</small><% } %><% if (x.qtd != null) { %> <small title="licitações da base com esta palavra">· <%= x.qtd %></small><% } %><% if (x.criado_em) { %><br><small class="autoria">por <%= x.autor || 'usuário removido' %> em <%= dataHora(x.criado_em) %></small><% } %></span>
+      <span><%= x.palavra %><% if (x.cnpj) { %> <small>(só <%= x.cnpj %>)</small><% } %><% if (x.qtd != null) { %> <small title="licitações da base com esta palavra">· <%= x.qtd %></small><% } %></span>
       <button title="Remover esta exclusão" aria-label="Remover <%= x.palavra %>">✕</button>
     </form>
   <% } %>
@@ -91,6 +94,7 @@
     <input name="palavras" placeholder="Adicionar palavra(s) excluída(s), separadas por vírgula">
     <button class="btn sec">Adicionar</button>
   </form>
+  <div class="historico-rodape"><a class="btn preto" href="/empresa/perfil/historico/excluidas" data-historico>Histórico de modificação</a></div>
 </section>
 
 <section class="card" id="marcados">
@@ -113,9 +117,11 @@
     <% } %></tbody>
   </table>
   <% } %>
+  <div class="historico-rodape"><a class="btn preto" href="/empresa/perfil/historico/marcados" data-historico>Histórico de modificação</a></div>
 </section>
 
 <script src="/static/excluidas.js" defer></script>
+<script src="/static/historico.js" defer></script>
 
 <section class="card" id="licitante">
   <h2>Perfil do licitante</h2>
@@ -124,9 +130,10 @@
     <%- include('partials/perfil-licitante', { sel: { classificacoes: empresa.licitante_classificacoes, esferas: empresa.licitante_esferas, administracoes: empresa.licitante_administracoes, modalidades: empresa.licitante_modalidades } }) %>
     <button class="btn">Salvar perfil do licitante</button>
   </form>
+  <div class="historico-rodape"><a class="btn preto" href="/empresa/perfil/historico/licitante" data-historico>Histórico de modificação</a></div>
 </section>
 
-<section class="card">
+<section class="card" id="palavras">
   <h2>Palavras comuns a todos os CNPJs e UFs</h2>
   <form method="post" action="/empresa/perfil/palavras" class="form">
     <input type="hidden" name="_csrf" value="<%= csrf %>">
@@ -137,5 +144,6 @@
     </fieldset>
     <button class="btn">Salvar</button>
   </form>
+  <div class="historico-rodape"><a class="btn preto" href="/empresa/perfil/historico/palavras" data-historico>Histórico de modificação</a></div>
 </section>
 <%- include('partials/footer') %>

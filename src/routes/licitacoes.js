@@ -315,6 +315,9 @@ router.post('/licitacoes/:id/irrelevante', requireLogin, async (req, res, next) 
     const excluir = lista(req.body.excluir).concat(perfil.parsePalavras(req.body.excluir_outras)).map((s) => s.toLowerCase().slice(0, 80)).slice(0, 20);
     if (!cnpjs.length && !excluir.length) { flash(req, 'erro', 'Escolha pelo menos um CNPJ ou uma palavra para excluir.'); return res.redirect(`/licitacoes/${id}/irrelevante`); }
     const comentario = String(req.body.comentario || '').slice(0, 1000) || null;
+    const historico = require('../historico');
+    const { rows: [antes] } = await db.query('SELECT palavras_excluir FROM companies WHERE id=$1', [req.user.company_id]);
+    const { rows: jaMarcados } = await db.query('SELECT cnpj_id FROM irrelevantes WHERE company_id=$1 AND licitacao_id=$2', [req.user.company_id, id]);
     await db.tx(async (c) => {
       for (const k of cnpjs) {
         await c.query(
@@ -340,6 +343,19 @@ router.post('/licitacoes/:id/irrelevante', requireLogin, async (req, res, next) 
           [req.user.company_id, [...new Set(excluir)], req.user.id, id]);
       }
     });
+    // Histórico do Perfil: o edital marcado e as palavras excluídas novas.
+    if (cnpjs.length) {
+      const { rows: nomes } = await db.query('SELECT coalesce(razao_social, cnpj) AS nome FROM empresa_cnpjs WHERE id = ANY($1::int[]) ORDER BY id', [cnpjs.map((k) => k.id)]);
+      const novo = cnpjs.some((k) => !jaMarcados.some((j) => j.cnpj_id === k.id));
+      await historico.registrar(db, req.user.company_id, req.user, 'marcados', [{
+        acao: novo ? 'incluido' : 'modificado', item: String(l.objeto || `Edital ${id}`).slice(0, 300), licitacaoId: id,
+        detalhe: [`CNPJ: ${nomes.map((n) => n.nome).join(', ')}`, excluir.length ? `palavras excluídas: ${[...new Set(excluir)].join(', ')}` : '',
+          fracos.length ? `não bastam sozinhos: ${fracos.join(', ')}` : '', comentario ? `comentário: ${comentario}` : ''].filter(Boolean).join(' · '),
+      }]);
+    }
+    const ja = new Set((antes.palavras_excluir || []).map((y) => y.toLowerCase()));
+    await historico.registrar(db, req.user.company_id, req.user, 'excluidas', [...new Set(excluir)].filter((x) => !ja.has(x))
+      .map((item) => ({ acao: 'incluido', item, licitacaoId: id, detalhe: 'ao marcar edital como "sem relevância"' })));
     // Recalcula as notas da empresa já com o aprendizado (em segundo plano).
     aderencia.pontuar({ companyId: req.user.company_id, recalcular: true }).catch((e) => console.error('[aderencia]', e.message));
     const partes = ['editais parecidos com este passam a ter nota 1'];
@@ -357,6 +373,10 @@ router.post('/licitacoes/:id/irrelevante/desfazer', requireLogin, async (req, re
     if (!Number.isSafeInteger(id)) return res.redirect('/licitacoes');
     // Desfaz tudo o que esta marcação ensinou: o edital, os termos fracos e as palavras excluídas por ela.
     const d = await require('../aprendizado').desfazer(req.user.company_id, { licitacaoId: id, tirarPalavras: true });
+    const historico = require('../historico');
+    await historico.registrar(db, req.user.company_id, req.user, 'marcados', await require('../aprendizado').entradasDesfeitas(d.marcacoes, 'marcação desfeita'));
+    await historico.registrar(db, req.user.company_id, req.user, 'excluidas',
+      d.palavras.map((item) => ({ acao: 'excluido', item, licitacaoId: id, detalhe: 'ao desfazer a marcação "sem relevância" do edital' })));
     const pronto = await require('../aprendizado').recalcularAgora(req.user.company_id);
     const partes = [];
     if (d.palavras.length) partes.push(`palavras excluídas retiradas: ${d.palavras.map((p) => `"${p}"`).join(', ')}`);

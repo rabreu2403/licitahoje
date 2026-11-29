@@ -190,7 +190,6 @@ details.incluir[open] summary { margin-bottom: .8rem; }
 .caixa-exclusao { border: 1px solid #fecdca; background: #fffbfa; border-radius: 8px; padding: .8rem 1rem; margin: .6rem 0 1rem; }
 .chip.excluida { background: #fee4e2; color: #912018; }
 .chip.excluida button { background: none; border: 0; color: #912018; cursor: pointer; font-weight: 700; padding: 0 0 0 .2rem; }
-.chip.excluida .autoria { color: #b42318; font-weight: 400; opacity: .85; }
 .autoria-marc + .autoria-marc { margin-top: .35rem; }
 /* Lista suspensa com seleção múltipla */
 .campo { display: flex; flex-direction: column; gap: .25rem; font-weight: 500; font-size: .9rem; min-width: 0; }
@@ -231,3 +230,18 @@ details.multi .opcoes.a-direita { left: auto; right: 0; }
 .equipes-status.ok { color: #15803d; }
 .equipes-status.salvando { color: #6b7280; }
 .equipes-status.erro { color: #b91c1c; }
+
+/* Perfil → "Histórico de modificação" */
+.historico-rodape { display: flex; justify-content: flex-end; margin-top: 1rem; }
+.btn.preto { background: #111; color: #fff; }
+.btn.preto:hover { background: #333; }
+.dlg-historico { width: min(900px, calc(100vw - 32px)); max-height: calc(100vh - 64px); border: 0; border-radius: 10px; padding: 1.2rem 1.4rem; box-shadow: 0 10px 40px rgba(0,0,0,.25); }
+.dlg-historico::backdrop { background: rgba(0,0,0,.45); }
+.dlg-historico .fechar { position: absolute; top: .6rem; right: .8rem; background: none; border: 0; font-size: 1.2rem; cursor: pointer; }
+.dlg-historico h2 { margin-top: 0; padding-right: 2rem; }
+.tabela-rolagem { overflow-x: auto; }
+.historico .nowrap { white-space: nowrap; }
+.hist-acao { display: inline-block; font-size: .8rem; font-weight: 600; padding: .1rem .45rem; border-radius: 5px; white-space: nowrap; }
+.hist-acao.incluido { background: #e3f6e8; color: #146c2e; }
+.hist-acao.excluido { background: #fde8e7; color: #b42318; }
+.hist-acao.modificado { background: #fff4d6; color: #8a5a00; }
