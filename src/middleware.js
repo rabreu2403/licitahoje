@@ -55,6 +55,7 @@ function csrf(req, res, next) {
     // Formulários com arquivo (multipart) enviam o token na URL, pois o corpo ainda não foi lido aqui.
     const sent = (req.body && req.body._csrf) || req.query._csrf || req.get('x-csrf-token');
     if (!sent || sent !== req.session.csrf) {
+      Object.assign(res.locals, { user: null, path: req.path, flash: [] }); // usuário e avisos ainda não foram carregados aqui
       return res.status(403).render('erro', { titulo: 'Sessão expirada', mensagem: 'Recarregue a página e tente novamente.' });
     }
   }

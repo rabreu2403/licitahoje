@@ -1,0 +1,14 @@
+<%- include('partials/header', { titulo: 'Criar nova senha' }) %>
+<section class="card estreito">
+  <h1>Criar nova senha</h1>
+  <% if (erro) { %><div class="flash erro"><%= erro %></div><% } %>
+  <form method="post" action="/nova-senha" class="form">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <input type="hidden" name="t" value="<%= token %>">
+    <label>Nova senha <input type="password" name="nova" required minlength="10" autofocus autocomplete="new-password"></label>
+    <label>Repita a nova senha <input type="password" name="nova2" required minlength="10" autocomplete="new-password"></label>
+    <p class="muted">Mínimo de 10 caracteres, com pelo menos 3 destes: letra minúscula, letra maiúscula, número e símbolo.</p>
+    <button class="btn">Salvar nova senha</button>
+  </form>
+</section>
+<%- include('partials/footer') %>

@@ -1,0 +1,19 @@
+<%- include('partials/header', { titulo: 'Esqueci minha senha' }) %>
+<section class="card estreito">
+  <h1>Esqueci minha senha</h1>
+  <% if (erro) { %><div class="flash erro"><%= erro %></div><% } %>
+  <% if (enviado) { %>
+    <div class="flash ok">Se o e-mail estiver cadastrado, enviaremos em instantes um link para criar uma nova senha. Confira também a caixa de spam.</div>
+    <p class="muted">O link vale por 30 minutos e só pode ser usado uma vez.</p>
+    <p><a href="/login">Voltar para o login</a></p>
+  <% } else { %>
+    <p class="muted">Informe o e-mail que você usa para entrar no LicitaOK. Vamos enviar um link para você criar uma nova senha.</p>
+    <form method="post" action="/esqueci-senha" class="form">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <label>E-mail <input type="email" name="email" required autofocus autocomplete="username" maxlength="200"></label>
+      <button class="btn">Enviar link</button>
+    </form>
+    <p class="muted"><a href="/login">Voltar para o login</a></p>
+  <% } %>
+</section>
+<%- include('partials/footer') %>

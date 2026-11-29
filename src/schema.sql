@@ -492,3 +492,15 @@ CREATE TABLE IF NOT EXISTS palavras_excluidas_autoria (
   criado_em     TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (company_id, palavra)
 );
+
+-- "Esqueci minha senha": guarda só o hash (SHA-256) do verificador; o link leva "<id>.<verificador>".
+CREATE TABLE IF NOT EXISTS senha_resets (
+  id          SERIAL PRIMARY KEY,
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  token_hash  TEXT NOT NULL,
+  expira_em   TIMESTAMPTZ NOT NULL,
+  usado_em    TIMESTAMPTZ,
+  ip          TEXT,
+  criado_em   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS senha_resets_user ON senha_resets (user_id) WHERE usado_em IS NULL;

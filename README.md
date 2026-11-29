@@ -170,6 +170,7 @@ O comando baixa a versão mais recente do GitHub, descartando alterações locai
 - **Gerente do bid:** quem começa a acompanhar um edital e é "Gerente do bid" vira o gerente dele. No fluxo do edital, o gerente (ou o administrador) pode delegar a gerência a outro usuário da empresa.
 - **Análise Inicial:** no fluxo do edital, o botão "Solicitar avaliação da Análise Inicial" manda um e-mail para cada membro da equipe (menos quem pediu), com o resumo do edital e o link para registrar a opinião (Participar / Não participar / Precisa de mais informações + parecer). Quem não responder em 24h recebe um e-mail de urgência (uma vez).
 - **Novo usuário:** recebe por e-mail a senha temporária e troca no primeiro acesso. Sem e-mail configurado, a senha aparece na tela para o administrador repassar.
+- **Esqueci minha senha:** na tela de login, o próprio usuário pede um link por e-mail (vale 30 minutos e uma única vez). A resposta é sempre a mesma, exista ou não a conta; só o hash do token fica no banco; o link usa `APP_URL`; ao trocar a senha, todas as sessões abertas do usuário são encerradas. Limites: 3 pedidos por hora por e-mail e 20 por hora por IP.
 
 ### Configurar o envio de e-mail (Resend)
 
