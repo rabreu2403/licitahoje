@@ -121,6 +121,13 @@ function semelhanca(a, b) {
 }
 const LIMITE_PARECIDO = 0.6;
 
+// Palavras especiais só valem como palavra "solta" no texto: antes dela, início do texto, espaço/quebra
+// de linha ou vírgula; depois, espaço/quebra de linha, ponto, vírgula ou fim do texto (pedido do Roberto).
+// "PHP, Java e Python." casa "php"; "controlador.php?acao=" não casa (e links já são apagados antes).
+const RE_DELIMITADA = /(?<=^|[\s,])[a-z0-9]+(?=[\s.,]|$)/g;
+function radicaisDelimitados(texto) {
+  return new Set((String(texto || '').match(RE_DELIMITADA) || []).filter((w) => w.length > 2 && !STOP.has(w)).map(raiz));
+}
 // Palavras especiais presentes no texto do edital (objeto + informações complementares).
 function especiaisNoTexto(conj, perfil) {
   return (perfil.especiais || []).filter((e) => { const ws = tokens(e); return ws.length && ws.every((w) => contem(conj, w)); });
@@ -157,6 +164,23 @@ function parseCombinacoes(texto) {
 function normalizarAlinhado(texto) {
   return String(texto || '').split('').map((c) => (sem(c) || ' ')[0]).join('');
 }
+// Apaga links/URLs e e-mails do texto normalizado (trocando por espaços, para manter as posições):
+// palavras dentro de "https://sei.ifce.edu.br/sei/controlador.php?acao=..." não contam para nenhuma regra.
+const RE_LINKS = [
+  /\b(?:https?|ftp):\/\/\S*/g,
+  /\bwww\.\S*/g,
+  /[a-z0-9._%+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+/g,
+  /\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:br|com|net|org|gov|edu|mil|leg|jus|mp|def|app|io)(?=$|[\s/:?#),;]|\.(?:\s|$))\S*/g,
+];
+function semLinks(textoNorm) {
+  let t = textoNorm;
+  for (const re of RE_LINKS) t = t.replace(re, (m) => {
+    const fim = m.match(/[.,;:)]+$/); // pontuação colada no fim do link é da frase, não do link
+    const corpo = fim ? m.slice(0, -fim[0].length) : m;
+    return ' '.repeat(corpo.length) + (fim ? fim[0] : '');
+  });
+  return t;
+}
 // Partes do nome do órgão e da unidade com 2+ palavras ("Consórcio de Desenvolvimento dos Municípios Mineiros").
 function nomesDoOrgao(edital) {
   const out = new Set();
@@ -179,10 +203,10 @@ function semNomeDoOrgao(textoNorm, nomes) {
   return t;
 }
 // Trecho original em volta da primeira ocorrência (palavra inteira) de `palavra`.
-function trechoDe(original, limpo, palavra) {
+function trechoDe(original, limpo, palavra, estrito = false) {
   const alvo = tokens(palavra).map(raiz);
   if (!alvo.length) return null;
-  const re = /[a-z0-9]+/g;
+  const re = estrito ? new RegExp(RE_DELIMITADA.source, 'g') : /[a-z0-9]+/g;
   let m;
   while ((m = re.exec(limpo))) {
     if (raiz(m[0]) !== alvo[0]) continue;
@@ -192,12 +216,12 @@ function trechoDe(original, limpo, palavra) {
   }
   return null;
 }
-function ondeAchou(edital, partes) {
+function ondeAchou(edital, partes, estrito = false) {
   const out = [];
   for (const p of partes) {
     let t = null;
     for (const campo of ['objeto', 'informacao_complementar']) {
-      t = trechoDe(String(edital[`${campo}_original`] ?? edital[campo] ?? ''), edital[`${campo}_limpo`] || '', p);
+      t = trechoDe(String(edital[`${campo}_original`] ?? edital[campo] ?? ''), edital[`${campo}_limpo`] || '', p, estrito);
       if (t) break;
     }
     if (t) out.push(`${p}: "${t}"`);
@@ -208,21 +232,25 @@ function ondeAchou(edital, partes) {
 function calcularNota(edital0, perfil) {
   // O nome do órgão/unidade escrito dentro do objeto não conta para produtos, especiais e combinações.
   const nomes = nomesDoOrgao(edital0);
-  const limpoObj = semNomeDoOrgao(normalizarAlinhado(edital0.objeto), nomes);
-  const limpoInfo = semNomeDoOrgao(normalizarAlinhado(edital0.informacao_complementar), nomes);
+  // Links/URLs nunca contam (nem para produtos, especiais, combinações ou exclusões).
+  const objSemLinks = semLinks(normalizarAlinhado(edital0.objeto));
+  const limpoObj = semNomeDoOrgao(objSemLinks, nomes);
+  const limpoInfo = semNomeDoOrgao(semLinks(normalizarAlinhado(edital0.informacao_complementar)), nomes);
   const edital = { ...edital0, objeto: limpoObj, informacao_complementar: limpoInfo,
+    objeto_completo: objSemLinks,
     objeto_original: edital0.objeto || '', informacao_complementar_original: edital0.informacao_complementar || '',
     objeto_limpo: limpoObj, informacao_complementar_limpo: limpoInfo };
   const r = calcularBase(edital, perfil);
   if (r.final) return { nota: r.nota, termos: r.termos, motivo: r.motivo, especiais: [], verificar: false };
   const conj = new Set([...radicais(edital.objeto), ...radicais(edital.informacao_complementar)]);
-  const palavrasEsp = especiaisNoTexto(conj, perfil);
+  const conjEsp = new Set([...radicaisDelimitados(edital.objeto), ...radicaisDelimitados(edital.informacao_complementar)]);
+  const palavrasEsp = especiaisNoTexto(conjEsp, perfil);
   const combos = combinacoesNoTexto(conj, perfil);
   const listaEsp = palavrasEsp.map((e) => `"${e}"`).join(', ');
   // Palavra especial + produto confirmado: 5+ com estrela (vale mais que a combinação).
   if (palavrasEsp.length && r.notaBase >= 3) {
     return { nota: 5, termos: r.termos, especiais: palavrasEsp, verificar: false,
-      motivo: `⭐ 5+: palavra especial ${listaEsp} com produto/serviço confirmado. ${r.motivoBase}${ondeAchou(edital, palavrasEsp)}` };
+      motivo: `⭐ 5+: palavra especial ${listaEsp} com produto/serviço confirmado. ${r.motivoBase}${ondeAchou(edital, palavrasEsp, true)}` };
   }
   // Combinação de palavras (Perfil): quando a linha bate, nota 5 direto (pedido do Roberto).
   if (combos.length) {
@@ -231,7 +259,7 @@ function calcularNota(edital0, perfil) {
   }
   if (palavrasEsp.length) {
     return { nota: r.nota, termos: r.termos, especiais: palavrasEsp, verificar: true,
-      motivo: `A ser verificado: palavra de interesse ${listaEsp} localizada, sem produto/serviço confirmado.${ondeAchou(edital, palavrasEsp)}` };
+      motivo: `A ser verificado: palavra de interesse ${listaEsp} localizada, sem produto/serviço confirmado.${ondeAchou(edital, palavrasEsp, true)}` };
   }
   return { nota: r.nota, termos: r.termos, motivo: r.motivo, especiais: [], verificar: false };
 }
@@ -239,7 +267,7 @@ function calcularNota(edital0, perfil) {
 function calcularBase(edital, perfil) {
   const obj = radicais(edital.objeto);
   // Exclusões e "parecida com rejeitada" olham o texto completo (inclusive o nome do órgão).
-  const objCompleto = radicais(edital.objeto_original ?? edital.objeto);
+  const objCompleto = radicais(edital.objeto_completo ?? edital.objeto_original ?? edital.objeto);
   const info = radicais(edital.informacao_complementar);
   const linhas = (perfil.palavras || []).map((l) => ({ txt: l, ws: tokens(l) })).filter((l) => l.ws.length);
 
@@ -438,4 +466,4 @@ async function explicar(companyId, licitacaoId) {
   return out;
 }
 
-module.exports = { formas, contem, explicar, calcularNota, parseCombinacoes, combinacoesNoTexto, pontuar, tokens, radicais, raiz, prefixQuery, generica, semelhanca, carregarPerfis, marcarGenericas, GENERICAS };
+module.exports = { semLinks, radicaisDelimitados, formas, contem, explicar, calcularNota, parseCombinacoes, combinacoesNoTexto, pontuar, tokens, radicais, raiz, prefixQuery, generica, semelhanca, carregarPerfis, marcarGenericas, GENERICAS };
