@@ -75,6 +75,7 @@ code.senha { background: #fff; padding: .1rem .4rem; border-radius: 4px; font-si
 .resultado-topo { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; margin: .5rem 0 .8rem; }
 .resultado-topo p { margin: 0; }
 details.salvar summary { list-style: none; }
+.acoes-busca { display: flex; gap: .5rem; align-items: flex-start; flex-wrap: wrap; }
 details summary::-webkit-details-marker { display: none; }
 details > summary { cursor: pointer; }
 
