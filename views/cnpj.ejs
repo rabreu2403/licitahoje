@@ -121,7 +121,7 @@
   <% for (const i of irrelevantes) { %>
     <div class="cat linha">
       <span><a href="/licitacoes/<%= i.licitacao_id %>"><%= (i.objeto || '').slice(0, 160) %></a>
-        <br><small class="muted"><%= i.autor || '—' %> · <%= dataHora(i.criado_em) %><%= i.comentario ? ' · ' + i.comentario : '' %></small></span>
+        <br><small class="muted">Marcada por <%= i.autor || 'usuário removido' %> em <%= dataHora(i.criado_em) %><%= (i.excluir || []).length ? ' · Exclusão: ' + i.excluir.join(', ') : '' %><%= i.comentario ? ' · ' + i.comentario : '' %></small></span>
       <form method="post" action="/empresa/cnpjs/<%= c.id %>/irrelevantes/<%= i.licitacao_id %>/remover">
         <input type="hidden" name="_csrf" value="<%= csrf %>"><button class="link perigo">Remover</button>
       </form>

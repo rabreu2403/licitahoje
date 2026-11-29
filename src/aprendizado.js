@@ -39,6 +39,8 @@ async function desfazer(companyId, { licitacaoId = null, palavra = null, tirarPa
         await c.query(
           `UPDATE companies SET palavras_excluir = ARRAY(SELECT p FROM unnest(palavras_excluir) p WHERE lower(p) <> ALL (SELECT lower(x) FROM unnest($2::text[]) x))
             WHERE id = $1`, [companyId, palavras]);
+        await c.query('DELETE FROM palavras_excluidas_autoria WHERE company_id = $1 AND palavra = ANY($2::text[])',
+          [companyId, palavras.map((p) => p.toLowerCase())]);
       }
     }
     return { marcacoes: alvo, palavras, fracos: [...fracos] };

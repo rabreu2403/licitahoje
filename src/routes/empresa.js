@@ -151,22 +151,43 @@ router.get('/empresa/perfil', async (req, res, next) => {
       ...(empresa.palavras_excluir || []).map((palavra) => ({ palavra })),
       ...cnpjs.flatMap((c) => (c.palavras_excluir || []).map((palavra) => ({ palavra, cnpjId: c.id, cnpj: c.razao_social || perfil.formatarCnpj(c.cnpj) }))),
     ];
+    // Quem incluiu cada palavra e quando. Palavras antigas (sem registro) usam a marcação "sem relevância" mais antiga que a trouxe.
+    const { rows: autoria } = await db.query(
+      `SELECT a.palavra, a.criado_em, u.name AS autor FROM palavras_excluidas_autoria a
+         LEFT JOIN users u ON u.id = a.user_id WHERE a.company_id = $1`, [req.user.company_id]);
+    const { rows: deMarcacoes } = await db.query(
+      `SELECT DISTINCT ON (lower(x)) lower(x) AS palavra, i.criado_em, u.name AS autor
+         FROM irrelevantes i CROSS JOIN unnest(i.excluir) AS x LEFT JOIN users u ON u.id = i.user_id
+        WHERE i.company_id = $1 ORDER BY lower(x), i.criado_em`, [req.user.company_id]);
+    const quem = new Map([...deMarcacoes, ...autoria].map((a) => [a.palavra, a]));
+    for (const x of excluidas) {
+      const a = !x.cnpjId && quem.get(String(x.palavra).toLowerCase());
+      if (a) { x.autor = a.autor; x.criado_em = a.criado_em; }
+    }
     for (const x of excluidas.slice(0, 100)) {
       const q = prefixQuery(tokens(x.palavra), '&');
       x.qtd = q ? (await db.query("SELECT count(*)::int AS n FROM licitacoes WHERE busca_simples @@ to_tsquery('simple', $1)", [q])).rows[0].n : null;
     }
     // Editais marcados como "sem relevância" (um por edital), para desfazer daqui.
     const { rows: marc } = await db.query(
-      `SELECT i.licitacao_id, i.objeto, i.criado_em, i.excluir, i.termos_fracos, coalesce(e.razao_social, e.cnpj) AS cnpj
-         FROM irrelevantes i JOIN empresa_cnpjs e ON e.id = i.cnpj_id
+      `SELECT i.licitacao_id, i.objeto, i.criado_em, i.excluir, i.termos_fracos, i.comentario, u.name AS autor,
+              coalesce(e.razao_social, e.cnpj) AS cnpj
+         FROM irrelevantes i JOIN empresa_cnpjs e ON e.id = i.cnpj_id LEFT JOIN users u ON u.id = i.user_id
         WHERE i.company_id = $1 ORDER BY i.criado_em DESC LIMIT 500`, [req.user.company_id]);
     const porEdital = new Map();
     for (const r of marc) {
-      const m = porEdital.get(r.licitacao_id) || { licitacao_id: r.licitacao_id, objeto: r.objeto, criado_em: r.criado_em, cnpjs: new Set(), excluir: new Set(), fracos: new Set() };
+      const m = porEdital.get(r.licitacao_id) || { licitacao_id: r.licitacao_id, objeto: r.objeto, cnpjs: new Set(), excluir: new Set(), fracos: new Set(), comentarios: new Set(), autores: new Map() };
       m.cnpjs.add(r.cnpj); (r.excluir || []).forEach((x) => m.excluir.add(x)); (r.termos_fracos || []).forEach((x) => m.fracos.add(x));
+      if (r.comentario) m.comentarios.add(r.comentario);
+      // Quem marcou e quando (a mais recente de cada usuário; vários CNPJs podem ter sido marcados por pessoas diferentes).
+      const nome = r.autor || 'Usuário removido';
+      if (!m.autores.has(nome)) m.autores.set(nome, r.criado_em);
       porEdital.set(r.licitacao_id, m);
     }
-    const marcados = [...porEdital.values()].map((m) => ({ ...m, cnpjs: [...m.cnpjs], excluir: [...m.excluir], fracos: [...m.fracos] }));
+    const marcados = [...porEdital.values()].map((m) => ({
+      ...m, cnpjs: [...m.cnpjs], excluir: [...m.excluir], fracos: [...m.fracos], comentarios: [...m.comentarios],
+      autores: [...m.autores].map(([nome, em]) => ({ nome, em })),
+    }));
     res.render('perfil', {
       empresa, cnpjs, formatarCnpj: perfil.formatarCnpj, excluidas, marcados,
       sugestoes: sugestoes.filter((s) => !atuais.has(sem(s))),
@@ -196,6 +217,10 @@ router.post('/empresa/perfil/excluidas', async (req, res, next) => {
         `UPDATE companies SET palavras_excluir = palavras_excluir || ARRAY(
            SELECT x FROM unnest($2::text[]) AS x WHERE lower(x) <> ALL (SELECT lower(y) FROM unnest(palavras_excluir) AS y))
          WHERE id = $1`, [req.user.company_id, novas]);
+      await db.query(
+        `INSERT INTO palavras_excluidas_autoria (company_id, palavra, user_id)
+         SELECT $1, x, $3 FROM unnest($2::text[]) AS x ON CONFLICT (company_id, palavra) DO NOTHING`,
+        [req.user.company_id, [...new Set(novas)], req.user.id]);
       recalcular(req.user.company_id);
       flash(req, 'ok', `Palavra(s) excluída(s): ${novas.join(', ')}. As notas estão sendo recalculadas.`);
     }
@@ -212,6 +237,7 @@ router.post('/empresa/perfil/excluidas/remover', async (req, res, next) => {
         [cnpjId, req.user.company_id, palavra]);
     } else {
       await db.query('UPDATE companies SET palavras_excluir = array_remove(palavras_excluir, $2) WHERE id = $1', [req.user.company_id, palavra]);
+      await db.query('DELETE FROM palavras_excluidas_autoria WHERE company_id = $1 AND palavra = lower($2)', [req.user.company_id, palavra]);
     }
     // As marcações "sem relevância" que excluíram esta palavra também são desfeitas; senão o próprio
     // edital (e os parecidos com ele) continuariam com nota 1 mesmo sem a palavra.
@@ -320,7 +346,7 @@ router.get('/empresa/cnpjs/:id', async (req, res, next) => {
     const { rows: [{ n: tamCatalogo }] } = await db.query('SELECT count(*)::int AS n FROM catalogo');
     const sug = req.session.sugestoes && req.session.sugestoes.cnpjId === c.id ? req.session.sugestoes : null;
     const { rows: irrelevantes } = await db.query(
-      `SELECT i.licitacao_id, i.objeto, i.criado_em, i.comentario, u.name AS autor FROM irrelevantes i
+      `SELECT i.licitacao_id, i.objeto, i.criado_em, i.comentario, i.excluir, u.name AS autor FROM irrelevantes i
          LEFT JOIN users u ON u.id = i.user_id WHERE i.cnpj_id = $1 ORDER BY i.criado_em DESC LIMIT 100`, [c.id]);
     res.render('cnpj', {
       c, categorias, irrelevantes, q, tipo, tamCatalogo, formatarCnpj: perfil.formatarCnpj,

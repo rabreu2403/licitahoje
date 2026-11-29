@@ -109,9 +109,11 @@ router.get('/licitacoes/:id', requireLogin, async (req, res, next) => {
     // Nota de aderência para cada CNPJ da empresa (sem registro = nota 1).
     const { rows: notas } = await db.query(
       `SELECT e.id, e.cnpj, e.razao_social, coalesce(a.nota, 1) AS nota, coalesce(a.termos, '{}') AS termos, a.motivo,
-              coalesce(a.especiais, '{}') AS especiais, coalesce(a.verificar, false) AS verificar, i.criado_em AS irrelevante_em
+              coalesce(a.especiais, '{}') AS especiais, coalesce(a.verificar, false) AS verificar, i.criado_em AS irrelevante_em,
+              i.excluir AS irrelevante_excluir, i.comentario AS irrelevante_comentario, iu.name AS irrelevante_autor
          FROM empresa_cnpjs e LEFT JOIN aderencias a ON a.cnpj_id = e.id AND a.licitacao_id = $2
          LEFT JOIN irrelevantes i ON i.cnpj_id = e.id AND i.licitacao_id = $2
+         LEFT JOIN users iu ON iu.id = i.user_id
         WHERE e.company_id = $1 ORDER BY nota DESC, e.id`, [req.user.company_id, id]);
     // Sem nota gravada (nota 1): explica na hora o motivo.
     if (notas.some((n) => !n.motivo)) {
@@ -325,6 +327,10 @@ router.post('/licitacoes/:id/irrelevante', requireLogin, async (req, res, next) 
           `UPDATE companies SET palavras_excluir = palavras_excluir || ARRAY(
              SELECT x FROM unnest($2::text[]) AS x WHERE lower(x) <> ALL (SELECT lower(y) FROM unnest(palavras_excluir) AS y))
            WHERE id = $1`, [req.user.company_id, [...new Set(excluir)]]);
+        await c.query(
+          `INSERT INTO palavras_excluidas_autoria (company_id, palavra, user_id, licitacao_id)
+           SELECT $1, x, $3, $4 FROM unnest($2::text[]) AS x ON CONFLICT (company_id, palavra) DO NOTHING`,
+          [req.user.company_id, [...new Set(excluir)], req.user.id, id]);
       }
     });
     // Recalcula as notas da empresa já com o aprendizado (em segundo plano).

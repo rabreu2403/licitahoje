@@ -81,7 +81,7 @@
   <% for (const x of excluidas) { %>
     <form method="post" action="/empresa/perfil/excluidas/remover" class="chip excluida">
       <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="palavra" value="<%= x.palavra %>"><% if (x.cnpjId) { %><input type="hidden" name="cnpj_id" value="<%= x.cnpjId %>"><% } %>
-      <span><%= x.palavra %><% if (x.cnpj) { %> <small>(só <%= x.cnpj %>)</small><% } %><% if (x.qtd != null) { %> <small title="licitações da base com esta palavra">· <%= x.qtd %></small><% } %></span>
+      <span><%= x.palavra %><% if (x.cnpj) { %> <small>(só <%= x.cnpj %>)</small><% } %><% if (x.qtd != null) { %> <small title="licitações da base com esta palavra">· <%= x.qtd %></small><% } %><% if (x.criado_em) { %><br><small class="autoria">por <%= x.autor || 'usuário removido' %> em <%= dataHora(x.criado_em) %></small><% } %></span>
       <button title="Remover esta exclusão" aria-label="Remover <%= x.palavra %>">✕</button>
     </form>
   <% } %>
@@ -98,12 +98,14 @@
   <p class="muted">Cada marcação dá nota 1 ao próprio edital e aos parecidos com ele, mesmo que você remova as palavras excluídas. Para trazer um edital de volta, desfaça a marcação aqui (isso também retira as palavras excluídas e os termos fracos que vieram dela).</p>
   <% if (!marcados.length) { %><p class="muted">Nenhum edital marcado.</p><% } else { %>
   <table class="tabela">
-    <thead><tr><th>Edital</th><th>CNPJ(s)</th><th>O que ensinou</th><th></th></tr></thead>
+    <thead><tr><th>Edital</th><th>Marcado por</th><th>CNPJ(s)</th><th>Palavras ou frases de exclusão</th><th>O que mais ensinou</th><th></th></tr></thead>
     <tbody><% for (const m of marcados) { %>
       <tr data-licitacao="<%= m.licitacao_id %>">
-        <td><a href="/licitacoes/<%= m.licitacao_id %>"><%= String(m.objeto || 'Sem descrição').slice(0, 140) %></a><br><small class="muted"><%= new Date(m.criado_em).toLocaleDateString('pt-BR') %></small></td>
+        <td><a href="/licitacoes/<%= m.licitacao_id %>"><%= String(m.objeto || 'Sem descrição').slice(0, 140) %></a><% for (const cm of m.comentarios) { %><br><small class="muted">Comentário: “<%= cm %>”</small><% } %></td>
+        <td><% for (const a of m.autores) { %><div class="autoria-marc"><strong><%= a.nome %></strong><br><small class="muted"><%= dataHora(a.em) %></small></div><% } %></td>
         <td><small><%= m.cnpjs.join(', ') %></small></td>
-        <td><small><% if (m.excluir.length) { %>Excluídas: <%= m.excluir.join(', ') %><br><% } %><% if (m.fracos.length) { %>Não bastam sozinhos: <%= m.fracos.join(', ') %><br><% } %>Editais parecidos: nota 1</small></td>
+        <td><% if (m.excluir.length) { %><div class="chips"><% for (const x of m.excluir) { %><span class="chip excluida"><%= x %></span><% } %></div><% } else { %><small class="muted">Nenhuma</small><% } %></td>
+        <td><small><% if (m.fracos.length) { %>Não bastam sozinhos: <%= m.fracos.join(', ') %><br><% } %>Editais parecidos: nota 1</small></td>
         <td><form method="post" action="/licitacoes/<%= m.licitacao_id %>/irrelevante/desfazer">
           <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="voltar" value="perfil">
           <button class="btn sec">Desfazer</button></form></td>
