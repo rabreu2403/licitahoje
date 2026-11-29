@@ -1,0 +1,53 @@
+<%- include('partials/header', { titulo: 'Assistente do perfil' }) %>
+<h1>🤖 Assistente do perfil</h1>
+<% if (desligado) { %>
+<div class="card medio">
+  <p>O assistente de IA ainda não está ligado nesta instalação.</p>
+  <p class="muted">O administrador da plataforma precisa cadastrar a chave <code>ANTHROPIC_API_KEY</code> nos Secrets do Replit e reiniciar o app. Enquanto isso, configure o perfil em <a href="/empresa/perfil">Perfil</a>.</p>
+</div>
+<% } else { %>
+<p class="muted">Converse com o assistente para montar e ajustar o perfil de oportunidades. Ele só <strong>sugere</strong>: cada mudança aparece com os botões Aceitar e Recusar, e o perfil só muda quando você aceita.</p>
+<div class="ass-grade">
+  <section class="card ass-chat">
+    <div class="ass-topo linha">
+      <span class="muted"><small><%= conv.tipo === 'revisao' ? 'Revisão periódica do perfil' : 'Conversa' %> de <%= dataHora(conv.criado_em) %></small></span>
+      <form method="post" action="/empresa/assistente/nova"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="link">+ Nova conversa</button></form>
+    </div>
+    <div class="ass-msgs" id="ass-msgs" data-conversa="<%= conv.id %>" data-aguardando="<%= aguardando ? '1' : '' %>">
+      <%- include('partials/assistente-itens', { itens, formatar }) %>
+      <% if (respondendo) { %><div class="ass-msg ia"><div class="balao muted">O assistente está respondendo… atualize a página em alguns segundos.</div></div><% } %>
+      <% if (aguardando) { %>
+      <noscript><form method="post" action="/empresa/assistente/<%= conv.id %>/mensagem"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn">Começar</button></form></noscript>
+      <% } %>
+    </div>
+    <form class="ass-form" id="ass-form" method="post" action="/empresa/assistente/<%= conv.id %>/mensagem">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <textarea name="texto" rows="2" placeholder="Escreva sua mensagem… (Enter envia, Shift+Enter quebra linha)" required></textarea>
+      <button class="btn">Enviar</button>
+    </form>
+    <a id="fim"></a>
+  </section>
+  <aside>
+    <section class="card">
+      <h2>Sugestões aguardando decisão (<span id="ass-qtd"><%= pendentes.length %></span>)</h2>
+      <% if (!pendentes.length) { %><p class="muted">Nenhuma sugestão pendente.</p><% } %>
+      <div class="ass-pendentes"><%- include('partials/assistente-itens', { itens: [{ papel: 'cartao', cartoes: pendentes }], formatar }) %></div>
+    </section>
+    <section class="card">
+      <h2>Revisão do perfil</h2>
+      <p class="muted"><small>Toda semana o assistente analisa os editais marcados como "sem relevância" e os acompanhados e deixa sugestões aqui (o administrador também recebe por e-mail).</small></p>
+      <form method="post" action="/empresa/assistente/revisar" class="ass-revisar"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn sec">Revisar meu perfil agora</button></form>
+    </section>
+    <% if (conversas.length > 1) { %>
+    <section class="card">
+      <h2>Conversas</h2>
+      <ul class="ass-conversas">
+        <% for (const c of conversas) { %><li class="<%= c.id === conv.id ? 'on' : '' %>"><a href="/empresa/assistente/<%= c.id %>"><%= c.tipo === 'revisao' ? '🔎 Revisão' : '💬 Conversa' %> · <%= dataHora(c.atualizado_em) %></a></li><% } %>
+      </ul>
+    </section>
+    <% } %>
+  </aside>
+</div>
+<script src="/static/assistente.js" defer></script>
+<% } %>
+<%- include('partials/footer') %>

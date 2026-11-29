@@ -1,0 +1,24 @@
+<% for (const i of itens) { %>
+  <% if (i.papel === 'usuario') { %>
+  <div class="ass-msg eu"><div class="balao"><%= i.texto %></div></div>
+  <% } else { %>
+  <% if (i.texto) { %><div class="ass-msg ia"><div class="balao"><%- formatar(i.texto) %></div></div><% } %>
+  <% for (const s of (i.cartoes || [])) { %>
+  <div class="ass-cartao st-<%= s.status %>" data-sugestao="<%= s.id %>">
+    <div class="ass-cartao-txt">
+      <strong><%= s.descricao %></strong>
+      <% if (s.motivo) { %><small class="muted"><%= s.motivo %></small><% } %>
+    </div>
+    <% if (s.status === 'pendente') { %>
+    <div class="ass-cartao-acoes">
+      <form method="post" action="/empresa/assistente/sugestoes/<%= s.id %>/aceitar"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn">Aceitar</button></form>
+      <form method="post" action="/empresa/assistente/sugestoes/<%= s.id %>/recusar"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn sec">Recusar</button></form>
+    </div>
+    <% } else { %>
+    <div class="ass-cartao-acoes"><span class="tag"><%= s.status === 'aceita' ? '✓ Aceita' : '✕ Recusada' %></span>
+      <% if (s.decidido_em) { %><small class="muted"><%= s.decidido_nome ? s.decidido_nome + ' · ' : '' %><%= dataHora(s.decidido_em) %></small><% } %></div>
+    <% } %>
+  </div>
+  <% } %>
+  <% } %>
+<% } %>

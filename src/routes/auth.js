@@ -90,6 +90,11 @@ router.post('/cadastro', async (req, res, next) => {
     req.session.regenerate((err) => {
       if (err) return next(err);
       req.session.userId = userId;
+      // Com o assistente de IA ligado, o cliente novo cai direto na conversa de configuração do perfil.
+      if (require('../assistente').configurado()) {
+        flash(req, 'ok', 'Empresa criada! Você é o administrador. O assistente vai ajudar a montar o perfil de oportunidades.');
+        return res.redirect('/empresa/assistente');
+      }
       flash(req, 'ok', 'Empresa criada! Você é o administrador. Estamos consultando os CNPJs na Receita para montar o perfil de busca; revise as palavras-chave em "Perfil".');
       res.redirect('/empresa/perfil');
     });

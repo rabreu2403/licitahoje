@@ -181,3 +181,18 @@ O comando baixa a versão mais recente do GitHub, descartando alterações locai
    - `EMAIL_FROM` = o remetente, ex.: `LicitaOK <avisos@licitaok.com.br>`
    - `APP_URL` = o endereço público do app (ex.: `https://licitaok.com.br`), usado nos links dos e-mails
 4. Pare e rode o app (Stop/Run). Todo envio fica registrado na tabela `emails_enviados`.
+
+## Assistente de IA do perfil
+
+- **Configuração inicial conversando:** ao cadastrar a empresa, o cliente cai em **Assistente** (menu do topo e ícone **?**). O assistente (Claude, da Anthropic) lê os CNPJs e CNAEs, pergunta o que a empresa vende, lê o site, procura categorias CATMAT/CATSER e monta o perfil: produtos/serviços por CNPJ, categorias, palavras especiais, combinações com &, palavras excluídas, termos fracos, UFs, modalidades e perfil do licitante.
+- **Só sugere, nunca aplica sozinho:** cada mudança vira um cartão com **Aceitar** e **Recusar**. Ao aceitar, a mudança é aplicada com as mesmas regras das telas do Perfil (e as notas são recalculadas). Sugestões recusadas não são repetidas. Incluir CNPJ continua sendo só do administrador.
+- **Revisão periódica (padrão: semanal):** o assistente analisa os editais marcados como "sem relevância" e os acompanhados e deixa sugestões de ajuste. O menu Assistente e o ícone **?** mostram quantas aguardam decisão, e o administrador recebe um e-mail com o resumo. Empresas sem atividade na semana não são revisadas (não gasta crédito). Também há o botão **Revisar meu perfil agora**.
+- Conversas e sugestões ficam nas tabelas `assistente_conversas` e `perfil_sugestoes`. Código em `src/assistente/`.
+
+### Configurar a chave da Anthropic
+
+1. Entre em https://console.anthropic.com (crie a conta com o e-mail da empresa).
+2. Em **Settings → Billing**, adicione crédito (cartão). O uso é cobrado por mensagem; uma configuração inicial completa costuma custar alguns centavos de dólar a poucos dólares, e a revisão semanal menos que isso.
+3. Em **API Keys**, clique em **Create Key**, dê um nome (ex.: `licitaok-replit`) e copie a chave (começa com `sk-ant-`; ela só aparece uma vez).
+4. No Replit, em **Secrets**, crie `ANTHROPIC_API_KEY` com a chave. Opcional: `ASSISTENTE_REVISAO_DIAS` (padrão 7; 0 desliga a revisão automática).
+5. Pare e rode o app (Stop/Run). Sem a chave, o assistente fica escondido e o resto do app funciona normalmente.
