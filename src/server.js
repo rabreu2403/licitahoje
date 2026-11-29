@@ -37,6 +37,7 @@ app.use(ajuda.contadores);
 
 app.get('/saude', (req, res) => res.json({ ok: true }));
 app.use(require('./routes/auth'));
+app.use(require('./routes/senha'));
 app.use(require('./routes/licitacoes'));
 app.use(require('./routes/empresa'));
 app.use(require('./routes/plataforma'));
