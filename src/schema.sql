@@ -593,3 +593,20 @@ CREATE TABLE IF NOT EXISTS pareceres_ia (
   atualizado_em  TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (company_id, licitacao_id)
 );
+
+-- Arquivos da licitação no PNCP, guardados quando a empresa começa a acompanhar (ver src/arquivos-licitacao.js).
+-- Edital e Termo de Referência com o conteúdo (PDF); demais arquivos (anexos, perguntas e respostas) só com o link.
+CREATE TABLE IF NOT EXISTS licitacao_arquivos (
+  id           SERIAL PRIMARY KEY,
+  licitacao_id BIGINT NOT NULL REFERENCES licitacoes(id) ON DELETE CASCADE,
+  tipo         TEXT NOT NULL CHECK (tipo IN ('edital', 'tr', 'qa', 'anexo')),
+  titulo       TEXT NOT NULL,
+  url_origem   TEXT,
+  tamanho      INTEGER,
+  conteudo     BYTEA,
+  ordem        INTEGER NOT NULL DEFAULT 0,
+  criado_em    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS licitacao_arquivos_lic ON licitacao_arquivos (licitacao_id);
+ALTER TABLE licitacoes ADD COLUMN IF NOT EXISTS arquivos_em TIMESTAMPTZ;
+ALTER TABLE licitacoes ADD COLUMN IF NOT EXISTS arquivos_erro TEXT;

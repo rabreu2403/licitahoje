@@ -501,3 +501,9 @@ body.tela-dividida { display: grid; grid-template-columns: 1fr 1fr; min-height: 
 .item.acomp .item-topo { margin-bottom: .4rem; }
 .tabela-rolagem { overflow-x: auto; margin-bottom: 1rem; }
 .tabela-rolagem .tabela { margin-bottom: 0; min-width: 560px; }
+.ader-botoes { display: flex; flex-wrap: nowrap; gap: .5rem; align-items: stretch; justify-content: flex-start; }
+.ader-botoes .btn { display: flex; align-items: center; text-align: left; line-height: 1.25; border-radius: 12px; padding: .6rem .9rem; }
+.ader-botoes .btn.lima { flex: 1 1 auto; }
+.ader-botoes .btn.sec { flex: 0 0 auto; white-space: nowrap; }
+.documentos-edital { margin-top: 1rem; }
+.documentos-edital dl.docs dd a { word-break: break-word; }

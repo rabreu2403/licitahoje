@@ -139,7 +139,36 @@ router.get('/licitacoes/:id', requireLogin, async (req, res, next) => {
     const sugerido = [...meusCnpjs].sort((a, b) => (notaDe.get(b.id) || 1) - (notaDe.get(a.id) || 1))[0];
     const parecerIA = require('../parecer');
     const parecer = fav ? await parecerIA.obter(req.user.company_id, id) : null;
-    res.render('licitacao', { l, fav, STATUS, nomesFontes: nomes, notas, formatarCnpj: perfil.formatarCnpj, orgao, meusCnpjs, cnpjSugerido: sugerido ? sugerido.id : null, parecer, VEREDITOS: parecerIA.VEREDITOS, compartilhar: require('../compartilhar') });
+    const AL = require('../arquivos-licitacao');
+    const arquivos = fav ? await AL.listar(id) : [];
+    const arqSit = fav ? await AL.situacao(id) : null;
+    // Na licitação acompanhada, a aderência só aparece depois de "Verificar regra de Aderência".
+    const mostrarAderencia = !fav || req.query.aderencia === '1';
+    res.render('licitacao', { l, fav, STATUS, nomesFontes: nomes, notas, formatarCnpj: perfil.formatarCnpj, orgao, meusCnpjs, cnpjSugerido: sugerido ? sugerido.id : null, parecer, VEREDITOS: parecerIA.VEREDITOS, compartilhar: require('../compartilhar'), arquivos, arqSit, mostrarAderencia });
+  } catch (e) { next(e); }
+});
+
+// ---------- Arquivos do edital guardados (Edital e Termo de Referência) ----------
+router.get('/licitacoes/:id/arquivos/:aid', requireLogin, async (req, res, next) => {
+  try {
+    const a = await require('../arquivos-licitacao').conteudo(Number(req.params.id) || 0, Number(req.params.aid) || 0);
+    if (!a) return res.status(404).render('erro', { titulo: 'Arquivo não encontrado', mensagem: 'O arquivo não está guardado. Clique em "Baixar de novo" na licitação.' });
+    const nome = /\.pdf$/i.test(a.titulo) ? a.titulo : `${a.titulo}.pdf`;
+    res.set('Content-Type', 'application/pdf');
+    res.set('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(nome.replace(/[\r\n"]/g, ''))}`);
+    res.send(a.conteudo);
+  } catch (e) { next(e); }
+});
+
+router.post('/licitacoes/:id/arquivos/baixar', requireLogin, async (req, res, next) => {
+  try {
+    const id = Number(req.params.id) || 0;
+    const { rows } = await db.query('SELECT 1 FROM favoritos WHERE company_id=$1 AND licitacao_id=$2', [req.user.company_id, id]);
+    if (!rows.length) { flash(req, 'aviso', 'Acompanhe a licitação para baixar e guardar os documentos.'); return res.redirect(`/licitacoes/${id}`); }
+    require('../arquivos-licitacao').guardar(id, { forcar: true }).catch((e) => console.error('[arquivos]', e.message));
+    flash(req, 'ok', 'Baixando o Edital e o Termo de Referência do PNCP. Atualize a página em alguns segundos.');
+    const back = req.get('referer');
+    res.redirect(`${back && new URL(back, 'http://x').pathname.startsWith('/') ? new URL(back, 'http://x').pathname : `/licitacoes/${id}`}#documentos-edital`);
   } catch (e) { next(e); }
 });
 
@@ -166,7 +195,9 @@ router.post('/licitacoes/:id/favorito', requireLogin, async (req, res, next) => 
       [req.user.company_id, id, req.user.id, req.user.gerente_bid ? req.user.id : null, Number(req.body.cnpj_id)]);
     // Licitação acompanhada ganha o parecer de IA do edital (em segundo plano).
     const parecerIA = require('../parecer');
+    // ...e o Edital e o Termo de Referência são baixados e guardados na hora (o parecer também os guarda).
     if (rowCount && parecerIA.configurado()) parecerIA.iniciar(req.user.company_id, id, req.user.id).catch((e) => console.error('[parecer]', e.message));
+    else if (rowCount) require('../arquivos-licitacao').guardar(id, { forcar: true }).catch((e) => console.error('[arquivos]', e.message));
     voltar();
   } catch (e) { next(e); }
 });

@@ -24,8 +24,6 @@ const EA = require('./edital-arquivos');
 const MODELO = process.env.PARECER_MODELO || process.env.ASSISTENTE_MODELO || 'claude-opus-5-5';
 const ESFORCO = ['low', 'medium', 'high', 'xhigh', 'max'].includes(process.env.PARECER_ESFORCO) ? process.env.PARECER_ESFORCO : 'medium';
 const MAX_ARQUIVOS = 8; // PDFs enviados à IA
-const MAX_DOWNLOADS = 15; // arquivos baixados do PNCP
-const MAX_BAIXADO = 80 * 1024 * 1024; // soma dos downloads (ZIPs grandes de edital e anexos)
 const MAX_BYTES_TOTAL = 20 * 1024 * 1024; // o pedido à API aceita até 32 MB (base64 aumenta ~33%)
 const TRAVADO_MIN = 20; // um parecer "gerando" há mais tempo que isso é considerado perdido (ex.: reinício)
 
@@ -122,58 +120,9 @@ Regras:
 // ---------------------------------------------------------------------------------------------
 // Arquivos do edital
 // ---------------------------------------------------------------------------------------------
-async function baixar(url, { timeoutMs = 90_000, maxBytes = MAX_BYTES_TOTAL } = {}) {
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
-  try {
-    const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; licitaok/1.0)' }, signal: ctrl.signal, redirect: 'follow' });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const tam = Number(res.headers.get('content-length') || 0);
-    if (tam && tam > maxBytes) throw new Error('arquivo grande demais');
-    const buf = Buffer.from(await res.arrayBuffer());
-    if (buf.length > maxBytes) throw new Error('arquivo grande demais');
-    return { buf, tipo: res.headers.get('content-type') || '', nome: nomeDoCabecalho(res.headers.get('content-disposition')) };
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-function nomeDoCabecalho(cd) {
-  const m = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(cd || '');
-  try { return m ? decodeURIComponent(m[1]) : null; } catch { return m ? m[1] : null; }
-}
-
+const AL = require('./arquivos-licitacao');
+const { nomeDoCabecalho } = AL;
 const ehPdf = EA.ehPdf;
-
-// Arquivos publicados no PNCP para a compra (edital, termo de referência, anexos, ZIPs).
-// Baixa primeiro os que parecem Edital e TR. Retorna { baixados: [{ titulo, tipoInformado, buf }], ignorados }.
-async function arquivosPncp(raw) {
-  const cnpj = raw && raw.orgaoEntidade && raw.orgaoEntidade.cnpj;
-  if (!cnpj || !raw.anoCompra || !raw.sequencialCompra) return { baixados: [], ignorados: [], semPncp: true };
-  const url = `https://pncp.gov.br/api/pncp/v1/orgaos/${cnpj}/compras/${raw.anoCompra}/${raw.sequencialCompra}/arquivos`;
-  const { getJson } = require('./sources/http');
-  const lista = (await getJson(url, { retries: 2, timeoutMs: 30_000 }).catch(() => null)) || [];
-  const ativos = (Array.isArray(lista) ? lista : []).filter((a) => a && a.url && a.statusAtivo !== false);
-  const peso = { edital: 0, tr: 0, anexo: 1 };
-  ativos.sort((a, b) => peso[EA.classificar(a.tipoDocumentoNome, a.titulo)] - peso[EA.classificar(b.tipoDocumentoNome, b.titulo)]
-    || (a.sequencialDocumento || 0) - (b.sequencialDocumento || 0));
-  const baixados = [];
-  const ignorados = [];
-  let total = 0;
-  for (const a of ativos) {
-    const titulo = a.titulo || a.tipoDocumentoNome || `Arquivo ${a.sequencialDocumento || ''}`.trim();
-    if (baixados.length >= MAX_DOWNLOADS || total >= MAX_BAIXADO) { ignorados.push(`${titulo} (limite de arquivos)`); continue; }
-    try {
-      const r = await baixar(a.url, { maxBytes: Math.min(40 * 1024 * 1024, MAX_BAIXADO - total) });
-      total += r.buf.length;
-      const nome = r.nome && !String(titulo).toLowerCase().includes(String(r.nome).toLowerCase()) ? `${titulo} (${r.nome})` : titulo;
-      baixados.push({ titulo: nome, tipoInformado: a.tipoDocumentoNome, buf: r.buf });
-    } catch (e) {
-      ignorados.push(`${titulo} (${e.message})`);
-    }
-  }
-  return { baixados, ignorados, total: ativos.length };
-}
 
 // Arquivos anexados pela empresa na etapa 1 do fluxo (PDF ou ZIP; ex.: o TR quando não está no PNCP).
 async function arquivosEmpresa(companyId, licitacaoId) {
@@ -297,7 +246,8 @@ async function chamarModelo(content) {
 async function gerar(companyId, licitacaoId) {
   const { rows: [l] } = await db.query('SELECT * FROM licitacoes WHERE id=$1', [licitacaoId]);
   if (!l) throw Object.assign(new Error('licitação não encontrada'), { publico: 'Licitação não encontrada.' });
-  const pncp = await arquivosPncp(l.raw);
+  // Baixa de novo e guarda o Edital e o TR (os mesmos arquivos servem à leitura da IA).
+  const pncp = await AL.guardar(licitacaoId, { forcar: true });
   const daEmpresa = await arquivosEmpresa(companyId, licitacaoId);
   const ext = EA.extrairPdfs([...pncp.baixados, ...daEmpresa]);
   const { lidos: pdfs, fora } = EA.escolher(ext.pdfs, { maxBytes: MAX_BYTES_TOTAL, maxArquivos: MAX_ARQUIVOS });
