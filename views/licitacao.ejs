@@ -59,11 +59,23 @@
     <p class="muted"><small>Para acompanhar, escolha em <a href="/conta#cnpjs">Minha conta</a> os CNPJs da empresa em que você está habilitado.</small></p>
     <% } %>
   </div>
+  <% if (fav) { %><%- include('partials/documentos-edital', { lid: l.id, link: l.link, linkOrigem: l.link_origem && l.link_origem !== l.link ? l.link_origem : null, arquivos, arqSit }) %><% } %>
 </div>
 <aside>
   <% if (notas.length) { %>
-  <section class="card painel-escuro">
+  <section class="card painel-escuro" id="aderencia">
     <p class="rotulo-sec">Aderência aos CNPJs da empresa</p>
+    <% if (!mostrarAderencia) { %>
+    <div class="acoes ader-botoes">
+      <a class="btn lima pequeno" href="/licitacoes/<%= l.id %>?aderencia=1#aderencia">Verificar regra de Aderência aos CNPJs da empresa</a>
+      <% if (notas.some((n) => !n.irrelevante_em)) { %><a class="btn sec pequeno" style="color:#fff;border-color:rgba(255,255,255,.3)" href="/licitacoes/<%= l.id %>/irrelevante">👎 Não tem relevância</a><% } %>
+    </div>
+    <% if (notas.some((n) => n.irrelevante_em)) { %>
+    <form method="post" action="/licitacoes/<%= l.id %>/irrelevante/desfazer" style="margin-top:.6rem">
+      <input type="hidden" name="_csrf" value="<%= csrf %>"><small>Marcada como sem relevância.</small> <button class="btn lima pequeno">Desfazer "sem relevância"</button>
+    </form>
+    <% } %>
+    <% } else { %>
     <% for (const n of notas) { %>
     <div class="ader-cnpj">
       <% if (n.especiais.length && !n.verificar) { %><span class="nota-circ especial">5+</span><% } else { %><span class="nota-circ n<%= n.nota %>"><%= n.nota %></span><% } %>
@@ -80,8 +92,10 @@
         <input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn lima">Desfazer "sem relevância"</button>
       </form>
     <% } %>
+    <% if (fav) { %><a class="btn sec" style="color:#fff;border-color:rgba(255,255,255,.3)" href="/licitacoes/<%= l.id %>#aderencia">Ocultar aderência</a><% } %>
     <% if (notas.some((n) => !n.irrelevante_em)) { %><a class="btn sec" style="color:#fff;border-color:rgba(255,255,255,.3)" href="/licitacoes/<%= l.id %>/irrelevante">👎 Não tem relevância</a><% } %>
   </div>
+    <% } %>
   </section>
   <% } %>
 <% if (fav) { %>

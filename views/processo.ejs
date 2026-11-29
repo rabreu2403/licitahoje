@@ -20,6 +20,8 @@
 
 <%- include('partials/parecer-ia', { base }) %>
 
+<%- include('partials/documentos-edital', { lid: L.licitacao_id, link: L.link, linkOrigem: L.link_origem && L.link_origem !== L.link ? L.link_origem : null, arquivos, arqSit }) %>
+
 <%- include('partials/equipe-bid') %>
 
 <nav class="etapas">

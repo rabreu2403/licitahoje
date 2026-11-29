@@ -66,6 +66,8 @@ router.get('/processos/:lid', async (req, res, next) => {
     const atual = etapas.rows.find((e) => e.etapa === etapa);
     const equipe = await dadosEquipe(req);
     const parecer = await parecerIA.obter(ci, li);
+    const AL = require('../arquivos-licitacao');
+    const [arquivos, arqSit] = [await AL.listar(li), await AL.situacao(li)];
     // Totais da precificação por cenário.
     const tot = { referencia: 0, custo: 0, bom: 0, minimo: 0 };
     for (const i of itens.rows) {
@@ -79,7 +81,7 @@ router.get('/processos/:lid', async (req, res, next) => {
     res.render('processo', {
       ...equipe, lic: req.lic, etapa, etapas: etapas.rows, atual, usuarios: usuarios.rows, checklist: checklist.rows, chkResumo,
       docs: docs.rows, quest: quest.rows, itens: itens.rows, tot, cont: cont.rows, prog: P.progresso(etapas.rows), P, MAX_MB,
-      parecer, parecerIA,
+      parecer, parecerIA, arquivos, arqSit,
       podeImportar: !!(req.lic.raw && req.lic.raw.orgaoEntidade && req.lic.raw.anoCompra && req.lic.raw.sequencialCompra),
     });
   } catch (e) { next(e); }
