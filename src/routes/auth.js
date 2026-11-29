@@ -81,6 +81,8 @@ router.post('/cadastro', async (req, res, next) => {
          VALUES ($1, $2, $3, $4, 'admin', $5) RETURNING id`,
         [comp.id, v.nome, v.email, hash, plat],
       );
+      // O administrador começa habilitado em todos os CNPJs informados no cadastro (ajustável em Minha conta).
+      await c.query('INSERT INTO usuario_cnpjs (user_id, cnpj_id) SELECT $1, id FROM empresa_cnpjs WHERE company_id = $2', [u.id, comp.id]);
       return { userId: u.id, companyId: comp.id };
     }).then(async (r) => {
       // Consulta os CNPJs na Receita em segundo plano e sugere palavras-chave a partir dos CNAEs.
@@ -106,7 +108,23 @@ router.post('/cadastro', async (req, res, next) => {
   }
 });
 
-router.get('/conta', requireLogin, (req, res) => res.render('conta', { erro: null }));
+const usuarioCnpjs = require('../usuarioCnpjs');
+const renderConta = async (req, res, erro = null, status = 200) =>
+  res.status(status).render('conta', { erro, cnpjs: await usuarioCnpjs.daEmpresa(req.user.company_id, req.user.id), formatarCnpj: perfil.formatarCnpj });
+
+router.get('/conta', requireLogin, async (req, res, next) => {
+  try { await renderConta(req, res); } catch (e) { next(e); }
+});
+
+// Minha conta → CNPJs em que o usuário está habilitado (limita a escolha ao acompanhar um edital).
+router.post('/conta/cnpjs', requireLogin, async (req, res, next) => {
+  try {
+    await usuarioCnpjs.definir(req.user.company_id, req.user.id, req.body.cnpj);
+    if (req.get('x-requested-with') === 'fetch') return res.json({ ok: true, mensagem: 'Salvo' });
+    flash(req, 'ok', 'CNPJs atualizados.');
+    res.redirect('/conta#cnpjs');
+  } catch (e) { next(e); }
+});
 
 router.post('/conta', requireLogin, async (req, res, next) => {
   try {
@@ -134,7 +152,7 @@ router.post('/conta/senha', requireLogin, async (req, res, next) => {
     if (!(await bcrypt.compare(String(req.body.atual || ''), u.password_hash))) erro = 'Senha atual incorreta.';
     else if (nova.length < 8) erro = 'A nova senha deve ter pelo menos 8 caracteres.';
     else if (nova !== req.body.nova2) erro = 'As senhas não conferem.';
-    if (erro) return res.status(400).render('conta', { erro });
+    if (erro) return renderConta(req, res, erro, 400);
     await db.query('UPDATE users SET password_hash = $2, must_change_password = false WHERE id = $1', [req.user.id, await bcrypt.hash(nova, 10)]);
     flash(req, 'ok', 'Senha alterada.');
     res.redirect('/licitacoes');

@@ -26,7 +26,12 @@ router.get('/empresa/usuarios', requireCompanyAdmin, async (req, res, next) => {
       'SELECT id, name, email, role, active, last_login_at, created_at, equipe_analise, equipe_juridica, gerente_bid FROM users WHERE company_id=$1 ORDER BY role, name',
       [req.user.company_id],
     );
-    res.render('usuarios', { usuarios: rows, novaSenha: req.session.novaSenha || null, emailConfigurado: require('../email').configurado() });
+    // CNPJs da empresa e em quais cada usuário está habilitado (o administrador vê e altera de todos).
+    const { rows: cnpjs } = await db.query('SELECT id, cnpj, razao_social FROM empresa_cnpjs WHERE company_id=$1 ORDER BY razao_social NULLS LAST, id', [req.user.company_id]);
+    const { rows: hab } = await db.query(
+      'SELECT uc.user_id, uc.cnpj_id FROM usuario_cnpjs uc JOIN users u ON u.id = uc.user_id WHERE u.company_id = $1', [req.user.company_id]);
+    for (const u of rows) u.cnpjs = new Set(hab.filter((h) => h.user_id === u.id).map((h) => h.cnpj_id));
+    res.render('usuarios', { cnpjs, formatarCnpj: perfil.formatarCnpj, usuarios: rows, novaSenha: req.session.novaSenha || null, emailConfigurado: require('../email').configurado() });
     delete req.session.novaSenha;
   } catch (e) { next(e); }
 });
@@ -38,11 +43,13 @@ router.post('/empresa/usuarios', requireCompanyAdmin, async (req, res, next) => 
   try {
     const senha = senhaTemporaria();
     const eq = equipesDoForm(req.body);
-    await db.query(
+    const { rows: [novo] } = await db.query(
       `INSERT INTO users (company_id, name, email, password_hash, role, must_change_password, equipe_analise, equipe_juridica, gerente_bid)
-       VALUES ($1, $2, $3, $4, 'member', true, $5, $6, $7)`,
+       VALUES ($1, $2, $3, $4, 'member', true, $5, $6, $7) RETURNING id`,
       [req.user.company_id, nome, email, await bcrypt.hash(senha, 10), eq.analise, eq.juridica, eq.gerente],
     );
+    // Usuário novo começa habilitado em todos os CNPJs da empresa; ele (ou o administrador) ajusta depois.
+    await db.query('INSERT INTO usuario_cnpjs (user_id, cnpj_id) SELECT $1, id FROM empresa_cnpjs WHERE company_id = $2', [novo.id, req.user.company_id]);
     // E-mail de boas-vindas com a senha temporária (troca obrigatória no primeiro acesso).
     const env = await require('../notificacoes').boasVindas({ nome, email, senha, empresa: req.user.company_name, por: req.user.name });
     if (env.ok) flash(req, 'ok', `Usuário ${email} criado. Enviamos a senha temporária por e-mail.`);
@@ -73,6 +80,19 @@ router.post('/empresa/usuarios/:id/equipes', requireCompanyAdmin, async (req, re
     // A tela de usuários salva cada caixa na hora (public/equipes.js), sem recarregar a página.
     if (viaFetch) return res.json({ ok: true, mensagem: 'Salvo' });
     flash(req, 'ok', `Equipes de ${u.name} atualizadas.`);
+    res.redirect('/empresa/usuarios');
+  } catch (e) { next(e); }
+});
+
+// CNPJs em que o usuário está habilitado (o administrador altera de qualquer usuário da empresa).
+router.post('/empresa/usuarios/:id/cnpjs', requireCompanyAdmin, async (req, res, next) => {
+  try {
+    const u = await alvo(req);
+    const viaFetch = req.get('x-requested-with') === 'fetch';
+    if (!u) return viaFetch ? res.status(404).json({ ok: false, mensagem: 'Usuário não encontrado.' }) : res.status(404).end();
+    await require('../usuarioCnpjs').definir(req.user.company_id, u.id, req.body.cnpj);
+    if (viaFetch) return res.json({ ok: true, mensagem: 'Salvo' });
+    flash(req, 'ok', `CNPJs de ${u.name} atualizados.`);
     res.redirect('/empresa/usuarios');
   } catch (e) { next(e); }
 });
@@ -335,6 +355,10 @@ router.post('/empresa/cnpjs', requireCompanyAdmin, async (req, res, next) => {
     const existentes = new Set(ja.map((k) => k.cnpj));
     const novos = [...new Set(lista.filter(perfil.cnpjValido))].filter((k) => !existentes.has(k));
     if (novos.length) {
+      // Quem cadastra o CNPJ já fica habilitado nele (os demais usuários escolhem em Minha conta).
+      await db.query(
+        `INSERT INTO usuario_cnpjs (user_id, cnpj_id) SELECT $1, id FROM empresa_cnpjs WHERE company_id = $2 AND cnpj = ANY($3::text[])
+         ON CONFLICT DO NOTHING`, [req.user.id, req.user.company_id, novos]);
       const { rows: dados } = await db.query('SELECT cnpj, razao_social FROM empresa_cnpjs WHERE company_id=$1 AND cnpj = ANY($2::text[])', [req.user.company_id, novos]);
       await registrar(req, 'cnpjs', dados.map((k) => ({ acao: 'incluido', item: perfil.formatarCnpj(k.cnpj), detalhe: k.razao_social })));
     }

@@ -67,6 +67,18 @@ MIGRACOES['2026-11-29-combinacao-prevalece-exclusao'] = async () => {
 
 MIGRACOES['2026-11-29-historico-perfil'] = async () => require('./historico').importarAnteriores();
 
+// CNPJs por usuário: quem já usava o app fica habilitado em todos os CNPJs da empresa (pode ajustar em Minha conta),
+// e acompanhamentos de empresas com um único CNPJ ficam vinculados a ele.
+MIGRACOES['2026-11-29-cnpjs-por-usuario'] = async () => {
+  const r1 = await db.query(
+    `INSERT INTO usuario_cnpjs (user_id, cnpj_id)
+     SELECT u.id, e.id FROM users u JOIN empresa_cnpjs e ON e.company_id = u.company_id ON CONFLICT DO NOTHING`);
+  const r2 = await db.query(
+    `UPDATE favoritos f SET cnpj_id = (SELECT min(e.id) FROM empresa_cnpjs e WHERE e.company_id = f.company_id)
+      WHERE f.cnpj_id IS NULL AND (SELECT count(*) FROM empresa_cnpjs e WHERE e.company_id = f.company_id) = 1`);
+  return `${r1.rowCount} habilitação(ões) de CNPJ; ${r2.rowCount} acompanhamento(s) vinculado(s) ao único CNPJ`;
+};
+
 async function rodar() {
   await db.query('CREATE TABLE IF NOT EXISTS migracoes_dados (nome TEXT PRIMARY KEY, executada_em TIMESTAMPTZ NOT NULL DEFAULT now(), resultado TEXT)');
   for (const [nome, fn] of Object.entries(MIGRACOES)) {
