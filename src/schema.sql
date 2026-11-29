@@ -553,3 +553,20 @@ ALTER TABLE companies ADD COLUMN IF NOT EXISTS assistente_revisao_em TIMESTAMPTZ
 -- Assinatura: plano atual da empresa (por enquanto todas começam no plano Grátis; ver src/planos.js).
 ALTER TABLE companies ADD COLUMN IF NOT EXISTS plano TEXT NOT NULL DEFAULT 'gratis';
 ALTER TABLE companies ADD COLUMN IF NOT EXISTS plano_desde TIMESTAMPTZ NOT NULL DEFAULT now();
+
+-- Parecer de IA do edital (só para licitações acompanhadas; ver src/parecer.js).
+CREATE TABLE IF NOT EXISTS pareceres_ia (
+  company_id     INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  licitacao_id   BIGINT NOT NULL REFERENCES licitacoes(id) ON DELETE CASCADE,
+  status         TEXT NOT NULL DEFAULT 'gerando' CHECK (status IN ('gerando', 'pronto', 'erro')),
+  veredito       TEXT,
+  conteudo       JSONB,
+  arquivos       TEXT[] NOT NULL DEFAULT '{}',
+  ignorados      TEXT[] NOT NULL DEFAULT '{}',
+  modelo         TEXT,
+  erro           TEXT,
+  solicitado_por INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  criado_em      TIMESTAMPTZ NOT NULL DEFAULT now(),
+  atualizado_em  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (company_id, licitacao_id)
+);

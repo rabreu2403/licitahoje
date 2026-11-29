@@ -189,6 +189,14 @@ O comando baixa a versão mais recente do GitHub, descartando alterações locai
 - **Revisão periódica (padrão: semanal):** o assistente analisa os editais marcados como "sem relevância" e os acompanhados e deixa sugestões de ajuste. O menu Assistente e o ícone **?** mostram quantas aguardam decisão, e o administrador recebe um e-mail com o resumo. Empresas sem atividade na semana não são revisadas (não gasta crédito). Também há o botão **Revisar meu perfil agora**.
 - Conversas e sugestões ficam nas tabelas `assistente_conversas` e `perfil_sugestoes`. Código em `src/assistente/`.
 
+### Parecer de IA do edital
+
+- **Só para licitações acompanhadas:** ao clicar em **Acompanhar**, a IA (Claude) baixa os arquivos do edital publicados no PNCP (edital, termo de referência, anexos em PDF), lê junto com os PDFs que a empresa anexar na etapa 1 e com o perfil da empresa, e escreve o parecer em 1 a 3 minutos.
+- **O que mostra (no topo do fluxo de 6 etapas e no detalhe da licitação):** veredito (vale a pena, talvez, não vale) com o motivo, resumo, condições principais, prazos, o que o edital exige (com o item onde está), riscos, pontos de atenção e esclarecimentos sugeridos.
+- Os campos vazios da etapa 1 (resumo, pontos de atenção, riscos) são preenchidos com o parecer; o que a equipe já escreveu não é alterado. O botão **Gerar de novo** refaz o parecer (por exemplo, depois de anexar o edital na etapa 1).
+- Arquivos compactados (ZIP/RAR) e PDFs escaneados sem texto podem não ser lidos; o parecer diz o que leu. Custo típico: de alguns centavos a cerca de US$ 1 por edital, conforme o tamanho.
+- Usa a mesma `ANTHROPIC_API_KEY`. Opcional: `PARECER_MODELO` e `PARECER_ESFORCO` (low, medium, high). Tabela `pareceres_ia`, código em `src/parecer.js`.
+
 ### Configurar a chave da Anthropic
 
 1. Entre em https://console.anthropic.com (crie a conta com o e-mail da empresa).

@@ -130,7 +130,9 @@ router.get('/licitacoes/:id', requireLogin, async (req, res, next) => {
     const nomes = Object.fromEntries((await listaFontes()).map((f) => [f.slug, f.nome]));
     const { rows: [org] } = await db.query('SELECT * FROM orgaos WHERE cnpj = $1', [l.orgao_cnpj || '']);
     const orgao = org ? { ...org, esfera: org.esfera || l.esfera } : null;
-    res.render('licitacao', { l, fav, STATUS, nomesFontes: nomes, notas, formatarCnpj: perfil.formatarCnpj, orgao });
+    const parecerIA = require('../parecer');
+    const parecer = fav ? await parecerIA.obter(req.user.company_id, id) : null;
+    res.render('licitacao', { l, fav, STATUS, nomesFontes: nomes, notas, formatarCnpj: perfil.formatarCnpj, orgao, parecer, VEREDITOS: parecerIA.VEREDITOS });
   } catch (e) { next(e); }
 });
 
@@ -143,6 +145,9 @@ router.post('/licitacoes/:id/favorito', requireLogin, async (req, res, next) => 
       // Quem começa a acompanhar e é "Gerente do bid" já fica como gerente (pode delegar depois).
       await db.query('INSERT INTO favoritos (company_id, licitacao_id, created_by, gerente_id) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING',
         [req.user.company_id, id, req.user.id, req.user.gerente_bid ? req.user.id : null]);
+      // Licitação acompanhada ganha o parecer de IA do edital (em segundo plano).
+      const parecerIA = require('../parecer');
+      if (parecerIA.configurado()) parecerIA.iniciar(req.user.company_id, id, req.user.id).catch((e) => console.error('[parecer]', e.message));
     }
     const back = req.get('referer');
     res.redirect(back && new URL(back, 'http://x').pathname.startsWith('/') ? back : `/licitacoes/${id}`);
