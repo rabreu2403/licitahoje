@@ -189,6 +189,12 @@ O comando baixa a versão mais recente do GitHub, descartando alterações locai
 - **Revisão periódica (padrão: semanal):** o assistente analisa os editais marcados como "sem relevância" e os acompanhados e deixa sugestões de ajuste. O menu Assistente e o ícone **?** mostram quantas aguardam decisão, e o administrador recebe um e-mail com o resumo. Empresas sem atividade na semana não são revisadas (não gasta crédito). Também há o botão **Revisar meu perfil agora**.
 - Conversas e sugestões ficam nas tabelas `assistente_conversas` e `perfil_sugestoes`. Código em `src/assistente/`.
 
+### Documentos do edital e aderência na licitação acompanhada
+
+- **Ao clicar em Acompanhar**, o app baixa os arquivos da compra no PNCP (abrindo ZIPs) e **guarda o Edital e o Termo de Referência** no banco (tabela `licitacao_arquivos`). Eles abrem pelo app mesmo se o PNCP sair do ar; o botão **Baixar de novo** atualiza.
+- O card **Documentos do edital** (no detalhe e no fluxo) traz os links do Edital, do Termo de Referência, das **perguntas e respostas** (esclarecimentos, impugnações, erratas publicados no PNCP, mais o link do sistema da disputa) e dos demais anexos.
+- Na licitação acompanhada, a **Aderência aos CNPJs da empresa** fica escondida até clicar em **Verificar regra de Aderência aos CNPJs da empresa**; o botão **Não tem relevância** fica ao lado.
+
 ### Parecer de IA do edital
 
 - **Só para licitações acompanhadas:** ao clicar em **Acompanhar**, a IA (Claude) baixa os arquivos do edital publicados no PNCP (edital, termo de referência, anexos em PDF), lê junto com os PDFs que a empresa anexar na etapa 1 e com o perfil da empresa, e escreve o parecer em 1 a 3 minutos.
