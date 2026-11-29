@@ -43,9 +43,12 @@ function montarMensagem(o) {
 }
 
 async function enviarAlertas({ log = console.log } = {}) {
-  const { rows: usuarios } = await db.query(
-    `SELECT id, company_id, whatsapp, alerta_nota_minima, whatsapp_desde FROM users
-      WHERE active AND alerta_whatsapp AND whatsapp IS NOT NULL AND whatsapp <> ''`);
+  let { rows: usuarios } = await db.query(
+    `SELECT u.id, u.company_id, u.whatsapp, u.alerta_nota_minima, u.whatsapp_desde, c.plano FROM users u
+       JOIN companies c ON c.id = u.company_id
+      WHERE u.active AND u.alerta_whatsapp AND u.whatsapp IS NOT NULL AND u.whatsapp <> ''`);
+  // O plano Grátis não tem alerta por WhatsApp.
+  usuarios = usuarios.filter((u) => require('./planos').temAlertaWhatsapp(u.plano));
   let enviados = 0;
   for (const u of usuarios) {
     // Melhor nota da oportunidade entre os CNPJs da empresa; só editais que entraram depois que o usuário ligou o alerta.

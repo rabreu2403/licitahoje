@@ -32,4 +32,32 @@
   </article>
   <% } %>
 </div>
+<section class="horas" id="horas">
+  <h2>Horas com especialista e equipe jurídica</h2>
+  <p class="muted">Suporte por videochamada com especialista em licitação e com a nossa equipe jurídica. Você compra um pacote de horas e consome quando precisar: análise de edital, habilitação, impugnações, recursos e contestações. Quanto maior o pacote, menor o preço da hora.</p>
+  <% if (saldoHoras !== null) { %>
+  <p class="saldo-horas">Saldo da sua empresa: <strong><%= String(saldoHoras).replace('.', ',') %> h</strong><% if (saldoHoras > 0) { %> · para agendar, abra um chamado em <a href="/ajuda">Ajuda</a><% } %></p>
+  <% } %>
+  <div class="pacotes">
+    <% for (const p of PACOTES_HORAS) { %>
+    <article class="pacote">
+      <h3><%= p.horas %> horas</h3>
+      <p class="preco"><strong><%= precoBRL(p.precoHora) %></strong><small>/hora</small></p>
+      <p class="muted">Total <%= precoBRL(p.total) %></p>
+      <button class="btn pequeno" disabled title="A compra será habilitada em breve">Comprar (em breve)</button>
+    </article>
+    <% } %>
+  </div>
+  <% if (extrato.length) { %>
+  <h3>Extrato de horas</h3>
+  <table class="tabela">
+    <thead><tr><th>Data</th><th>Descrição</th><th>Horas</th></tr></thead>
+    <tbody>
+    <% for (const h of extrato) { const n = Number(h.horas); %>
+      <tr><td><%= new Date(h.created_at).toLocaleDateString('pt-BR') %></td><td><%= h.descricao %></td><td class="<%= n > 0 ? 'ok' : 'perigo' %>"><%= (n > 0 ? '+' : '') + String(n).replace('.', ',') %> h</td></tr>
+    <% } %>
+    </tbody>
+  </table>
+  <% } %>
+</section>
 <%- include('partials/footer') %>
