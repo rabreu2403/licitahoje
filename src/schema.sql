@@ -519,3 +519,33 @@ CREATE TABLE IF NOT EXISTS perfil_historico (
   criado_em     TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS perfil_historico_secao ON perfil_historico (company_id, secao, criado_em DESC);
+-- Assistente de IA do perfil: conversas (mensagens no formato da API da Anthropic) e sugestões de ajuste.
+-- O assistente nunca muda o perfil sozinho: cada mudança é uma sugestão que o usuário aceita ou recusa.
+CREATE TABLE IF NOT EXISTS assistente_conversas (
+  id            SERIAL PRIMARY KEY,
+  company_id    INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  user_id       INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  tipo          TEXT NOT NULL DEFAULT 'chat',   -- chat | revisao
+  mensagens     JSONB NOT NULL DEFAULT '[]',
+  criado_em     TIMESTAMPTZ NOT NULL DEFAULT now(),
+  atualizado_em TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS assistente_conversas_emp ON assistente_conversas (company_id, atualizado_em DESC);
+CREATE TABLE IF NOT EXISTS perfil_sugestoes (
+  id            SERIAL PRIMARY KEY,
+  company_id    INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  conversa_id   INTEGER REFERENCES assistente_conversas(id) ON DELETE SET NULL,
+  origem        TEXT NOT NULL DEFAULT 'chat',   -- chat | revisao
+  tipo          TEXT NOT NULL,                  -- cnpjs | palavras | categorias | ufs | licitante
+  dados         JSONB NOT NULL,
+  descricao     TEXT NOT NULL,
+  motivo        TEXT,
+  status        TEXT NOT NULL DEFAULT 'pendente' CHECK (status IN ('pendente', 'aceita', 'recusada')),
+  resultado     TEXT,
+  criado_por    INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  decidido_por  INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  decidido_em   TIMESTAMPTZ,
+  criado_em     TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS perfil_sugestoes_pend ON perfil_sugestoes (company_id, status, criado_em DESC);
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS assistente_revisao_em TIMESTAMPTZ;

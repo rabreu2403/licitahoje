@@ -34,6 +34,8 @@ app.use(flashLocals);
 app.use(loadUser);
 const ajuda = require('./routes/ajuda');
 app.use(ajuda.contadores);
+const assistenteRotas = require('./routes/assistente');
+app.use(assistenteRotas.contador);
 
 app.get('/saude', (req, res) => res.json({ ok: true }));
 app.use(require('./routes/auth'));
@@ -43,6 +45,7 @@ app.use(require('./routes/empresa'));
 app.use(require('./routes/plataforma'));
 app.use(require('./routes/processo'));
 app.use(ajuda.router);
+app.use(assistenteRotas.router);
 
 app.use((req, res) => res.status(404).render('erro', { titulo: 'Página não encontrada', mensagem: 'O endereço acessado não existe.' }));
 // eslint-disable-next-line no-unused-vars
@@ -62,6 +65,8 @@ app.use((err, req, res, next) => {
   startScheduler();
   require('./whatsapp-web').iniciarSeHouverSessao();
   require('./notificacoes').iniciarLembretes();
+  require('./assistente/revisao').iniciar();
+  if (!require('./assistente').configurado()) console.warn('[aviso] Assistente de IA desligado: defina ANTHROPIC_API_KEY nos Secrets do Replit.');
 })().catch((e) => { console.error('Falha ao iniciar:', e); process.exit(1); });
 
 module.exports = app;

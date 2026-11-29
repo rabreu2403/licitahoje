@@ -248,3 +248,31 @@ details.multi .opcoes.a-direita { left: auto; right: 0; }
 .hist-acao.incluido { background: #e3f6e8; color: #146c2e; }
 .hist-acao.excluido { background: #fde8e7; color: #b42318; }
 .hist-acao.modificado { background: #fff4d6; color: #8a5a00; }
+/* Assistente do perfil */
+.ass-chamada { background: #f3f7ff; border-color: #cfdcf5; }
+.ass-grade { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 1rem; align-items: start; }
+.ass-chat { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+.ass-topo { padding: .6rem 1rem; border-bottom: 1px solid var(--borda); }
+.ass-msgs { height: min(62vh, 640px); overflow-y: auto; padding: 1rem; display: flex; flex-direction: column; gap: .6rem; background: #fafbfc; }
+.ass-msg { display: flex; }
+.ass-msg.eu { justify-content: flex-end; }
+.ass-msg .balao { max-width: 82%; padding: .6rem .85rem; border-radius: 12px; background: #fff; border: 1px solid var(--borda); overflow-wrap: anywhere; }
+.ass-msg.eu .balao { background: var(--pri); color: #fff; border-color: var(--pri); white-space: pre-wrap; }
+.ass-msg .balao p { margin: 0 0 .5rem; } .ass-msg .balao p:last-child { margin-bottom: 0; }
+.ass-msg .balao ul { margin: .2rem 0 .5rem; padding-left: 1.2rem; }
+.ass-cartao { display: flex; justify-content: space-between; gap: .8rem; align-items: center; flex-wrap: wrap; border: 1px solid #cfdcf5; border-left: 4px solid var(--pri); background: #fff; border-radius: 8px; padding: .6rem .8rem; margin-left: .2rem; }
+.ass-cartao.st-aceita { border-left-color: var(--ok); opacity: .85; }
+.ass-cartao.st-recusada { border-left-color: var(--muted); opacity: .7; }
+.ass-cartao-txt { display: grid; gap: .15rem; flex: 1; min-width: 200px; }
+.ass-cartao-acoes { display: flex; gap: .4rem; align-items: center; flex-wrap: wrap; }
+.ass-cartao-acoes .btn { padding: .35rem .8rem; font-size: .88rem; }
+.ass-pendentes { display: grid; gap: .5rem; }
+.ass-pendentes .ass-cartao { margin-left: 0; }
+.ass-form { display: flex; gap: .5rem; padding: .7rem; border-top: 1px solid var(--borda); }
+.ass-form textarea { flex: 1; resize: vertical; min-height: 2.6rem; font: inherit; padding: .5rem .6rem; border: 1px solid var(--borda); border-radius: 8px; }
+.ass-conversas { list-style: none; margin: 0; padding: 0; display: grid; gap: .2rem; font-size: .9rem; }
+.ass-conversas li.on a { font-weight: 700; }
+.digitando .balao span:not(.muted) { display: inline-block; width: 6px; height: 6px; margin-right: 3px; border-radius: 50%; background: var(--muted); animation: ass-pulso 1s infinite ease-in-out; }
+.digitando .balao span:nth-child(2) { animation-delay: .15s; } .digitando .balao span:nth-child(3) { animation-delay: .3s; }
+@keyframes ass-pulso { 0%, 100% { opacity: .2; } 50% { opacity: 1; } }
+@media (max-width: 900px) { .ass-grade { grid-template-columns: 1fr; } .ass-msgs { height: 60vh; } .ass-msg .balao { max-width: 92%; } }

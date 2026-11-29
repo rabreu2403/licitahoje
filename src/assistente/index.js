@@ -1,0 +1,228 @@
+'use strict';
+/**
+ * Assistente de IA do perfil (Claude, da Anthropic).
+ *
+ *  - Conversa com o cliente novo e monta o perfil: CNPJs, produtos/serviços, categorias CATMAT/CATSER,
+ *    palavras especiais, combinações (&), palavras excluídas, UFs, modalidades e perfil do licitante.
+ *  - Periodicamente (revisao.js) analisa o que a empresa marcou como "sem relevância" e o que acompanhou
+ *    e sugere ajustes.
+ *
+ * Toda mudança vira uma SUGESTÃO que o usuário aceita ou recusa (aplicar.js); nada é aplicado sozinho.
+ *
+ * Configuração (Secrets do Replit):
+ *   ANTHROPIC_API_KEY   chave da API da Anthropic (console.anthropic.com → API Keys). Sem ela o assistente fica desligado.
+ *   ASSISTENTE_MODELO   opcional; padrão claude-opus-5-5
+ *   ASSISTENTE_ESFORCO  opcional; low | medium | high (padrão medium)
+ */
+const db = require('../db');
+const ferramentas = require('./ferramentas');
+
+const MODELO = process.env.ASSISTENTE_MODELO || 'claude-opus-5-5';
+const ESFORCO = ['low', 'medium', 'high', 'xhigh', 'max'].includes(process.env.ASSISTENTE_ESFORCO) ? process.env.ASSISTENTE_ESFORCO : 'medium';
+const MAX_VOLTAS = 16; // chamadas de ferramenta por mensagem do usuário
+const OCULTA = '⟦'; // mensagens do sistema para o modelo, não mostradas na tela
+
+const configurado = () => !!process.env.ANTHROPIC_API_KEY;
+
+let cliente = null;
+function api() {
+  if (!cliente) {
+    const Anthropic = require('@anthropic-ai/sdk');
+    cliente = new Anthropic({ timeout: 120_000, maxRetries: 2 });
+  }
+  return cliente;
+}
+
+const SISTEMA = `Você é o assistente do LicitaOK, uma plataforma brasileira que encontra licitações públicas (PNCP, Compras.gov.br, Diários Oficiais) para empresas e dá a cada edital uma nota de aderência de 1 a 5 para cada CNPJ da empresa.
+
+Seu trabalho é montar e melhorar o PERFIL DE OPORTUNIDADES da empresa, conversando em português do Brasil, de forma simples, cordial e objetiva, com pessoas que não são técnicas.
+
+Como a nota funciona (use isso para decidir o que sugerir):
+- Só contam os produtos/serviços CONFIRMADOS de cada CNPJ (lista "produtos_servicos" do CNPJ, as categorias CATMAT/CATSER e os produtos da empresa). As atividades (CNAE) sozinhas não selecionam edital; servem de pista.
+- Nota 5: o objeto do edital tem um produto/serviço de 2+ palavras (ex.: "manutenção predial") ou 2+ produtos diferentes. Nota 4: um produto de uma palavra específica (ex.: "notebook"). Nota 3: produto só nas informações complementares ou parte de uma expressão. Nota 2: só palavras genéricas. Nota 1: nada encontrado ou palavra excluída.
+- Palavras especiais: com um produto confirmado dão nota 5+ (estrela) e alerta; sem produto mandam o edital para a lista "A verificar".
+- Combinações com & (ex.: "locação & veículos"): o edital precisa conter todas as partes; prevalecem sobre palavras excluídas. Boas para termos ambíguos.
+- Palavras excluídas: edital com a palavra recebe nota 1 (empresa toda). Cuidado: uma exclusão ampla pode esconder boas oportunidades; teste antes com testar_palavra.
+- Termos fracos (por CNPJ): palavras que sozinhas não bastam para nota alta.
+- Fora das UFs de interesse a nota cai 1 ponto. Licitante fora do perfil do licitante (classificação jurídica, esfera, administração direta/indireta) ou modalidade fora das escolhidas recebe nota 1.
+
+Regras:
+- Você NÃO altera o perfil. Use as ferramentas sugerir_* para propor mudanças; cada sugestão aparece para o usuário com botões Aceitar e Recusar. Nunca diga que algo "foi salvo" ou "foi aplicado"; diga que deixou a sugestão para ele aceitar.
+- Sempre chame ver_perfil antes de sugerir, para não repetir o que já existe nem sugerir algo que o usuário já recusou.
+- Prefira termos como aparecem nos editais (ex.: "material de expediente", "locação de veículos", "manutenção de ar condicionado"), com 1 a 3 palavras, no singular. Evite termos genéricos sozinhos ("serviços", "materiais", "projetos", "desenvolvimento", "gestão").
+- Use testar_palavra para checar se um termo é específico demais (quase nenhum edital) ou genérico demais (muitos editais sem relação) antes de sugerir.
+- Agrupe: uma sugestão por lista e por CNPJ, com várias palavras, em vez de muitas sugestões de uma palavra só.
+- Faça no máximo duas perguntas por mensagem. Respostas curtas: parágrafos pequenos e listas com "- ". Não use tabelas nem títulos.
+- Não invente CNPJs, códigos de catálogo ou dados da Receita: consulte com as ferramentas. Se uma ferramenta falhar, siga com o que tiver.
+- Não fale de assuntos fora da configuração do perfil e do uso do LicitaOK.
+
+Roteiro para um cliente novo (configuração inicial):
+1. Veja o perfil. Cumprimente pelo nome da empresa e resuma o que já sabe dos CNPJs (razão social, atividades). Se faltar CNPJ, pergunte.
+2. Pergunte o que a empresa vende ou presta para o governo e, se tiver, o site. Use analisar_site, as atividades (CNAE) e as respostas para sugerir os produtos/serviços de cada CNPJ e as categorias CATMAT/CATSER (buscar_catalogo).
+3. Pergunte onde atende (UFs), quais órgãos interessam (federal, estadual, municipal, empresas públicas, Sistema S...) e quais modalidades (pregão eletrônico, dispensa, concorrência...). Sugira UFs e perfil do licitante.
+4. Pergunte o que costuma aparecer e NÃO interessa, para sugerir palavras excluídas ou combinações; e se há algo que é prioridade máxima (palavras especiais).
+5. Ao final, resuma as sugestões pendentes e lembre que ele pode aceitar ou recusar cada uma, e que pode voltar a conversar quando quiser.
+
+Revisão periódica (quando a mensagem pedir uma revisão):
+- Chame ver_perfil e ver_historico. Procure padrões: palavras que aparecem em vários editais marcados como "sem relevância" (candidatas a palavra excluída, termo fraco ou combinação), produtos que trazem editais errados, termos dos editais acompanhados que ainda não estão no perfil, UFs/órgãos/modalidades que só geram descarte.
+- Sugira apenas o que tiver evidência clara (cite quantos editais sustentam a sugestão no motivo). Se não houver nada útil, não sugira nada e diga isso em uma frase.
+- Termine com um resumo curto do que encontrou e do que sugeriu.`;
+
+// ---------------------------------------------------------------------------------------------
+// Conversas
+// ---------------------------------------------------------------------------------------------
+async function criarConversa({ companyId, userId, tipo = 'chat', primeira }) {
+  const mensagens = primeira ? [{ role: 'user', content: [{ type: 'text', text: primeira }] }] : [];
+  const { rows: [c] } = await db.query(
+    'INSERT INTO assistente_conversas (company_id, user_id, tipo, mensagens) VALUES ($1, $2, $3, $4) RETURNING *',
+    [companyId, userId, tipo, JSON.stringify(mensagens)]);
+  return c;
+}
+
+const abertura = (user) => `${OCULTA}início⟧ ${user.name} (${user.role === 'admin' ? 'administrador' : 'usuário'} da empresa) abriu o assistente para configurar o perfil. Veja o perfil e comece o roteiro de configuração inicial.`;
+const pedidoRevisao = (dias) => `${OCULTA}revisão⟧ Faça a revisão periódica do perfil com base no que a empresa fez nos últimos ${dias} dias. O usuário vai ler o resultado depois; não faça perguntas, só sugestões e um resumo.`;
+
+// Pendente = a última mensagem é do usuário (ainda sem resposta).
+const pendente = (msgs) => msgs.length > 0 && msgs[msgs.length - 1].role === 'user';
+
+const emAndamento = new Set();
+
+/**
+ * Envia uma mensagem (texto do usuário, ou nada para responder à que está pendente) e roda o
+ * agente até ele responder. Retorna { ok, erro?, sugestoes: [...] }.
+ */
+async function conversar(conversaId, { texto = '', user = null, companyId, origem = 'chat' } = {}) {
+  if (!configurado()) return { ok: false, erro: 'O assistente não está configurado (falta a chave ANTHROPIC_API_KEY nos Secrets).' };
+  if (emAndamento.has(conversaId)) return { ok: false, erro: 'O assistente ainda está respondendo a mensagem anterior. Aguarde um instante.' };
+  emAndamento.add(conversaId);
+  const sugestoes = [];
+  try {
+    const { rows: [conv] } = await db.query('SELECT * FROM assistente_conversas WHERE id = $1 AND company_id = $2', [conversaId, companyId]);
+    if (!conv) return { ok: false, erro: 'Conversa não encontrada.' };
+    const msgs = conv.mensagens || [];
+    texto = String(texto || '').trim().slice(0, 8000);
+    if (texto) {
+      // Junta ao turno do usuário se a anterior ficou sem resposta (ex.: erro de rede).
+      if (pendente(msgs)) msgs[msgs.length - 1].content.push({ type: 'text', text: texto });
+      else msgs.push({ role: 'user', content: [{ type: 'text', text: texto }] });
+    }
+    if (!pendente(msgs)) return { ok: true, sugestoes };
+    const salvar = () => db.query('UPDATE assistente_conversas SET mensagens = $2, atualizado_em = now() WHERE id = $1', [conversaId, JSON.stringify(msgs)]);
+    await salvar();
+
+    const ctx = { companyId, userId: user ? user.id : conv.user_id, conversaId, origem };
+    for (let volta = 0; volta < MAX_VOLTAS; volta++) {
+      const r = await chamarModelo(msgs);
+      if (r.stop_reason === 'refusal') {
+        msgs.push({ role: 'assistant', content: [{ type: 'text', text: 'Desculpe, não consigo ajudar com esse pedido. Vamos continuar com a configuração do perfil?' }] });
+        break;
+      }
+      msgs.push({ role: 'assistant', content: r.content });
+      if (r.stop_reason === 'pause_turn') { await salvar(); continue; }
+      const usos = r.content.filter((b) => b.type === 'tool_use');
+      if (r.stop_reason !== 'tool_use' || !usos.length) break;
+      const resultados = [];
+      for (const u of usos) {
+        const out = await ferramentas.executar(u.name, u.input, ctx);
+        if (out.sugestao) sugestoes.push(out.sugestao);
+        resultados.push({ type: 'tool_result', tool_use_id: u.id, content: out.texto.slice(0, 60000), ...(out.erro ? { is_error: true } : {}) });
+      }
+      msgs.push({ role: 'user', content: resultados });
+      await salvar();
+      if (volta === MAX_VOLTAS - 2) {
+        // Última volta: pede para encerrar com uma resposta em vez de mais ferramentas.
+        msgs[msgs.length - 1].content.push({ type: 'text', text: `${OCULTA}limite⟧ Limite de consultas desta mensagem atingido. Responda agora ao usuário com o que já tem.` });
+      }
+    }
+    // Se terminou sem texto final (ex.: limite), garante que a conversa não fique "pendente".
+    if (pendente(msgs)) msgs.push({ role: 'assistant', content: [{ type: 'text', text: 'Fiz várias consultas e parei aqui para não demorar demais. Quer que eu continue?' }] });
+    await salvar();
+    return { ok: true, sugestoes };
+  } catch (e) {
+    console.error('[assistente]', e.status || '', e.message);
+    const Anthropic = require('@anthropic-ai/sdk');
+    let erro = 'Não consegui falar com o assistente agora. Tente de novo em instantes.';
+    if (e instanceof Anthropic.AuthenticationError) erro = 'A chave ANTHROPIC_API_KEY é inválida. O administrador da plataforma precisa corrigi-la nos Secrets do Replit.';
+    else if (e instanceof Anthropic.PermissionDeniedError) erro = 'A chave da Anthropic não tem permissão para este modelo, ou acabou o crédito da conta.';
+    else if (e instanceof Anthropic.RateLimitError) erro = 'Muitas mensagens ao mesmo tempo. Aguarde um minuto e tente de novo.';
+    else if (e instanceof Anthropic.BadRequestError && /credit|billing|saldo/i.test(e.message)) erro = 'A conta da Anthropic está sem crédito. O administrador da plataforma precisa adicionar crédito em console.anthropic.com.';
+    return { ok: false, erro, sugestoes };
+  } finally {
+    emAndamento.delete(conversaId);
+  }
+}
+
+let semFallback = false;
+async function chamarModelo(messages) {
+  const pedido = {
+    model: MODELO,
+    max_tokens: 16000,
+    system: SISTEMA,
+    tools: ferramentas.DEFINICOES,
+    messages,
+    output_config: { effort: ESFORCO },
+    cache_control: { type: 'ephemeral' },
+    // Se o modelo principal recusar por engano, a própria API tenta de novo com um modelo alternativo.
+    ...(semFallback ? {} : { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' }),
+  };
+  try {
+    return await api().beta.messages.create(pedido);
+  } catch (e) {
+    // Conta/plataforma sem o recurso de modelo alternativo: segue sem ele.
+    const Anthropic = require('@anthropic-ai/sdk');
+    if (!semFallback && e instanceof Anthropic.BadRequestError && /fallback/i.test(e.message)) {
+      semFallback = true;
+      console.warn('[assistente] seguindo sem modelo alternativo:', e.message);
+      return chamarModelo(messages);
+    }
+    throw e;
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Tela: mensagens que o usuário vê (texto do usuário e do assistente) e as sugestões de cada resposta
+// ---------------------------------------------------------------------------------------------
+function paraTela(mensagens) {
+  const itens = [];
+  let sugIds = [];
+  for (const m of mensagens || []) {
+    const blocos = Array.isArray(m.content) ? m.content : [{ type: 'text', text: String(m.content || '') }];
+    if (m.role === 'user') {
+      for (const b of blocos) {
+        if (b.type === 'tool_result') {
+          const t = typeof b.content === 'string' ? b.content : (b.content || []).map((x) => x.text || '').join('');
+          const n = /^Sugestão nº (\d+)/.exec(t);
+          if (n) sugIds.push(Number(n[1]));
+        }
+      }
+      const texto = blocos.filter((b) => b.type === 'text' && !String(b.text).startsWith(OCULTA)).map((b) => b.text).join('\n\n').trim();
+      if (texto) itens.push({ papel: 'usuario', texto });
+    } else {
+      const texto = blocos.filter((b) => b.type === 'text').map((b) => b.text).join('\n\n').trim();
+      if (texto) { itens.push({ papel: 'assistente', texto, sugestoes: sugIds }); sugIds = []; }
+    }
+  }
+  if (sugIds.length) itens.push({ papel: 'assistente', texto: '', sugestoes: sugIds });
+  return itens;
+}
+
+// Markdown mínimo e seguro: escapa HTML; **negrito**, listas com "- " e parágrafos.
+function formatar(texto) {
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const inline = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/(^|[^*])\*([^*\s][^*]*?)\*(?!\*)/g, '$1<em>$2</em>').replace(/`([^`]+)`/g, '<code>$1</code>');
+  const out = [];
+  let lista = null;
+  for (const linha of String(texto || '').split(/\r?\n/)) {
+    const li = /^\s*(?:[-*•]|\d+[.)])\s+(.*)$/.exec(linha);
+    if (li) { if (!lista) { lista = []; out.push(lista); } lista.push(inline(li[1])); continue; }
+    lista = null;
+    const t = linha.replace(/^#+\s*/, '').trim();
+    out.push(t ? `<p>${inline(t)}</p>` : '');
+  }
+  return out.map((x) => (Array.isArray(x) ? `<ul>${x.map((i) => `<li>${i}</li>`).join('')}</ul>` : x)).join('');
+}
+
+// Testes: troca o cliente da API por um falso.
+const _definirCliente = (c) => { cliente = c; };
+
+module.exports = { _definirCliente, configurado, criarConversa, conversar, paraTela, formatar, abertura, pedidoRevisao, pendente, emAndamento, SISTEMA, MODELO, OCULTA };

@@ -3,6 +3,12 @@
 <h1>Perfil de oportunidades · <%= empresa.name %></h1>
 <p class="muted">Cada edital recebe uma nota de aderência de 1 (mínima) a 5 (máxima) para cada CNPJ participante, com base nos produtos e serviços do CNPJ (categorias CATMAT/CATSER e palavras-chave). Somente o administrador inclui ou remove CNPJs; qualquer usuário da empresa pode refinar os produtos e serviços.</p>
 
+<% if (locals.assistenteLigado) { %>
+<div class="card linha ass-chamada">
+  <div><strong>🤖 Prefere conversar?</strong> <span class="muted">O assistente de IA monta e ajusta o perfil com você e só muda o que você aceitar.<% if (locals.sugestoesPendentes) { %> Há <strong><%= sugestoesPendentes %></strong> sugestão(ões) aguardando decisão.<% } %></span></div>
+  <a class="btn" href="/empresa/assistente">Abrir o assistente</a>
+</div>
+<% } %>
 <section class="card" id="cnpjs">
   <h2>CNPJs participantes</h2>
   <% if (pendentes) { %><div class="flash aviso">Consultando CNPJs na Receita Federal… atualize a página em alguns segundos.</div><% } %>
