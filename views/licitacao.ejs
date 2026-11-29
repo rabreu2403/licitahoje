@@ -39,6 +39,7 @@
   <div class="acoes" style="justify-content:flex-start">
     <% if (l.link) { %><a class="btn" href="<%= l.link %>" target="_blank" rel="noopener">Ver edital na fonte oficial</a><% } %>
     <% if (l.link_origem && l.link_origem !== l.link) { %><a class="btn sec" href="<%= l.link_origem %>" target="_blank" rel="noopener">Sistema de origem (disputa)</a><% } %>
+    <a class="btn sec" href="<%= compartilhar.linkWhatsapp(l) %>" target="_blank" rel="noopener" title="Envia um link público (sem a nota nem os dados da sua empresa) para a equipe, sócios ou parceiros">Compartilhar no WhatsApp</a>
     <% if (fav) { %>
     <form method="post" action="/licitacoes/<%= l.id %>/favorito">
       <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="acao" value="deixar">

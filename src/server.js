@@ -45,6 +45,7 @@ app.use(require('./routes/empresa'));
 app.use(require('./routes/plataforma'));
 app.use(require('./routes/processo'));
 app.use(require('./routes/planos'));
+app.use(require('./routes/publico'));
 app.use(ajuda.router);
 app.use(assistenteRotas.router);
 
