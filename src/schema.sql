@@ -565,3 +565,14 @@ CREATE TABLE IF NOT EXISTS horas_suporte (
   created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS horas_suporte_company_idx ON horas_suporte (company_id, created_at DESC);
+-- CNPJs da empresa em que cada usuário está habilitado (Minha conta; o administrador edita em Usuários).
+-- Ao acompanhar um edital, o usuário escolhe um destes CNPJs.
+CREATE TABLE IF NOT EXISTS usuario_cnpjs (
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  cnpj_id    INTEGER NOT NULL REFERENCES empresa_cnpjs(id) ON DELETE CASCADE,
+  criado_em  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, cnpj_id)
+);
+CREATE INDEX IF NOT EXISTS usuario_cnpjs_cnpj ON usuario_cnpjs (cnpj_id);
+-- CNPJ pelo qual a empresa acompanha o edital (pode ser trocado depois).
+ALTER TABLE favoritos ADD COLUMN IF NOT EXISTS cnpj_id INTEGER REFERENCES empresa_cnpjs(id) ON DELETE SET NULL;

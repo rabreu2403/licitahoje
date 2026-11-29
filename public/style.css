@@ -491,3 +491,11 @@ body.tela-dividida { display: grid; grid-template-columns: 1fr 1fr; min-height: 
 .rolar { overflow-x: auto; }
 .linha-form { display: flex; gap: .3rem; flex-wrap: wrap; align-items: center; margin-top: .3rem; }
 .linha-form input, .linha-form select { width: auto; padding: .3rem .4rem; font-size: .85rem; }
+/* Acompanhar pelo CNPJ (detalhe da licitação) */
+.acompanhar-cnpj { display: flex; gap: .5rem; align-items: flex-end; flex-wrap: wrap; }
+.acompanhar-cnpj label { display: flex; flex-direction: column; gap: .2rem; font-size: .85rem; font-weight: 600; }
+.acompanhar-cnpj select { width: auto; max-width: 22rem; }
+.cnpjs-form { gap: .35rem; }
+/* Lista de Acompanhamento: etiquetas no topo, sem a grade de 3 colunas da lista de licitações */
+.item.acomp { display: block; }
+.item.acomp .item-topo { margin-bottom: .4rem; }

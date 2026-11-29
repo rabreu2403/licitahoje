@@ -21,7 +21,7 @@
   </form>
 </section>
 <table class="tabela">
-  <thead><tr><th>Nome</th><th>E-mail</th><th>Papel</th><th>Equipes</th><th>Situação</th><th>Último acesso</th><th></th></tr></thead>
+  <thead><tr><th>Nome</th><th>E-mail</th><th>Papel</th><th>Equipes</th><th>CNPJs habilitados</th><th>Situação</th><th>Último acesso</th><th></th></tr></thead>
   <tbody>
   <% for (const u of usuarios) { %>
     <tr class="<%= u.active ? '' : 'inativo' %>">
@@ -35,6 +35,15 @@
           <label class="check"><input type="checkbox" name="equipe" value="gerente" <%= u.gerente_bid ? 'checked' : '' %>> Gerente do bid</label>
           <small class="equipes-status" aria-live="polite"></small>
         </form>
+      </td>
+      <td>
+        <% if (!cnpjs.length) { %><small class="muted">Nenhum CNPJ cadastrado</small><% } else { %>
+        <form method="post" action="/empresa/usuarios/<%= u.id %>/cnpjs" class="equipes-form">
+          <input type="hidden" name="_csrf" value="<%= csrf %>">
+          <% for (const c of cnpjs) { %><label class="check"><input type="checkbox" name="cnpj" value="<%= c.id %>" <%= u.cnpjs.has(c.id) ? 'checked' : '' %>> <%= c.razao_social || formatarCnpj(c.cnpj) %></label><% } %>
+          <small class="equipes-status" aria-live="polite"></small>
+        </form>
+        <% } %>
       </td>
       <td><%= u.active ? 'Ativo' : 'Desativado' %></td>
       <td><%= dataHora(u.last_login_at) %></td>
