@@ -133,6 +133,11 @@ test('assistente: banco + laço de ferramentas + aceitar/recusar', { skip: !BANC
   const { rows: [c2] } = await db.query("INSERT INTO companies (name) VALUES ('Outra') RETURNING id");
   await assert.rejects(aplicar.registrar({ companyId: c2.id, tipo: 'palavras', dados: { alvo: 'cnpj', cnpj_id: e.id, adicionar: ['xyz'] }, motivo: 'x' }), /cnpj_id inválido/);
 
+  // Mudanças aceitas aparecem no Histórico de modificação do Perfil.
+  const { rows: hist } = await db.query("SELECT secao, acao, item, detalhe FROM perfil_historico WHERE company_id = $1", [c.id]);
+  assert.ok(hist.some((h) => h.secao === 'excluidas' && h.item === 'pavimentação' && /assistente/.test(h.detalhe)), JSON.stringify(hist));
+  assert.ok(hist.some((h) => h.secao === 'cnpjs' && /impressora/.test(h.detalhe)));
+
   // Revisão sem atividade não chama o modelo.
   const rv = await require('../src/assistente/revisao').revisarEmpresa(c.id);
   assert.ok(rv.semAtividade);

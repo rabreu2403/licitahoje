@@ -1,0 +1,23 @@
+<%# Histórico de modificação de uma caixa do Perfil. itens = linhas de perfil_historico %>
+<div class="historico">
+  <h2>Histórico de modificação · <%= titulo %></h2>
+  <% if (!itens.length) { %>
+    <p class="muted">Nenhuma modificação registrada ainda.</p>
+  <% } else { %>
+  <div class="tabela-rolagem">
+  <table class="tabela">
+    <thead><tr><th>Quando</th><th>Quem</th><th>O quê</th><th>Item</th></tr></thead>
+    <tbody><% for (const h of itens) { %>
+      <tr>
+        <td class="nowrap"><small><%= dataHora(h.criado_em) %></small></td>
+        <td><small><%= h.quem || (h.user_id === null && !h.user_nome ? 'Não registrado' : 'Usuário removido') %></small></td>
+        <td><span class="hist-acao <%= h.acao %>"><%= ACOES[h.acao] || h.acao %></span></td>
+        <td><% if (h.licitacao_id) { %><a href="/licitacoes/<%= h.licitacao_id %>"><%= h.item %></a><% } else { %><%= h.item %><% } %>
+          <% if (h.detalhe) { %><br><small class="muted"><%= h.detalhe %></small><% } %></td>
+      </tr>
+    <% } %></tbody>
+  </table>
+  </div>
+  <% } %>
+  <p class="muted"><small>As modificações são registradas a partir de 29/11/2026. Das palavras excluídas, dos editais marcados como "sem relevância" e dos CNPJs, os registros anteriores também aparecem.</small></p>
+</div>

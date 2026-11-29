@@ -158,21 +158,36 @@ async function aplicar(companyId, tipo, d, user) {
   const aderencia = require('../aderencia');
   const recalcular = () => aderencia.pontuar({ companyId, recalcular: true }).catch((e) => console.error('[aderencia]', e.message));
   d = await normalizar(companyId, tipo, d); // revalida: o perfil pode ter mudado desde a sugestão
+  // Histórico de modificação do Perfil (mesmo das telas), marcando que veio do assistente.
+  const historico = require('../historico');
+  const VIA = 'sugestão do assistente aceita';
+  const hist = (secao, entradas) => historico.registrar(db, companyId, user, secao,
+    entradas.map((e) => ({ ...e, detalhe: e.detalhe ? `${e.detalhe} · ${VIA}` : VIA })));
+  const nomeCnpj = async (id) => (await db.query('SELECT coalesce(razao_social, cnpj) AS n FROM empresa_cnpjs WHERE id = $1', [id])).rows[0].n;
+  const noCnpj = async (id, rotulo, entradas) => {
+    const nome = await nomeCnpj(id);
+    await hist('cnpjs', entradas.map((e) => ({ acao: 'modificado', item: nome, detalhe: `${rotulo} ${historico.ACOES[e.acao].toLowerCase()}: ${e.item}` })));
+  };
   if (tipo === 'cnpjs') {
     if (user.role !== 'admin') falha('Somente o administrador da empresa pode incluir CNPJs.');
     const r = await require('../perfil').adicionarCnpjs(companyId, d.cnpjs);
+    await hist('cnpjs', d.cnpjs.map((c) => ({ acao: 'incluido', item: require('../perfil').formatarCnpj(c) })));
     return `${r.adicionados} CNPJ(s) incluído(s); ${r.consultados} consultado(s) na Receita.`;
   }
   if (tipo === 'palavras') {
     if (d.alvo === 'cnpj' || d.alvo === 'termos_fracos') {
       const col = d.alvo === 'cnpj' ? 'palavras_chave' : 'termos_fracos';
       const { rows: [c] } = await db.query(`SELECT ${col} AS l FROM empresa_cnpjs WHERE id = $1`, [d.cnpj_id]);
-      await db.query(`UPDATE empresa_cnpjs SET ${col} = $2, pontuado_ate = NULL WHERE id = $1`, [d.cnpj_id, mesclar(c.l, d.adicionar, d.remover)]);
+      const novo = mesclar(c.l, d.adicionar, d.remover);
+      await db.query(`UPDATE empresa_cnpjs SET ${col} = $2, pontuado_ate = NULL WHERE id = $1`, [d.cnpj_id, novo]);
+      await noCnpj(d.cnpj_id, d.alvo === 'cnpj' ? 'produto/serviço' : 'termo fraco', historico.diferencas(c.l, novo));
     } else {
       const col = { empresa: 'palavras_chave', especiais: 'palavras_especiais', combinacoes: 'palavras_combinadas', excluidas: 'palavras_excluir' }[d.alvo];
       const { rows: [c] } = await db.query(`SELECT ${col} AS l FROM companies WHERE id = $1`, [companyId]);
       const add = d.alvo === 'excluidas' ? d.adicionar.map((p) => p.toLowerCase()) : d.adicionar;
-      await db.query(`UPDATE companies SET ${col} = $2 WHERE id = $1`, [companyId, mesclar(c.l, add, d.remover)]);
+      const novo = mesclar(c.l, add, d.remover);
+      await db.query(`UPDATE companies SET ${col} = $2 WHERE id = $1`, [companyId, novo]);
+      await hist(d.alvo === 'empresa' ? 'palavras' : d.alvo, historico.diferencas(c.l, novo));
       if (d.alvo === 'excluidas') {
         if (add.length) {
           await db.query(`INSERT INTO palavras_excluidas_autoria (company_id, palavra, user_id)
@@ -192,16 +207,28 @@ async function aplicar(companyId, tipo, d, user) {
     const catalogo = require('../catalogo');
     if (d.adicionar.length) await catalogo.adicionarCategorias(d.cnpj_id, d.adicionar.map((c) => `${c.tipo}|${c.codigo}`));
     for (const c of d.remover) await catalogo.removerCategoria(d.cnpj_id, c.tipo, c.codigo);
+    const rot = (c) => `${c.tipo === 'servico' ? 'CATSER' : 'CATMAT'} ${c.codigo} ${c.nome}`;
+    await noCnpj(d.cnpj_id, 'categoria', [...d.adicionar.map((c) => ({ acao: 'incluido', item: rot(c) })), ...d.remover.map((c) => ({ acao: 'excluido', item: rot(c) }))]);
     recalcular();
     return 'Categorias atualizadas. As notas de aderência estão sendo recalculadas.';
   }
   if (tipo === 'ufs') {
+    const { rows: [a] } = await db.query('SELECT ufs_interesse FROM companies WHERE id = $1', [companyId]);
     await db.query('UPDATE companies SET ufs_interesse = $2 WHERE id = $1', [companyId, d.ufs]);
+    await hist('ufs', historico.diferencas(a.ufs_interesse, d.ufs, 'UF '));
     recalcular();
     return 'UFs de interesse atualizadas. As notas estão sendo recalculadas.';
   }
   const col = { classificacoes: 'licitante_classificacoes', esferas: 'licitante_esferas', administracoes: 'licitante_administracoes', modalidades: 'licitante_modalidades' };
-  for (const [k, v] of Object.entries(d)) await db.query(`UPDATE companies SET ${col[k]} = $2 WHERE id = $1`, [companyId, v]);
+  const prefixo = { classificacoes: 'Classificação jurídica: ', esferas: 'Esfera: ', administracoes: 'Administração pública: ', modalidades: 'Modalidade: ' };
+  const nomeMod = (k, l) => (k === 'modalidades' ? (l || []).map((m) => MODALIDADES[m] || String(m)) : l);
+  const { rows: [a] } = await db.query('SELECT * FROM companies WHERE id = $1', [companyId]);
+  const entradas = [];
+  for (const [k, v] of Object.entries(d)) {
+    entradas.push(...historico.diferencas(nomeMod(k, a[col[k]]), nomeMod(k, v), prefixo[k]));
+    await db.query(`UPDATE companies SET ${col[k]} = $2 WHERE id = $1`, [companyId, v]);
+  }
+  await hist('licitante', entradas);
   recalcular();
   return 'Perfil do licitante atualizado. As notas estão sendo recalculadas.';
 }

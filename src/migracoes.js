@@ -65,6 +65,8 @@ MIGRACOES['2026-11-29-combinacao-prevalece-exclusao'] = async () => {
   return 'recálculo iniciado (combinação de palavras prevalece sobre palavras excluídas)';
 };
 
+MIGRACOES['2026-11-29-historico-perfil'] = async () => require('./historico').importarAnteriores();
+
 async function rodar() {
   await db.query('CREATE TABLE IF NOT EXISTS migracoes_dados (nome TEXT PRIMARY KEY, executada_em TIMESTAMPTZ NOT NULL DEFAULT now(), resultado TEXT)');
   for (const [nome, fn] of Object.entries(MIGRACOES)) {

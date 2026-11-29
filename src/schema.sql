@@ -505,6 +505,20 @@ CREATE TABLE IF NOT EXISTS senha_resets (
 );
 CREATE INDEX IF NOT EXISTS senha_resets_user ON senha_resets (user_id) WHERE usado_em IS NULL;
 
+-- Histórico de modificação do Perfil (botão "Histórico de modificação" em cada caixa).
+CREATE TABLE IF NOT EXISTS perfil_historico (
+  id            SERIAL PRIMARY KEY,
+  company_id    INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  secao         TEXT NOT NULL,           -- cnpjs | especiais | combinacoes | excluidas | marcados | licitante | palavras | ufs
+  acao          TEXT NOT NULL,           -- incluido | excluido | modificado
+  item          TEXT NOT NULL,
+  detalhe       TEXT,
+  licitacao_id  BIGINT,                  -- edital relacionado (sem FK: o histórico fica mesmo se o edital sair da base)
+  user_id       INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  user_nome     TEXT,                    -- nome no momento da alteração (vale se o usuário for excluído)
+  criado_em     TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS perfil_historico_secao ON perfil_historico (company_id, secao, criado_em DESC);
 -- Assistente de IA do perfil: conversas (mensagens no formato da API da Anthropic) e sugestões de ajuste.
 -- O assistente nunca muda o perfil sozinho: cada mudança é uma sugestão que o usuário aceita ou recusa.
 CREATE TABLE IF NOT EXISTS assistente_conversas (
