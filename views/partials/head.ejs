@@ -2,6 +2,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0e3b32">
   <title><%= titulo ? titulo + ' · ' : '' %>LicitaOK</title>
+  <% if (typeof og !== 'undefined' && og) { %>
+  <meta name="description" content="<%= og.descricao %>">
+  <link rel="canonical" href="<%= og.url %>">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="LicitaOK">
+  <meta property="og:title" content="<%= og.titulo %>">
+  <meta property="og:description" content="<%= og.descricao %>">
+  <meta property="og:url" content="<%= og.url %>">
+  <meta property="og:locale" content="pt_BR">
+  <% } %>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&display=swap">

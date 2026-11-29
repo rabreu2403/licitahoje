@@ -139,7 +139,7 @@ router.get('/licitacoes/:id', requireLogin, async (req, res, next) => {
     const sugerido = [...meusCnpjs].sort((a, b) => (notaDe.get(b.id) || 1) - (notaDe.get(a.id) || 1))[0];
     const parecerIA = require('../parecer');
     const parecer = fav ? await parecerIA.obter(req.user.company_id, id) : null;
-    res.render('licitacao', { l, fav, STATUS, nomesFontes: nomes, notas, formatarCnpj: perfil.formatarCnpj, orgao, meusCnpjs, cnpjSugerido: sugerido ? sugerido.id : null, parecer, VEREDITOS: parecerIA.VEREDITOS });
+    res.render('licitacao', { l, fav, STATUS, nomesFontes: nomes, notas, formatarCnpj: perfil.formatarCnpj, orgao, meusCnpjs, cnpjSugerido: sugerido ? sugerido.id : null, parecer, VEREDITOS: parecerIA.VEREDITOS, compartilhar: require('../compartilhar') });
   } catch (e) { next(e); }
 });
 

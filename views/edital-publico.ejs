@@ -1,0 +1,50 @@
+<%- include('partials/header', { titulo, og }) %>
+<% const pz = prazo(l.data_encerramento); %>
+<div class="det-grade">
+<div>
+  <div class="item-topo">
+    <span class="tag"><%= l.modalidade || 'Modalidade não informada' %></span>
+    <% if (l.situacao) { %><span class="tag claro"><%= l.situacao %></span><% } %>
+    <% if (pz) { %><span class="tag <%= pz.cls %>"><%= pz.txt %></span><% } %>
+  </div>
+  <h1 class="objeto"><%= l.objeto || 'Sem descrição' %></h1>
+  <p class="muted"><%= l.orgao_nome || '' %><%= l.unidade_nome && l.unidade_nome !== l.orgao_nome ? ' · ' + l.unidade_nome : '' %></p>
+  <section class="card numeros">
+    <div><small>Valor estimado</small><span class="grande"><%= moeda(l.valor_estimado) %></span></div>
+    <div><small>Publicação</small><strong><%= dataHora(l.data_publicacao) %></strong></div>
+    <div><small>Abertura das propostas</small><strong><%= dataHora(l.data_abertura) %></strong></div>
+    <div><small>Propostas até</small><strong><%= dataHora(l.data_encerramento) %></strong></div>
+  </section>
+  <section class="card">
+    <h2>Dados do edital</h2>
+    <dl class="dados">
+    <dt>Órgão</dt><dd><%= l.orgao_nome || '—' %></dd>
+    <dt>Local</dt><dd><%= [l.municipio, l.uf].filter(Boolean).join('/') || '—' %><%= l.esfera ? ' · ' + l.esfera : '' %></dd>
+    <dt>Número / processo</dt><dd><%= l.numero || '—' %><%= l.processo ? ' · Processo ' + l.processo : '' %></dd>
+    <dt>Modo de disputa</dt><dd><%= l.modo_disputa || '—' %><%= l.srp ? ' · Registro de preços' : '' %></dd>
+    </dl>
+    <% if (l.informacao_complementar) { %><h2>Informações complementares</h2><p class="pre"><%= resumo(l.informacao_complementar, 1500) %></p><% } %>
+  </section>
+  <div class="acoes" style="justify-content:flex-start">
+    <% if (l.link) { %><a class="btn sec" href="<%= l.link %>" target="_blank" rel="noopener nofollow">Ver edital na fonte oficial</a><% } %>
+    <a class="btn sec" href="<%= wa %>" target="_blank" rel="noopener">Compartilhar no WhatsApp</a>
+  </div>
+</div>
+<aside>
+  <section class="card painel-escuro">
+    <% if (user) { %>
+      <p class="rotulo-sec">Você já usa o LicitaOK</p>
+      <h2>Veja a nota de aderência dos seus CNPJs</h2>
+      <p>Abra a licitação no app para ver a nota, acompanhar e receber o parecer de IA do edital.</p>
+      <a class="btn lima" href="<%= cta %>">Abrir no LicitaOK</a>
+    <% } else { %>
+      <p class="rotulo-sec">LicitaOK</p>
+      <h2>Receba licitações como esta todos os dias</h2>
+      <p>O LicitaOK lê os editais do PNCP, do Compras.gov.br e dos Diários Oficiais, dá uma nota de 1 a 5 para cada CNPJ da sua empresa e avisa quando aparece uma boa oportunidade. Nas licitações que você acompanha, a IA lê o edital e diz se vale a pena.</p>
+      <a class="btn lima" href="<%= cta %>">Criar conta grátis</a>
+      <p><small>Sem cartão de crédito. <a href="/login" style="color:inherit">Já tenho conta</a></small></p>
+    <% } %>
+  </section>
+</aside>
+</div>
+<%- include('partials/footer') %>

@@ -12,11 +12,7 @@ const { formatarCnpj } = require('./perfil');
 
 const MAX_POR_USUARIO = 10; // por rodada; o excedente vai num resumo com link para a lista
 
-function appUrl() {
-  if (process.env.APP_URL) return process.env.APP_URL.replace(/\/$/, '');
-  const dom = (process.env.REPLIT_DOMAINS || process.env.REPLIT_DEV_DOMAIN || '').split(',')[0];
-  return dom ? `https://${dom}` : `http://localhost:${config.port}`;
-}
+const { appUrl, url: compartilharUrl } = require('./compartilhar');
 
 function montarMensagem(o) {
   const link = `${appUrl()}/licitacoes/${o.id}`;
@@ -35,6 +31,7 @@ function montarMensagem(o) {
     prazo,
     '',
     `Abrir no app: ${link}`,
+    `Link para compartilhar: ${compartilharUrl(o)}`,
   ].filter((l, i, a) => !(l === '' && a[i - 1] === '')).join('\n');
   return {
     texto,
