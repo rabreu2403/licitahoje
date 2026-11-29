@@ -172,13 +172,14 @@ module.exports = {
   CLASSIFICACOES, ESFERAS, ADMINISTRACOES, classificar, porNatureza, porNome, dentroDoPerfil, rotulo, salvar, enriquecer,
 };
 
-// Lê as preferências do formulário (campos lic_classificacao, lic_esfera, lic_administracao).
+// Lê as preferências do formulário (campos lic_classificacao, lic_esfera, lic_administracao, lic_modalidade).
 function prefsDoForm(body) {
   const l = (v, ok) => [].concat(v || []).map(String).filter((x) => ok.includes(x));
   return {
     classificacoes: l(body.lic_classificacao, CLASSIFICACOES),
     esferas: l(body.lic_esfera, ESFERAS),
     administracoes: l(body.lic_administracao, ADMINISTRACOES),
+    modalidades: l(body.lic_modalidade, Object.keys(require('./sources/modalidades').MODALIDADES)),
   };
 }
 module.exports.prefsDoForm = prefsDoForm;
