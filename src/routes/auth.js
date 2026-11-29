@@ -10,7 +10,7 @@ const router = express.Router();
 const emailOk = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 const safeNext = (n) => (typeof n === 'string' && n.startsWith('/') && !n.startsWith('//') ? n : '/licitacoes');
 
-router.get('/', (req, res) => res.redirect(req.user ? '/licitacoes' : '/login'));
+router.get('/', (req, res) => (req.user ? res.redirect('/licitacoes') : res.render('home')));
 
 router.get('/login', (req, res) => {
   if (req.user) return res.redirect('/licitacoes');

@@ -1,15 +1,33 @@
-<%- include('partials/header', { titulo: 'Entrar' }) %>
-<section class="card estreito">
-  <h1>Entrar</h1>
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <%- include('partials/head', { titulo: 'Entrar' }) %>
+</head>
+<body class="tela-dividida">
+<section class="lado-marca">
+  <a class="marca" href="/"><i>✓</i>Licita<span>OK</span></a>
+  <div>
+    <p class="frase">Só as licitações que <em>fazem sentido</em> para a sua empresa.</p>
+    <ul>
+      <li>Nota de aderência de 1 a 5 para cada CNPJ</li>
+      <li>Alerta no WhatsApp para as notas 4 e 5</li>
+      <li>Fluxo da proposta em 6 etapas, com a equipe</li>
+    </ul>
+  </div>
+  <span class="pe muted" style="color:#9fb9ae">licitaok.com.br</span>
+</section>
+<section class="lado-form"><div>
+  <h1>Bom te ver de novo.</h1>
+  <p class="muted">Entre para ver as licitações compatíveis com os seus CNPJs.</p>
   <% if (erro) { %><div class="flash erro"><%= erro %></div><% } %>
   <form method="post" action="/login" class="form">
     <input type="hidden" name="_csrf" value="<%= csrf %>">
     <input type="hidden" name="next" value="<%= next %>">
     <label>E-mail <input type="email" name="email" value="<%= email %>" required autofocus autocomplete="username"></label>
-    <label>Senha <input type="password" name="senha" required autocomplete="current-password"></label>
+    <label><span style="display:flex;justify-content:space-between">Senha <a href="/esqueci-senha" style="font-weight:500">Esqueci minha senha</a></span><input type="password" name="senha" required autocomplete="current-password"></label>
     <button class="btn">Entrar</button>
   </form>
-  <% if (allowSignup) { %><p class="muted">Sua empresa ainda não usa o LicitaOK? <a href="/cadastro">Cadastre a empresa</a>.</p><% } %>
-  <p class="muted"><a href="/esqueci-senha">Esqueci minha senha</a></p>
-</section>
-<%- include('partials/footer') %>
+  <% if (allowSignup) { %><p class="muted" style="text-align:center;margin-top:1.2rem">Sua empresa ainda não usa o LicitaOK? <a href="/cadastro" style="font-weight:600">Cadastre a empresa</a></p><% } %>
+</div></section>
+</body>
+</html>

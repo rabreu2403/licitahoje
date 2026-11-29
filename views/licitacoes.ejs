@@ -1,7 +1,10 @@
 <%- include('partials/header', { titulo: 'Licitações' }) %>
-<div class="abas">
-  <a href="/licitacoes?<%= qs({ compat: '1', pagina: '', ordem: 'aderencia' }) %>" class="<%= p.compat ? 'on' : '' %>">Compatíveis com o perfil</a>
-  <a href="/licitacoes?<%= qs({ compat: '', pagina: '' }) %>" class="<%= !p.compat ? 'on' : '' %>">Todas</a>
+<div class="pagina-topo">
+  <h1><%= p.compat ? 'Licitações compatíveis' : 'Todas as licitações' %> <span class="destaque"><%= total.toLocaleString('pt-BR') %></span></h1>
+  <div class="abas">
+    <a href="/licitacoes?<%= qs({ compat: '1', pagina: '', ordem: 'aderencia' }) %>" class="<%= p.compat ? 'on' : '' %>">Compatíveis com o perfil</a>
+    <a href="/licitacoes?<%= qs({ compat: '', pagina: '' }) %>" class="<%= !p.compat ? 'on' : '' %>">Todas</a>
+  </div>
 </div>
 <% if (p.compat && !temPerfil) { %>
   <div class="flash aviso">Sua empresa ainda não tem produtos/serviços no perfil. <a href="/empresa/perfil">Configure o perfil</a> para ver os editais compatíveis.</div>
