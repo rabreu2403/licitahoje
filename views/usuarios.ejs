@@ -33,7 +33,7 @@
           <label class="check"><input type="checkbox" name="equipe" value="analise" <%= u.equipe_analise ? 'checked' : '' %>> Análise Inicial</label>
           <label class="check"><input type="checkbox" name="equipe" value="juridica" <%= u.equipe_juridica ? 'checked' : '' %>> Jurídica</label>
           <label class="check"><input type="checkbox" name="equipe" value="gerente" <%= u.gerente_bid ? 'checked' : '' %>> Gerente do bid</label>
-          <button class="link">Salvar</button>
+          <small class="equipes-status" aria-live="polite"></small>
         </form>
       </td>
       <td><%= u.active ? 'Ativo' : 'Desativado' %></td>
@@ -59,4 +59,5 @@
   <% } %>
   </tbody>
 </table>
+<script src="/static/equipes.js" defer></script>
 <%- include('partials/footer') %>

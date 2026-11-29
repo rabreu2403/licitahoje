@@ -226,3 +226,7 @@ details.multi .opcoes.a-direita { left: auto; right: 0; }
 @media (max-width: 760px) { .equipe-bid { grid-template-columns: 1fr; } }
 
 [hidden] { display: none !important; }
+.equipes-status { min-height: 1em; font-size: .8rem; }
+.equipes-status.ok { color: #15803d; }
+.equipes-status.salvando { color: #6b7280; }
+.equipes-status.erro { color: #b91c1c; }
