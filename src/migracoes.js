@@ -53,6 +53,12 @@ MIGRACOES['2026-11-28-palavras-especiais'] = async () => {
   return 'notas serão recalculadas (CNAE não seleciona mais; palavras especiais)';
 };
 
+MIGRACOES['2026-11-29-especiais-delimitadas-sem-links'] = async () => {
+  await db.query('UPDATE empresa_cnpjs SET pontuado_ate = NULL');
+  require('./aderencia').pontuar({ log: console.log }).catch((e) => console.error('[aderencia]', e.message));
+  return 'recálculo iniciado (palavras especiais só entre espaço/vírgula/ponto; links ignorados)';
+};
+
 async function rodar() {
   await db.query('CREATE TABLE IF NOT EXISTS migracoes_dados (nome TEXT PRIMARY KEY, executada_em TIMESTAMPTZ NOT NULL DEFAULT now(), resultado TEXT)');
   for (const [nome, fn] of Object.entries(MIGRACOES)) {

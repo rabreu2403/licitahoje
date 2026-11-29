@@ -236,3 +236,19 @@ test('e-mail: layout escapa o texto e mostra o botão', () => {
   assert.match(h, /href="https:\/\/x\.test\/a\?b=1&amp;c=2"/);
   assert.equal(email.esc(`"'<>&`), '&quot;&#39;&lt;&gt;&amp;');
 });
+
+test('palavras especiais: só entre espaço/vírgula/ponto, e links não contam', () => {
+  const perf = { palavras: ['gêneros alimentícios'], excluir: [], ufs: [], especiais: ['php'] };
+  const info = 'OBS 2.: Para maiores informações acessar a consulta pública do SEI pelo link https://sei.ifce.edu.br/sei/controlador.php?\nacao=procedimento_trabalhar&id_procedimento=10597435 e informar o número do Processo';
+  const r = calcularNota({ objeto: 'Aquisição de gêneros alimentícios', informacao_complementar: info }, perf);
+  assert.deepEqual(r.especiais, []);
+  // Mesmo sem "https://" (domínio solto) e com "." antes e "?" depois, não casa.
+  assert.deepEqual(calcularNota({ objeto: 'Aquisição de gêneros alimentícios', informacao_complementar: 'ver sei.ifce.edu.br/controlador.php?acao=1' }, perf).especiais, []);
+  assert.deepEqual(calcularNota({ objeto: 'Sistema em (php) e x.php?y', informacao_complementar: '' }, perf).especiais, []);
+  for (const t of ['Desenvolvimento em PHP.', 'Linguagens Java,PHP, Python', 'PHP e MySQL', 'Sistemas em php\nsuporte', 'Linguagem PHP']) {
+    assert.deepEqual(calcularNota({ objeto: `Aquisição de gêneros alimentícios. ${t}` }, perf).especiais, ['php'], t);
+  }
+  // Links também não contam para produtos/serviços e exclusões.
+  assert.equal(calcularNota({ objeto: 'Ver https://loja.br/notebook para detalhes' }, P).nota, 1);
+  assert.notEqual(calcularNota({ objeto: 'Aquisição de notebook, ver www.pavimentacao.gov.br' }, P).nota, 1);
+});
