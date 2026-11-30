@@ -27,11 +27,29 @@
         <form method="post" action="/processos/<%= lic.licitacao_id %>/analise" class="form">
           <input type="hidden" name="_csrf" value="<%= csrf %>">
           <label>Observação para a equipe (opcional)<textarea name="observacao" rows="2" placeholder="Ex.: atenção ao prazo de entrega e à exigência de atestado"></textarea></label>
-          <% const equipeA = membros.filter((m) => m.equipe_analise && m.id !== user.id); %>
-          <p class="muted"><small>Vai para: <%= equipeA.length ? equipeA.map((m) => m.name).join(', ') : 'ninguém ainda (marque a equipe em Usuários)' %></small></p>
-          <button class="btn" <%= equipeA.length ? '' : 'disabled' %>>Enviar pedido</button>
+          <fieldset class="vai-para">
+            <legend>Vai para:</legend>
+            <p class="muted"><small><%= lic.cnpj_id ? `Usuários habilitados no CNPJ ${lic.cnpj_razao || ''} ${lic.cnpj_numero ? '(' + formatarCnpj(lic.cnpj_numero) + ')' : ''} deste acompanhamento.` : 'Este acompanhamento ainda não tem CNPJ; mostrando todos os usuários da empresa.' %> Marque ou desmarque quem recebe o pedido.</small></p>
+            <% if (destinatarios.length) { %>
+            <div class="vai-para-lista">
+              <% for (const d of destinatarios) { %>
+              <label class="check"><input type="checkbox" name="destinatarios" value="<%= d.id %>" <%= d.equipe_analise ? 'checked' : '' %>> <span><%= d.name %><% if (d.equipe_analise) { %> <span class="tag claro">Análise</span><% } %><br><small class="muted"><%= d.email %></small></span></label>
+              <% } %>
+            </div>
+            <% } else { %><p class="muted"><small>Ninguém (além de você) está habilitado neste CNPJ. Inclua abaixo quem deve opinar.</small></p><% } %>
+            <div class="vai-para-novos" data-novos>
+              <p class="muted"><small>Pessoa ainda não cadastrada no LicitaOK? Informe nome e e-mail: ela é cadastrada na equipe de Análise Inicial<%= lic.cnpj_id ? ', habilitada neste CNPJ,' : '' %> e recebe o acesso por e-mail.</small></p>
+              <div class="vai-para-novo" data-novo>
+                <input name="novo_nome" placeholder="Nome" autocomplete="off" aria-label="Nome da pessoa nova">
+                <input name="novo_email" type="email" placeholder="e-mail@empresa.com.br" autocomplete="off" aria-label="E-mail da pessoa nova">
+              </div>
+              <button type="button" class="link" data-mais-pessoa hidden>+ outra pessoa</button>
+            </div>
+          </fieldset>
+          <button class="btn">Enviar pedido</button>
         </form>
       </details>
     </div>
   </div>
 </section>
+<script src="/static/vai-para.js" defer></script>
