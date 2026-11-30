@@ -610,3 +610,4 @@ CREATE TABLE IF NOT EXISTS licitacao_arquivos (
 CREATE INDEX IF NOT EXISTS licitacao_arquivos_lic ON licitacao_arquivos (licitacao_id);
 ALTER TABLE licitacoes ADD COLUMN IF NOT EXISTS arquivos_em TIMESTAMPTZ;
 ALTER TABLE licitacoes ADD COLUMN IF NOT EXISTS arquivos_erro TEXT;
+ALTER TABLE licitacoes ADD COLUMN IF NOT EXISTS arquivos_origem TEXT;   -- de onde vieram os arquivos (PNCP, página do DOU...)

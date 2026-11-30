@@ -13,12 +13,12 @@
     </form>
     <% } %>
   </div>
-  <% if (arqSit.baixando) { %><p><span class="tag warn">Baixando do PNCP…</span> leva alguns segundos; atualize a página.</p><% } %>
+  <% if (arqSit.baixando) { %><p><span class="tag warn">Baixando os documentos…</span> leva alguns segundos; atualize a página.</p><% } %>
   <% if (arqSit.erro) { %><p><span class="tag danger">Atenção</span> <%= arqSit.erro %></p><% } %>
 
   <dl class="dados docs">
     <dt>Edital</dt>
-    <dd><% if (ed.length) { for (const a of ed) { %><a href="<%= abrir(a) %>" target="_blank" rel="noopener">📄 <%= a.titulo %></a><% if (a.guardado) { %> <small class="muted">guardado · <%= kb(a.tamanho) %></small><% } %><br><% } } else { %><span class="muted"><%= arqSit.em ? 'Não encontrado entre os arquivos do PNCP.' : 'Ainda não baixado.' %></span><% } %></dd>
+    <dd><% if (ed.length) { for (const a of ed) { %><a href="<%= abrir(a) %>" target="_blank" rel="noopener">📄 <%= a.titulo %></a><% if (a.guardado) { %> <small class="muted">guardado · <%= kb(a.tamanho) %></small><% } %><br><% } } else { %><span class="muted"><%= arqSit.em ? 'Não encontrado entre os arquivos da fonte.' : 'Ainda não baixado.' %></span><% } %></dd>
 
     <dt>Termo de Referência</dt>
     <dd><% if (tr.length) { for (const a of tr) { %><a href="<%= abrir(a) %>" target="_blank" rel="noopener">📄 <%= a.titulo %></a><% if (a.guardado) { %> <small class="muted">guardado · <%= kb(a.tamanho) %></small><% } %><br><% } } else if (arqSit.em) { %><span class="tag verificar">Não encontrado em arquivo próprio</span> <small class="muted">Pode estar como anexo dentro do edital. Se tiver o TR, anexe na etapa 1 do fluxo.</small><% } else { %><span class="muted">Ainda não baixado.</span><% } %></dd>
@@ -27,7 +27,7 @@
     <dd>
       <% for (const a of qa) { %><a href="<%= a.url_origem %>" target="_blank" rel="noopener">💬 <%= a.titulo %></a><br><% } %>
       <% if (linkOrigem) { %><a href="<%= linkOrigem %>" target="_blank" rel="noopener">Esclarecimentos e impugnações no sistema da disputa</a><br><% } %>
-      <% if (!qa.length && !linkOrigem) { %><span class="muted">Nenhum esclarecimento publicado no PNCP<%= arqSit.em ? '' : ' (ainda não baixado)' %>.</span><br><% } %>
+      <% if (!qa.length && !linkOrigem) { %><span class="muted">Nenhum esclarecimento publicado como arquivo<%= arqSit.em ? '' : ' (ainda não baixado)' %>.</span><br><% } %>
       <small class="muted">Os pedidos de esclarecimento e as respostas costumam ficar no sistema onde acontece a disputa<%= qa.length ? '' : '; o PNCP só mostra os que o órgão publicou como arquivo' %>.</small>
     </dd>
 
@@ -38,5 +38,5 @@
     <ul><% for (const a of outros) { %><li><a href="<%= a.url_origem %>" target="_blank" rel="noopener"><%= a.titulo %></a></li><% } %></ul>
   </details>
   <% } %>
-  <% if (arqSit.em) { %><p class="muted"><small>Baixados do PNCP em <%= dataHora(arqSit.em) %>. O Edital e o Termo de Referência ficam guardados no LicitaOK.</small></p><% } %>
+  <% if (arqSit.em) { %><p class="muted"><small>Baixados <%= arqSit.origem ? 'de: ' + arqSit.origem + ',' : '' %> em <%= dataHora(arqSit.em) %>. O Edital e o Termo de Referência ficam guardados no LicitaOK.</small></p><% } %>
 </section>

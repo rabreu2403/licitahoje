@@ -1,6 +1,7 @@
 'use strict';
 /**
- * Arquivos da licitação publicados no PNCP, guardados no banco quando a empresa começa a acompanhar.
+ * Arquivos da licitação, guardados no banco quando a empresa começa a acompanhar. Onde procurar
+ * depende da fonte (PNCP, Compras.gov.br, Diário Oficial, páginas web): veja fontes-documentos.js.
  *
  *  - O Edital e o Termo de Referência (PDF, inclusive os que vêm dentro de ZIP) ficam guardados
  *    (bytea), para abrir no app mesmo se o PNCP estiver fora do ar ou o órgão trocar o arquivo.
@@ -9,20 +10,21 @@
  */
 const db = require('./db');
 const EA = require('./edital-arquivos');
+const FD = require('./fontes-documentos');
 
 const MAX_DOWNLOADS = 15; // arquivos baixados do PNCP por licitação
-const MAX_POR_ARQUIVO = 40 * 1024 * 1024;
-const MAX_BAIXADO = 80 * 1024 * 1024; // soma dos downloads (ZIPs grandes de edital e anexos)
+const MAX_POR_ARQUIVO = 60 * 1024 * 1024; // ZIPs de "edital e anexos" costumam ser grandes
+const MAX_BAIXADO = 120 * 1024 * 1024; // soma dos downloads (ZIPs grandes de edital e anexos)
 const RECENTE_MIN = 6 * 60; // não baixa de novo se já baixou há menos de 6 horas (salvo "Baixar de novo")
 
 const TIPOS = { edital: 'Edital', tr: 'Termo de Referência', qa: 'Perguntas e respostas', anexo: 'Anexo' };
 
 // Esclarecimentos, impugnações e respostas publicados como arquivo (testado antes do TR/edital,
 // porque "Resposta ao pedido de esclarecimento sobre o Termo de Referência" é pergunta e resposta).
-function tipoDoArquivo(tipoInformado, titulo) {
+function tipoDoArquivo(tipoInformado, titulo, tipoId) {
   const t = String(`${tipoInformado || ''} | ${titulo || ''}`).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
   if (/esclarec|impugna|pergunta|resposta|questionament|recurso|errata|retificac/.test(t)) return 'qa';
-  return EA.classificar(tipoInformado, titulo);
+  return EA.classificar(tipoInformado, titulo, tipoId);
 }
 
 function nomeDoCabecalho(cd) {
@@ -46,24 +48,6 @@ async function baixar(url, { timeoutMs = 90_000, maxBytes = MAX_POR_ARQUIVO } = 
   }
 }
 
-// Lista de arquivos da compra no PNCP (ativos), com o tipo de cada um.
-async function listaPncp(raw) {
-  const cnpj = raw && raw.orgaoEntidade && raw.orgaoEntidade.cnpj;
-  if (!cnpj || !raw.anoCompra || !raw.sequencialCompra) return null;
-  const url = `https://pncp.gov.br/api/pncp/v1/orgaos/${cnpj}/compras/${raw.anoCompra}/${raw.sequencialCompra}/arquivos`;
-  const { getJson } = require('./sources/http');
-  const lista = await getJson(url, { retries: 2, timeoutMs: 30_000 });
-  return (Array.isArray(lista) ? lista : [])
-    .filter((a) => a && a.url && a.statusAtivo !== false)
-    .map((a) => ({
-      titulo: a.titulo || a.tipoDocumentoNome || `Arquivo ${a.sequencialDocumento || ''}`.trim(),
-      tipoInformado: a.tipoDocumentoNome || null,
-      url: a.url,
-      seq: a.sequencialDocumento || 0,
-      tipo: tipoDoArquivo(a.tipoDocumentoNome, a.titulo),
-    }));
-}
-
 // Baixa os arquivos (Edital e TR primeiro; perguntas e respostas só como link).
 async function baixarArquivos(lista) {
   const peso = { edital: 0, tr: 0, anexo: 1, qa: 2 };
@@ -78,7 +62,7 @@ async function baixarArquivos(lista) {
       const r = await baixar(a.url, { maxBytes: Math.min(MAX_POR_ARQUIVO, MAX_BAIXADO - total) });
       total += r.buf.length;
       const nome = r.nome && !String(a.titulo).toLowerCase().includes(String(r.nome).toLowerCase()) ? `${a.titulo} (${r.nome})` : a.titulo;
-      baixados.push({ titulo: nome, tipoInformado: a.tipoInformado, buf: r.buf, url: a.url });
+      baixados.push({ titulo: nome, tipoInformado: a.tipoInformado, tipoId: a.tipoId, buf: r.buf, url: a.url });
     } catch (e) {
       ignorados.push(`${a.titulo} (${e.message})`);
     }
@@ -102,20 +86,23 @@ function guardar(licitacaoId, { forcar = false } = {}) {
 }
 
 async function executar(licitacaoId, forcar) {
-  const { rows: [l] } = await db.query('SELECT id, raw, arquivos_em FROM licitacoes WHERE id=$1', [licitacaoId]);
+  const { rows: [l] } = await db.query(
+    `SELECT id, raw, arquivos_em, fontes, numero_controle_pncp, link, link_origem, objeto, informacao_complementar
+       FROM licitacoes WHERE id=$1`, [licitacaoId]);
   if (!l) return { baixados: [], ignorados: [], semPncp: true };
   if (!forcar && l.arquivos_em && Date.now() - new Date(l.arquivos_em).getTime() < RECENTE_MIN * 60_000) return { recente: true, baixados: [], ignorados: [] };
-  let lista;
+  let achado;
   try {
-    lista = await listaPncp(l.raw);
+    achado = await FD.localizar(l);
   } catch (e) {
-    await db.query('UPDATE licitacoes SET arquivos_erro=$2 WHERE id=$1', [licitacaoId, `Não foi possível consultar o PNCP (${e.message}).`]);
-    return { baixados: [], ignorados: [`Lista de arquivos do PNCP (${e.message})`] };
+    await db.query('UPDATE licitacoes SET arquivos_erro=$2 WHERE id=$1', [licitacaoId, `Não foi possível consultar a fonte (${e.message}).`]);
+    return { baixados: [], ignorados: [`Lista de arquivos (${e.message})`] };
   }
-  if (!lista) {
-    await db.query("UPDATE licitacoes SET arquivos_em=now(), arquivos_erro='Esta licitação não tem identificação do PNCP; os arquivos não puderam ser baixados.' WHERE id=$1", [licitacaoId]);
+  if (!achado.lista.length) {
+    await db.query('UPDATE licitacoes SET arquivos_em=now(), arquivos_erro=$2, arquivos_origem=NULL WHERE id=$1', [licitacaoId, achado.aviso]);
     return { baixados: [], ignorados: [], semPncp: true };
   }
+  const lista = achado.lista.map((a) => ({ ...a, tipo: tipoDoArquivo(a.tipoInformado, a.titulo, a.tipoId) }));
   const { baixados, ignorados } = await baixarArquivos(lista);
 
   // Guarda: Edital e TR com o conteúdo (PDF; os de dentro do ZIP também); o resto só com o link.
@@ -141,7 +128,7 @@ async function executar(licitacaoId, forcar) {
          VALUES ($1,$2,$3,$4,$5,$6,$7)`,
         [licitacaoId, r.tipo, r.titulo.slice(0, 500), r.url, r.conteudo ? r.conteudo.length : null, r.conteudo, i]);
     }
-    await c.query('UPDATE licitacoes SET arquivos_em=now(), arquivos_erro=NULL WHERE id=$1', [licitacaoId]);
+    await c.query('UPDATE licitacoes SET arquivos_em=now(), arquivos_erro=NULL, arquivos_origem=$2 WHERE id=$1', [licitacaoId, achado.origem]);
   });
   return { baixados, ignorados };
 }
@@ -156,8 +143,8 @@ async function listar(licitacaoId) {
 }
 
 async function situacao(licitacaoId) {
-  const { rows: [l] } = await db.query('SELECT arquivos_em, arquivos_erro FROM licitacoes WHERE id=$1', [licitacaoId]);
-  return { baixando: emAndamento.has(licitacaoId), em: l && l.arquivos_em, erro: l && l.arquivos_erro };
+  const { rows: [l] } = await db.query('SELECT arquivos_em, arquivos_erro, arquivos_origem FROM licitacoes WHERE id=$1', [licitacaoId]);
+  return { baixando: emAndamento.has(licitacaoId), em: l && l.arquivos_em, erro: l && l.arquivos_erro, origem: l && l.arquivos_origem };
 }
 
 async function conteudo(licitacaoId, arquivoId) {

@@ -38,7 +38,15 @@ test('classifica Edital e Termo de Referência pelo tipo do PNCP e pelo nome', (
   assert.strictEqual(EA.classificar(null, 'EDITAL_PE_90012.pdf'), 'edital');
   assert.strictEqual(EA.classificar(null, 'Minuta do contrato.pdf'), 'anexo');
   assert.strictEqual(EA.classificar(null, 'Planilha de estratégia.pdf'), 'anexo');
-  assert.strictEqual(EA.classificar('Aviso de Contratação Direta', 'Aviso'), 'anexo');
+  assert.strictEqual(EA.classificar('Aviso de Contratação Direta', 'Aviso'), 'edital');
+  // Aba "Arquivos" do PNCP: o Tipo vale, mesmo com nome de arquivo que não diz nada.
+  assert.strictEqual(EA.classificar('Edital', 'EDITAL_ANS_116_2026_E_ANEXOS.zip'), 'edital');
+  assert.strictEqual(EA.classificar('Termo de Referência', '140/2026.pdf'), 'tr');
+  assert.strictEqual(EA.classificar('Mapa de Riscos', '30/2026.pdf'), 'anexo');
+  assert.strictEqual(EA.classificar('Estudo Técnico Preliminar', '22/2026.pdf'), 'anexo');
+  // Sem o nome do tipo, usa o código do tipo do PNCP.
+  assert.strictEqual(EA.classificar(null, '140/2026.pdf', 4), 'tr');
+  assert.strictEqual(EA.classificar(null, '9/2026.pdf', 2), 'edital');
 });
 
 test('abre ZIP e acha o TR lá dentro', () => {
@@ -77,4 +85,10 @@ test('arquivo que não é PDF nem ZIP é listado como não lido', () => {
   const { pdfs, ignorados } = EA.extrairPdfs([{ titulo: 'TR.docx', tipoInformado: null, buf: Buffer.from('nao') }]);
   assert.strictEqual(pdfs.length, 0);
   assert.match(ignorados[0], /TR\.docx \(DOCX não lido/);
+});
+
+test('extrairPdfs usa o código do tipo do PNCP quando falta o nome do tipo', () => {
+  const pdf = Buffer.from('%PDF-1.4 teste');
+  const { pdfs } = EA.extrairPdfs([{ titulo: '140/2026.pdf', tipoInformado: null, tipoId: 4, buf: pdf }]);
+  assert.strictEqual(pdfs[0].tipo, 'tr');
 });
