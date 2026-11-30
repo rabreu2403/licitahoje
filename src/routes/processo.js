@@ -2,6 +2,8 @@
 // Fluxo monitorado de cada licitação selecionada (acompanhada) pela empresa.
 const express = require('express');
 const multer = require('multer');
+const bcrypt = require('bcryptjs');
+const crypto = require('crypto');
 const db = require('../db');
 const P = require('../processo');
 const parecerIA = require('../parecer');
@@ -81,7 +83,7 @@ router.get('/processos/:lid', async (req, res, next) => {
     res.render('processo', {
       ...equipe, lic: req.lic, etapa, etapas: etapas.rows, atual, usuarios: usuarios.rows, checklist: checklist.rows, chkResumo,
       docs: docs.rows, quest: quest.rows, itens: itens.rows, tot, cont: cont.rows, prog: P.progresso(etapas.rows), P, MAX_MB,
-      parecer, parecerIA, arquivos, arqSit,
+      parecer, parecerIA, arquivos, arqSit, formatarCnpj: require('../perfil').formatarCnpj,
       podeImportar: !!(req.lic.raw && req.lic.raw.orgaoEntidade && req.lic.raw.anoCompra && req.lic.raw.sequencialCompra),
     });
   } catch (e) { next(e); }
@@ -381,9 +383,10 @@ async function dadosEquipe(req) {
     ({ rows: pareceres } = await db.query(
       `SELECT p.*, u.name FROM analise_pareceres p JOIN users u ON u.id = p.user_id WHERE p.analise_id = $1 ORDER BY u.name`, [analise.id]));
   }
+  const destinatarios = await destinatariosPossiveis(req);
   const meu = pareceres.find((p) => p.user_id === req.user.id) || null;
   const podeDelegar = req.user.role === 'admin' || (req.lic.gerente_id ? req.lic.gerente_id === req.user.id : !!req.user.gerente_bid);
-  return { gerente: ger || null, membros, analise: analise || null, pareceres, meuParecer: meu, podeDelegar, RECOMENDACOES,
+  return { gerente: ger || null, membros, destinatarios, analise: analise || null, pareceres, meuParecer: meu, podeDelegar, RECOMENDACOES,
     PRAZO_HORAS: require('../notificacoes').PRAZO_HORAS };
 }
 
@@ -408,25 +411,106 @@ router.get('/processos/:lid/analise', async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
-// Pede a avaliação: e-mail para cada membro ativo da Análise Inicial, exceto quem pediu.
+// Quem pode receber o pedido da Análise Inicial: usuários ativos habilitados no CNPJ do acompanhamento
+// (sem CNPJ vinculado, todos os usuários ativos da empresa), menos quem pede. Vêm marcados os da equipe de Análise.
+async function destinatariosPossiveis(req, q = db) {
+  const ci = req.user.company_id;
+  const { rows } = req.lic.cnpj_id
+    ? await q.query(
+      `SELECT u.id, u.name, u.email, u.equipe_analise FROM users u
+         JOIN usuario_cnpjs uc ON uc.user_id = u.id AND uc.cnpj_id = $2
+        WHERE u.company_id = $1 AND u.active AND u.id <> $3 ORDER BY u.name`, [ci, req.lic.cnpj_id, req.user.id])
+    : await q.query(
+      'SELECT id, name, email, equipe_analise FROM users WHERE company_id = $1 AND active AND id <> $2 ORDER BY name', [ci, req.user.id]);
+  return rows;
+}
+
+const emailOk = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
+
+// Pessoas novas digitadas no "Vai para" (nome + e-mail), em pares na ordem do formulário.
+function pessoasNovas(body) {
+  const nomes = [].concat(body.novo_nome ?? []);
+  const emails = [].concat(body.novo_email ?? []);
+  const lista = [];
+  for (let i = 0; i < Math.max(nomes.length, emails.length); i++) {
+    const nome = String(nomes[i] ?? '').trim().slice(0, 200);
+    const email = String(emails[i] ?? '').trim().toLowerCase().slice(0, 254);
+    if (!nome && !email) continue;
+    lista.push({ nome, email });
+  }
+  return lista;
+}
+
+// Cadastra (ou reaproveita) a pessoa do "Vai para": fica na equipe de Análise Inicial e habilitada no CNPJ
+// do acompanhamento (sem CNPJ vinculado, em todos os CNPJs da empresa, como qualquer usuário novo).
+async function garantirAnalista(c, req, { nome, email }) {
+  const ci = req.user.company_id;
+  const { rows: [existente] } = await c.query('SELECT id, name, email, company_id, active FROM users WHERE lower(email) = $1', [email]);
+  let u;
+  let senha = null;
+  if (existente) {
+    if (existente.company_id !== ci) return { erro: `O e-mail ${email} já está cadastrado no LicitaOK por outra empresa.` };
+    if (!existente.active) return { erro: `${existente.name} (${email}) está desativado. O administrador reativa em Usuários.` };
+    await c.query('UPDATE users SET equipe_analise = true WHERE id = $1', [existente.id]);
+    u = existente;
+  } else {
+    senha = crypto.randomBytes(6).toString('base64url');
+    ({ rows: [u] } = await c.query(
+      `INSERT INTO users (company_id, name, email, password_hash, role, must_change_password, equipe_analise)
+       VALUES ($1, $2, $3, $4, 'member', true, true) RETURNING id, name, email`,
+      [ci, nome, email, await bcrypt.hash(senha, 10)]));
+  }
+  if (req.lic.cnpj_id) {
+    await c.query('INSERT INTO usuario_cnpjs (user_id, cnpj_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [u.id, req.lic.cnpj_id]);
+  } else if (!existente) {
+    await c.query('INSERT INTO usuario_cnpjs (user_id, cnpj_id) SELECT $1, id FROM empresa_cnpjs WHERE company_id = $2', [u.id, ci]);
+  }
+  return { user: { id: u.id, name: u.name, email: u.email }, senha };
+}
+
+// Pede a avaliação para as pessoas marcadas no "Vai para" e para as pessoas novas digitadas ali.
 router.post('/processos/:lid/analise', async (req, res, next) => {
   try {
     const [ci, li] = K(req);
-    const { rows: equipe } = await db.query(
-      'SELECT id, name, email FROM users WHERE company_id = $1 AND active AND equipe_analise AND id <> $2 ORDER BY name', [ci, req.user.id]);
-    if (!equipe.length) {
-      flash(req, 'erro', 'Não há ninguém (além de você) na equipe de Análise Inicial. O administrador marca as equipes em Usuários.');
-      return res.redirect(`${base(req)}#equipe`);
+    const voltarEquipe = () => res.redirect(`${base(req)}#equipe`);
+    const possiveis = await destinatariosPossiveis(req);
+    const marcados = new Set([].concat(req.body.destinatarios ?? []).map(id));
+    const escolhidos = possiveis.filter((u) => marcados.has(u.id));
+    const novos = pessoasNovas(req.body).filter((p) => p.email !== String(req.user.email || '').toLowerCase());
+    for (const p of novos) {
+      if (!p.nome || !emailOk(p.email)) { flash(req, 'erro', `Informe nome e e-mail válidos para a pessoa nova (${p.nome || p.email}).`); return voltarEquipe(); }
+    }
+    if (!escolhidos.length && !novos.length) {
+      flash(req, 'erro', 'Marque ao menos uma pessoa em "Vai para" ou inclua o nome e o e-mail de alguém.');
+      return voltarEquipe();
     }
     const observacao = txt(req.body.observacao, 2000);
-    const analise = await db.tx(async (c) => {
+    let falha = null;
+    const cadastrados = [];
+    const resultado = await db.tx(async (c) => {
+      const equipe = [...escolhidos];
+      for (const p of novos) {
+        const r = await garantirAnalista(c, req, p);
+        if (r.erro) { falha = r.erro; throw Object.assign(new Error(r.erro), { tratado: true }); }
+        if (r.senha) cadastrados.push({ ...r.user, senha: r.senha });
+        if (!equipe.some((u) => u.id === r.user.id)) equipe.push(r.user);
+      }
       await c.query('UPDATE analises SET encerrada_em = now() WHERE company_id = $1 AND licitacao_id = $2 AND encerrada_em IS NULL', [ci, li]);
       const { rows: [a] } = await c.query(
         'INSERT INTO analises (company_id, licitacao_id, solicitante_id, observacao) VALUES ($1, $2, $3, $4) RETURNING *', [ci, li, req.user.id, observacao]);
       for (const u of equipe) await c.query('INSERT INTO analise_pareceres (analise_id, user_id) VALUES ($1, $2)', [a.id, u.id]);
-      return a;
-    });
+      return { analise: a, equipe };
+    }).catch((e) => { if (e.tratado) return null; throw e; });
+    if (!resultado) { flash(req, 'erro', falha); return voltarEquipe(); }
+    const { analise, equipe } = resultado;
+
     const N = require('../notificacoes');
+    // Quem acabou de ser cadastrado recebe o acesso (senha temporária) antes do pedido.
+    const senhasNaoEnviadas = [];
+    for (const u of cadastrados) {
+      const env = await N.boasVindas({ nome: u.name, email: u.email, senha: u.senha, empresa: req.user.company_name, por: req.user.name });
+      if (!env.ok) senhasNaoEnviadas.push(`${u.name} (${u.email}): ${u.senha}`);
+    }
     let enviados = 0;
     for (const u of equipe) {
       const r = await N.pedidoAnalise({ analiseId: analise.id, licitacaoId: li, para: u.email, nome: u.name, solicitante: req.user.name, observacao });
@@ -434,11 +518,16 @@ router.post('/processos/:lid/analise', async (req, res, next) => {
       if (r.ok) enviados++;
     }
     const nomes = equipe.map((u) => u.name).join(', ');
-    flash(req, enviados ? 'ok' : 'aviso', enviados === equipe.length
+    const novosTxt = cadastrados.length ? ` ${cadastrados.map((u) => u.name).join(', ')} ${cadastrados.length > 1 ? 'foram cadastrados' : 'foi cadastrado(a)'} no LicitaOK na equipe de Análise Inicial${req.lic.cnpj_id ? ' e habilitado(s) no CNPJ deste acompanhamento' : ''}.` : '';
+    const senhasTxt = senhasNaoEnviadas.length ? ` O e-mail de acesso não saiu; passe a senha temporária: ${senhasNaoEnviadas.join('; ')}.` : '';
+    flash(req, enviados === equipe.length && !senhasTxt ? 'ok' : 'aviso', (enviados === equipe.length
       ? `Avaliação pedida. E-mail enviado para ${nomes}. Prazo: ${N.PRAZO_HORAS}h; depois disso, quem não respondeu recebe um e-mail de urgência.`
-      : `Avaliação pedida para ${nomes}, mas ${equipe.length - enviados} e-mail(s) não saíram (envio de e-mail não configurado ou com falha). Eles veem o pedido em Acompanhamento → este edital → Análise Inicial.`);
+      : `Avaliação pedida para ${nomes}, mas ${equipe.length - enviados} e-mail(s) não saíram (envio de e-mail não configurado ou com falha). Eles veem o pedido em Acompanhamento → este edital → Análise Inicial.`) + novosTxt + senhasTxt);
     res.redirect(`${base(req)}/analise`);
-  } catch (e) { next(e); }
+  } catch (e) {
+    if (e.code === '23505') { flash(req, 'erro', 'Este e-mail já está cadastrado no LicitaOK.'); return res.redirect(`${base(req)}#equipe`); }
+    next(e);
+  }
 });
 
 router.post('/processos/:lid/analise/:aid/parecer', async (req, res, next) => {
@@ -461,3 +550,4 @@ router.post('/processos/:lid/analise/:aid/parecer', async (req, res, next) => {
 });
 
 module.exports = router;
+module.exports._pessoasNovas = pessoasNovas;

@@ -507,3 +507,11 @@ body.tela-dividida { display: grid; grid-template-columns: 1fr 1fr; min-height: 
 .ader-botoes .btn.sec { flex: 0 0 auto; white-space: nowrap; }
 .documentos-edital { margin-top: 1rem; }
 .documentos-edital dl.docs dd a { word-break: break-word; }
+/* Análise Inicial: "Vai para" com pessoas marcáveis e pessoas novas */
+.vai-para { border: 0; padding: 0; margin: .6rem 0 1rem; min-width: 0; }
+.vai-para legend { font-weight: 600; padding: 0; margin-bottom: .2rem; }
+.vai-para-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: .4rem .9rem; margin: .4rem 0 .6rem; }
+.vai-para-lista .check { display: flex; gap: .45rem; align-items: flex-start; font-weight: 400; line-height: 1.3; }
+.vai-para-lista input { width: auto; margin-top: .2rem; }
+.vai-para-novo { display: grid; grid-template-columns: 1fr 1.3fr; gap: .5rem; margin-bottom: .4rem; }
+@media (max-width: 600px) { .vai-para-novo { grid-template-columns: 1fr; } }
