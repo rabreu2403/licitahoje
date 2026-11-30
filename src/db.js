@@ -37,7 +37,9 @@ async function tx(fn) {
 
 async function migrate() {
   const sql = fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8');
-  await pool.query(sql);
+  // Proteção: o schema só pode criar o que falta. Se alguém colocar DROP/DELETE/TRUNCATE/UPDATE etc., não roda.
+  require('./seguranca-sql').exigirSeguro(sql);
+  await pool.query(sql); // vários comandos numa só chamada = uma transação: se algo falhar, nada muda.
 }
 
 module.exports = { pool, query, tx, migrate };

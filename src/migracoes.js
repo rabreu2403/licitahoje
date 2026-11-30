@@ -1,5 +1,8 @@
 'use strict';
 // Migrações de dados que rodam uma única vez (registradas na tabela migracoes_dados).
+// REGRA (proteção de dados): uma migração pode recalcular ou completar dados, mas nunca apagar dados de
+// usuários: nada de DELETE, TRUNCATE ou DROP aqui (o teste test/protecao-dados.test.js confere).
+// Antes da primeira migração pendente é feito um backup do banco (src/backup.js).
 const db = require('./db');
 const { sugerirPalavras } = require('./perfil');
 const { sem } = require('./sources/text');
@@ -81,9 +84,19 @@ MIGRACOES['2026-11-29-cnpjs-por-usuario'] = async () => {
 
 async function rodar() {
   await db.query('CREATE TABLE IF NOT EXISTS migracoes_dados (nome TEXT PRIMARY KEY, executada_em TIMESTAMPTZ NOT NULL DEFAULT now(), resultado TEXT)');
+  let backupFeito = false;
   for (const [nome, fn] of Object.entries(MIGRACOES)) {
     const { rows } = await db.query('SELECT 1 FROM migracoes_dados WHERE nome = $1', [nome]);
     if (rows.length) continue;
+    if (!backupFeito) {
+      backupFeito = true;
+      // Banco novo (sem empresas) não precisa de backup.
+      const { rows: [{ n }] } = await db.query('SELECT count(*)::int AS n FROM companies');
+      if (n > 0) {
+        const b = require('./backup').fazer({ motivo: 'antes-migracao' });
+        console.log(b.ok ? `[backup] banco salvo em ${b.arquivo}` : `[aviso] backup antes da migração falhou: ${b.erro}`);
+      }
+    }
     const resultado = await fn();
     await db.query('INSERT INTO migracoes_dados (nome, resultado) VALUES ($1, $2)', [nome, resultado]);
     console.log(`[migração] ${nome}: ${resultado}`);
