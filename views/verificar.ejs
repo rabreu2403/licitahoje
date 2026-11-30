@@ -1,6 +1,13 @@
 <%- include('partials/header', { titulo: 'A ser verificado' }) %>
-<h1>A ser verificado: palavra de interesse localizada</h1>
-<p class="muted">Editais com uma das <a href="/empresa/perfil#especiais">palavras especiais</a> da empresa, mas sem nenhum produto/serviço confirmado. Abra o edital e decida: acompanhar, reportar "Não tem relevância" ou incluir o produto/serviço no perfil do CNPJ.</p>
+<div class="pagina-topo">
+  <h1>A verificar <span class="destaque"><%= itens.length.toLocaleString('pt-BR') %></span></h1>
+  <div class="abas">
+    <a href="/licitacoes?compat=1&amp;ordem=aderencia&amp;abertas=1">Compatíveis com o perfil</a>
+    <a href="/a-verificar<%= abertas ? '' : '?todas=1' %>" class="on">A verificar</a>
+    <a href="/licitacoes?abertas=1">Todas</a>
+  </div>
+</div>
+<p class="muted">Palavra de interesse localizada: editais com uma das <a href="/empresa/perfil#especiais">palavras especiais</a> da empresa, mas sem nenhum produto/serviço confirmado. Abra o edital e decida: acompanhar, reportar "Não tem relevância" ou incluir o produto/serviço no perfil do CNPJ.</p>
 <p><a href="/a-verificar<%= abertas ? '?todas=1' : '' %>" class="muted"><%= abertas ? 'Incluir encerradas' : 'Só abertas' %></a></p>
 <% if (!itens.length) { %><section class="card"><p class="muted">Nada a verificar<%= abertas ? ' entre as licitações abertas' : '' %>.</p></section><% } %>
 <% for (const it of itens) { %>

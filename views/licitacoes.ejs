@@ -3,6 +3,7 @@
   <h1><%= p.compat ? 'Licitações compatíveis' : 'Todas as licitações' %> <span class="destaque"><%= total.toLocaleString('pt-BR') %></span></h1>
   <div class="abas">
     <a href="/licitacoes?<%= qs({ compat: '1', pagina: '', ordem: 'aderencia' }) %>" class="<%= p.compat ? 'on' : '' %>">Compatíveis com o perfil</a>
+    <a href="/a-verificar">A verificar</a>
     <a href="/licitacoes?<%= qs({ compat: '', pagina: '' }) %>" class="<%= !p.compat ? 'on' : '' %>">Todas</a>
   </div>
 </div>
