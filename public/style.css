@@ -495,6 +495,7 @@ body.tela-dividida { display: grid; grid-template-columns: 1fr 1fr; min-height: 
 .acompanhar-cnpj { display: flex; gap: .5rem; align-items: flex-end; flex-wrap: wrap; }
 .acompanhar-cnpj label { display: flex; flex-direction: column; gap: .2rem; font-size: .85rem; font-weight: 600; }
 .acompanhar-cnpj select { width: auto; max-width: 22rem; }
+.acompanhar-cnpj button:disabled { opacity: .5; cursor: not-allowed; }
 .cnpjs-form { gap: .35rem; }
 /* Lista de Acompanhamento: etiquetas no topo, sem a grade de 3 colunas da lista de licitações */
 .item.acomp { display: block; }

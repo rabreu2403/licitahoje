@@ -49,12 +49,15 @@
     <form method="post" action="/licitacoes/<%= l.id %>/favorito" class="acompanhar-cnpj">
       <input type="hidden" name="_csrf" value="<%= csrf %>">
       <label>Acompanhar pelo CNPJ
-        <select name="cnpj_id" required>
-          <% for (const c of meusCnpjs) { %><option value="<%= c.id %>" <%= c.id === cnpjSugerido ? 'selected' : '' %>><%= formatarCnpj(c.cnpj) %><%= c.razao_social ? ' · ' + c.razao_social : '' %></option><% } %>
+        <% const variosCnpjs = meusCnpjs.length > 1; %>
+        <select name="cnpj_id" required<%= variosCnpjs ? ' data-escolher-cnpj' : '' %>>
+          <% if (variosCnpjs) { %><option value="" disabled selected>Escolher CNPJ</option><% } %>
+          <% for (const c of meusCnpjs) { %><option value="<%= c.id %>" <%= !variosCnpjs ? 'selected' : '' %>><%= formatarCnpj(c.cnpj) %><%= c.razao_social ? ' · ' + c.razao_social : '' %></option><% } %>
         </select>
       </label>
-      <button class="btn sec">★ Acompanhar</button>
+      <button class="btn sec"<%= variosCnpjs ? ' disabled' : '' %>>★ Acompanhar</button>
     </form>
+    <% if (variosCnpjs) { %><script src="/static/acompanhar-cnpj.js" defer></script><% } %>
     <% } else { %>
     <p class="muted"><small>Para acompanhar, escolha em <a href="/conta#cnpjs">Minha conta</a> os CNPJs da empresa em que você está habilitado.</small></p>
     <% } %>
