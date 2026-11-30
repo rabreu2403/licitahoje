@@ -191,7 +191,13 @@ O comando baixa a versão mais recente do GitHub, descartando alterações locai
 
 ### Documentos do edital e aderência na licitação acompanhada
 
-- **Ao clicar em Acompanhar**, o app baixa os arquivos da compra no PNCP (abrindo ZIPs) e **guarda o Edital e o Termo de Referência** no banco (tabela `licitacao_arquivos`). Eles abrem pelo app mesmo se o PNCP sair do ar; o botão **Baixar de novo** atualiza.
+- **Ao clicar em Acompanhar**, o app baixa os arquivos da licitação na fonte dela (abrindo ZIPs) e **guarda o Edital e o Termo de Referência** no banco (tabela `licitacao_arquivos`). Eles abrem pelo app mesmo se o PNCP sair do ar; o botão **Baixar de novo** atualiza.
+- **Cada fonte guarda os documentos de um jeito** (`src/fontes-documentos.js`):
+  - **PNCP** e plataformas que publicam no PNCP (Licitar Digital, Licitações-e): API de arquivos da compra (`/api/pncp/v1/orgaos/{cnpj}/compras/{ano}/{sequencial}/arquivos`). Vale o campo **Tipo** ("Edital", "Termo de Referência"), não o nome do arquivo: um TR publicado como `140/2026.pdf` é reconhecido como TR.
+  - **Compras.gov.br:** usa o número de controle do PNCP do registro e a mesma API; sem ele, tenta a página do sistema de origem.
+  - **Diário Oficial da União:** lê a página do aviso; se ela citar o número do PNCP, usa a API do PNCP; senão segue o endereço onde o aviso diz que o edital está disponível.
+  - **Páginas web / RSS:** lê a página da licitação e pega os links de PDF/ZIP, classificados pelo texto do link e pelo nome do arquivo.
+  - Quando nada é encontrado, o card diz onde o app procurou, e o Edital e o TR podem ser anexados na etapa 1 do fluxo.
 - O card **Documentos do edital** (no detalhe e no fluxo) traz os links do Edital, do Termo de Referência, das **perguntas e respostas** (esclarecimentos, impugnações, erratas publicados no PNCP, mais o link do sistema da disputa) e dos demais anexos.
 - Na licitação acompanhada, a **Aderência aos CNPJs da empresa** fica escondida até clicar em **Verificar regra de Aderência aos CNPJs da empresa**; o botão **Não tem relevância** fica ao lado.
 

@@ -1,6 +1,7 @@
 'use strict';
 /**
- * Arquivos da licitação publicados no PNCP, guardados no banco quando a empresa começa a acompanhar.
+ * Arquivos da licitação, guardados no banco quando a empresa começa a acompanhar. Onde procurar
+ * depende da fonte (PNCP, Compras.gov.br, Diário Oficial, páginas web): veja fontes-documentos.js.
  *
  *  - O Edital e o Termo de Referência (PDF, inclusive os que vêm dentro de ZIP) ficam guardados
  *    (bytea), para abrir no app mesmo se o PNCP estiver fora do ar ou o órgão trocar o arquivo.
@@ -9,6 +10,7 @@
  */
 const db = require('./db');
 const EA = require('./edital-arquivos');
+const FD = require('./fontes-documentos');
 
 const MAX_DOWNLOADS = 15; // arquivos baixados do PNCP por licitação
 const MAX_POR_ARQUIVO = 60 * 1024 * 1024; // ZIPs de "edital e anexos" costumam ser grandes
@@ -44,27 +46,6 @@ async function baixar(url, { timeoutMs = 90_000, maxBytes = MAX_POR_ARQUIVO } = 
   } finally {
     clearTimeout(timer);
   }
-}
-
-// Lista de arquivos da compra no PNCP (ativos), com o tipo de cada um.
-async function listaPncp(raw) {
-  const cnpj = raw && raw.orgaoEntidade && raw.orgaoEntidade.cnpj;
-  if (!cnpj || !raw.anoCompra || !raw.sequencialCompra) return null;
-  const url = `https://pncp.gov.br/api/pncp/v1/orgaos/${cnpj}/compras/${raw.anoCompra}/${raw.sequencialCompra}/arquivos`;
-  const { getJson } = require('./sources/http');
-  const lista = await getJson(url, { retries: 2, timeoutMs: 30_000 });
-  // A API devolve a lista direto; o manual também descreve { documentos: [...] }.
-  const itens = Array.isArray(lista) ? lista : (lista && Array.isArray(lista.documentos) ? lista.documentos : []);
-  return itens
-    .filter((a) => a && a.url && a.statusAtivo !== false)
-    .map((a) => ({
-      titulo: a.titulo || a.tipoDocumentoNome || `Arquivo ${a.sequencialDocumento || ''}`.trim(),
-      tipoInformado: a.tipoDocumentoNome || null,
-      tipoId: a.tipoDocumentoId || null,
-      url: a.url,
-      seq: a.sequencialDocumento || 0,
-      tipo: tipoDoArquivo(a.tipoDocumentoNome, a.titulo, a.tipoDocumentoId),
-    }));
 }
 
 // Baixa os arquivos (Edital e TR primeiro; perguntas e respostas só como link).
@@ -105,20 +86,23 @@ function guardar(licitacaoId, { forcar = false } = {}) {
 }
 
 async function executar(licitacaoId, forcar) {
-  const { rows: [l] } = await db.query('SELECT id, raw, arquivos_em FROM licitacoes WHERE id=$1', [licitacaoId]);
+  const { rows: [l] } = await db.query(
+    `SELECT id, raw, arquivos_em, fontes, numero_controle_pncp, link, link_origem, objeto, informacao_complementar
+       FROM licitacoes WHERE id=$1`, [licitacaoId]);
   if (!l) return { baixados: [], ignorados: [], semPncp: true };
   if (!forcar && l.arquivos_em && Date.now() - new Date(l.arquivos_em).getTime() < RECENTE_MIN * 60_000) return { recente: true, baixados: [], ignorados: [] };
-  let lista;
+  let achado;
   try {
-    lista = await listaPncp(l.raw);
+    achado = await FD.localizar(l);
   } catch (e) {
-    await db.query('UPDATE licitacoes SET arquivos_erro=$2 WHERE id=$1', [licitacaoId, `Não foi possível consultar o PNCP (${e.message}).`]);
-    return { baixados: [], ignorados: [`Lista de arquivos do PNCP (${e.message})`] };
+    await db.query('UPDATE licitacoes SET arquivos_erro=$2 WHERE id=$1', [licitacaoId, `Não foi possível consultar a fonte (${e.message}).`]);
+    return { baixados: [], ignorados: [`Lista de arquivos (${e.message})`] };
   }
-  if (!lista) {
-    await db.query("UPDATE licitacoes SET arquivos_em=now(), arquivos_erro='Esta licitação não tem identificação do PNCP; os arquivos não puderam ser baixados.' WHERE id=$1", [licitacaoId]);
+  if (!achado.lista.length) {
+    await db.query('UPDATE licitacoes SET arquivos_em=now(), arquivos_erro=$2, arquivos_origem=NULL WHERE id=$1', [licitacaoId, achado.aviso]);
     return { baixados: [], ignorados: [], semPncp: true };
   }
+  const lista = achado.lista.map((a) => ({ ...a, tipo: tipoDoArquivo(a.tipoInformado, a.titulo, a.tipoId) }));
   const { baixados, ignorados } = await baixarArquivos(lista);
 
   // Guarda: Edital e TR com o conteúdo (PDF; os de dentro do ZIP também); o resto só com o link.
@@ -144,7 +128,7 @@ async function executar(licitacaoId, forcar) {
          VALUES ($1,$2,$3,$4,$5,$6,$7)`,
         [licitacaoId, r.tipo, r.titulo.slice(0, 500), r.url, r.conteudo ? r.conteudo.length : null, r.conteudo, i]);
     }
-    await c.query('UPDATE licitacoes SET arquivos_em=now(), arquivos_erro=NULL WHERE id=$1', [licitacaoId]);
+    await c.query('UPDATE licitacoes SET arquivos_em=now(), arquivos_erro=NULL, arquivos_origem=$2 WHERE id=$1', [licitacaoId, achado.origem]);
   });
   return { baixados, ignorados };
 }
@@ -159,8 +143,8 @@ async function listar(licitacaoId) {
 }
 
 async function situacao(licitacaoId) {
-  const { rows: [l] } = await db.query('SELECT arquivos_em, arquivos_erro FROM licitacoes WHERE id=$1', [licitacaoId]);
-  return { baixando: emAndamento.has(licitacaoId), em: l && l.arquivos_em, erro: l && l.arquivos_erro };
+  const { rows: [l] } = await db.query('SELECT arquivos_em, arquivos_erro, arquivos_origem FROM licitacoes WHERE id=$1', [licitacaoId]);
+  return { baixando: emAndamento.has(licitacaoId), em: l && l.arquivos_em, erro: l && l.arquivos_erro, origem: l && l.arquivos_origem };
 }
 
 async function conteudo(licitacaoId, arquivoId) {

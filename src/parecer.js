@@ -6,7 +6,7 @@
  * começa sozinho em segundo plano, e pode ser refeito no fluxo da licitação.
  *
  * O que a IA lê:
- *  - os arquivos do edital publicados no PNCP (PDFs: edital, termo de referência, anexos);
+ *  - os arquivos do edital publicados na fonte (PNCP, DOU, site do órgão; veja fontes-documentos.js) (PDFs: edital, termo de referência, anexos);
  *  - os PDFs que a empresa anexou na etapa 1 do fluxo (útil quando o edital não está no PNCP);
  *  - os dados da licitação (objeto, órgão, datas, valor) e o perfil da empresa (CNPJs e produtos).
  *

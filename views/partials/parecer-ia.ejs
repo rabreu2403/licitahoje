@@ -13,7 +13,7 @@
   <% if (!parecerIA.configurado()) { %>
     <p class="muted">O parecer de IA está desligado. O administrador da plataforma precisa definir a chave <code>ANTHROPIC_API_KEY</code> nos Secrets do Replit.</p>
   <% } else if (!pa) { %>
-    <p class="muted">A IA lê o Edital e o Termo de Referência publicados no PNCP (inclusive dentro de arquivos ZIP), os demais anexos e os PDFs que você anexar na etapa 1, e diz se vale a pena participar, o que é exigido e quais são os riscos.</p>
+    <p class="muted">A IA lê o Edital e o Termo de Referência publicados na fonte da licitação (PNCP, Diário Oficial ou site do órgão, inclusive dentro de arquivos ZIP), os demais anexos e os PDFs que você anexar na etapa 1, e diz se vale a pena participar, o que é exigido e quais são os riscos.</p>
   <% } else if (pa.status === 'gerando') { %>
     <p><span class="tag warn">Lendo o edital…</span> O parecer fica pronto em 1 a 3 minutos. <a href="<%= base %>#parecer">Atualizar</a></p>
   <% } else if (pa.status === 'erro') { %>
@@ -71,7 +71,7 @@
     <% } %>
 
     <h3>Documentos analisados</h3>
-    <% if (pa.arquivos.length) { %><ul><% for (const a of pa.arquivos) { %><li><%= a %></li><% } %></ul><% } else { %><p class="muted">Nenhum arquivo do edital pôde ser lido; o parecer usou só os dados publicados no PNCP.</p><% } %>
+    <% if (pa.arquivos.length) { %><ul><% for (const a of pa.arquivos) { %><li><%= a %></li><% } %></ul><% } else { %><p class="muted">Nenhum arquivo do edital pôde ser lido; o parecer usou só os dados publicados da licitação.</p><% } %>
     <% if (pa.ignorados.length) { %><p class="muted"><small>Não lidos: <%= pa.ignorados.join('; ') %>.</small></p><% } %>
     <p class="muted"><small>Base: <%= c.base %> ·
       Gerado em <%= dataHora(pa.atualizado_em) %><%= pa.autor ? ' a pedido de ' + pa.autor : '' %>. A IA pode errar: confira sempre no edital oficial.</small></p>
