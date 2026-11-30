@@ -83,4 +83,12 @@ function toQuery(p, extra = {}) {
   return qs.toString();
 }
 
-module.exports = { MULTIPLOS, limparParams, montarWhere, ORDENS, ACOMPANHADO_SQL, ordemComAcompanhados, toQuery };
+// Modalidades marcadas no perfil do licitante (companies.licitante_modalidades): editais de outras modalidades
+// ficam fora dos "compatíveis", do "A verificar" e dos alertas. Perfil sem modalidade marcada = todas;
+// edital sem modalidade identificada continua aparecendo. `companyParam` é o placeholder do id da empresa (ex.: '$1').
+function modalidadesDoPerfilSql(companyParam, alias = 'l') {
+  return `(${alias}.modalidade_id IS NULL OR NOT EXISTS (SELECT 1 FROM companies cm WHERE cm.id = ${companyParam}
+    AND cardinality(cm.licitante_modalidades) > 0 AND NOT (${alias}.modalidade_id::text = ANY(cm.licitante_modalidades))))`;
+}
+
+module.exports = { MULTIPLOS, modalidadesDoPerfilSql, limparParams, montarWhere, ORDENS, ACOMPANHADO_SQL, ordemComAcompanhados, toQuery };

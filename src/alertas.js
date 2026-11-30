@@ -13,6 +13,7 @@ const { formatarCnpj } = require('./perfil');
 const MAX_POR_USUARIO = 10; // por rodada; o excedente vai num resumo com link para a lista
 
 const { appUrl, url: compartilharUrl } = require('./compartilhar');
+const { modalidadesDoPerfilSql } = require('./busca');
 
 function montarMensagem(o) {
   const link = `${appUrl()}/licitacoes/${o.id}`;
@@ -55,7 +56,7 @@ async function enviarAlertas({ log = console.log } = {}) {
          FROM aderencias a
          JOIN licitacoes l ON l.id = a.licitacao_id
          JOIN empresa_cnpjs e ON e.id = a.cnpj_id
-        WHERE a.company_id = $1 AND a.nota >= $2
+        WHERE a.company_id = $1 AND a.nota >= $2 AND ${modalidadesDoPerfilSql('$1')}
           AND l.created_at >= coalesce($3, now() - interval '1 day')
           AND (l.data_encerramento IS NULL OR l.data_encerramento > now())
           AND NOT EXISTS (SELECT 1 FROM notificacoes n WHERE n.user_id = $4 AND n.licitacao_id = l.id AND n.canal = 'whatsapp')

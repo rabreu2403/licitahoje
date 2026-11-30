@@ -285,3 +285,12 @@ test('busca: acompanhados vêm primeiro, mantendo a ordenação escolhida', () =
   assert.strictEqual(ordemComAcompanhados('xx'), `acompanhado DESC, ${ORDENS.recentes}`);
   assert.match(ACOMPANHADO_SQL, /descartada/);
 });
+
+test('compatíveis e alertas respeitam as modalidades do perfil do licitante', () => {
+  const { modalidadesDoPerfilSql } = require('../src/busca');
+  const sql = modalidadesDoPerfilSql('$3');
+  assert.match(sql, /cm\.id = \$3/);
+  assert.match(sql, /l\.modalidade_id::text = ANY\(cm\.licitante_modalidades\)/);
+  assert.match(sql, /cardinality\(cm\.licitante_modalidades\) > 0/); // perfil vazio = todas
+  assert.match(sql, /l\.modalidade_id IS NULL OR/); // sem modalidade identificada continua
+});
