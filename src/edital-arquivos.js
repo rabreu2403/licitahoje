@@ -19,10 +19,22 @@ function classificarTexto(texto) {
   return 'anexo';
 }
 
-// O tipo informado no PNCP ("Edital", "Termo de Referência"...) vale mais que o título do arquivo.
-function classificar(tipoInformado, titulo) {
-  const porTipo = tipoInformado ? classificarTexto(tipoInformado) : 'anexo';
-  return porTipo !== 'anexo' ? porTipo : classificarTexto(titulo);
+// IDs de "tipo de documento" do PNCP usados quando o nome do tipo não vem na resposta.
+const TIPO_POR_ID = { 1: 'edital' /* Aviso de Contratação Direta */, 2: 'edital', 4: 'tr', 6: 'tr' /* Projeto Básico */ };
+
+// O TIPO informado no PNCP ("Edital", "Termo de Referência"...) é o que vale: o nome do arquivo
+// muitas vezes não diz nada (ex.: o TR publicado como "140/2026.pdf"). Só sem tipo conclusivo
+// é que o título/nome do arquivo é usado.
+function classificar(tipoInformado, titulo, tipoId) {
+  if (tipoInformado) {
+    const t = norm(tipoInformado);
+    if (/aviso\s*de\s*contratacao\s*direta/.test(t)) return 'edital'; // na dispensa, faz o papel do edital
+    const porTipo = classificarTexto(tipoInformado);
+    if (porTipo !== 'anexo') return porTipo;
+  } else if (TIPO_POR_ID[tipoId]) {
+    return TIPO_POR_ID[tipoId];
+  }
+  return classificarTexto(titulo);
 }
 
 const ehPdf = (buf) => !!buf && buf.length > 4 && buf.subarray(0, 5).toString('latin1') === '%PDF-';
@@ -70,28 +82,28 @@ function abrirZip(buf, { limiteBytes = 60 * 1024 * 1024 } = {}) {
 
 /**
  * Transforma arquivos baixados em PDFs classificados. Abre ZIPs (um nível dentro do outro também).
- * Entrada: [{ titulo, tipoInformado?, buf }]. Saída: { pdfs: [{ titulo, tipo, buf }], ignorados: [texto] }.
+ * Entrada: [{ titulo, tipoInformado?, tipoId?, buf }]. Saída: { pdfs: [{ titulo, tipo, buf }], ignorados: [texto] }.
  */
 function extrairPdfs(arquivos) {
   const pdfs = [];
   const ignorados = [];
-  const visitar = (titulo, tipoInformado, buf, nivel, tipoPai) => {
+  const visitar = (titulo, tipoInformado, buf, nivel, tipoPai, tipoId) => {
     if (ehPdf(buf)) {
       // Dentro de um ZIP vale o nome do arquivo; fora, o tipo do PNCP e o título.
-      let tipo = classificar(tipoInformado, titulo);
+      let tipo = classificar(tipoInformado, titulo, tipoId);
       if (tipo === 'anexo' && tipoPai === 'tr') tipo = 'tr';
       pdfs.push({ titulo, tipo, buf });
     } else if (ehZip(buf) && nivel < 2) {
       const dentro = abrirZip(buf);
       if (!dentro.length) ignorados.push(`${titulo} (ZIP vazio ou protegido)`);
-      const pai = classificar(tipoInformado, titulo);
+      const pai = classificar(tipoInformado, titulo, tipoId);
       for (const f of dentro) visitar(`${f.nome} (em ${titulo})`, null, f.buf, nivel + 1, pai);
     } else if (nivel === 0 || /\.(docx?|odt|rar|7z)$/i.test(titulo)) {
       const ext = (/\.([a-z0-9]{2,4})$/i.exec(titulo) || [])[1];
       ignorados.push(`${titulo} (${ext ? ext.toUpperCase() : 'formato'} não lido; só PDF e ZIP)`);
     }
   };
-  for (const a of arquivos) visitar(a.titulo, a.tipoInformado, a.buf, 0, null);
+  for (const a of arquivos) visitar(a.titulo, a.tipoInformado, a.buf, 0, null, a.tipoId);
   return { pdfs, ignorados };
 }
 

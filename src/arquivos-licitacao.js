@@ -11,18 +11,18 @@ const db = require('./db');
 const EA = require('./edital-arquivos');
 
 const MAX_DOWNLOADS = 15; // arquivos baixados do PNCP por licitação
-const MAX_POR_ARQUIVO = 40 * 1024 * 1024;
-const MAX_BAIXADO = 80 * 1024 * 1024; // soma dos downloads (ZIPs grandes de edital e anexos)
+const MAX_POR_ARQUIVO = 60 * 1024 * 1024; // ZIPs de "edital e anexos" costumam ser grandes
+const MAX_BAIXADO = 120 * 1024 * 1024; // soma dos downloads (ZIPs grandes de edital e anexos)
 const RECENTE_MIN = 6 * 60; // não baixa de novo se já baixou há menos de 6 horas (salvo "Baixar de novo")
 
 const TIPOS = { edital: 'Edital', tr: 'Termo de Referência', qa: 'Perguntas e respostas', anexo: 'Anexo' };
 
 // Esclarecimentos, impugnações e respostas publicados como arquivo (testado antes do TR/edital,
 // porque "Resposta ao pedido de esclarecimento sobre o Termo de Referência" é pergunta e resposta).
-function tipoDoArquivo(tipoInformado, titulo) {
+function tipoDoArquivo(tipoInformado, titulo, tipoId) {
   const t = String(`${tipoInformado || ''} | ${titulo || ''}`).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
   if (/esclarec|impugna|pergunta|resposta|questionament|recurso|errata|retificac/.test(t)) return 'qa';
-  return EA.classificar(tipoInformado, titulo);
+  return EA.classificar(tipoInformado, titulo, tipoId);
 }
 
 function nomeDoCabecalho(cd) {
@@ -53,14 +53,17 @@ async function listaPncp(raw) {
   const url = `https://pncp.gov.br/api/pncp/v1/orgaos/${cnpj}/compras/${raw.anoCompra}/${raw.sequencialCompra}/arquivos`;
   const { getJson } = require('./sources/http');
   const lista = await getJson(url, { retries: 2, timeoutMs: 30_000 });
-  return (Array.isArray(lista) ? lista : [])
+  // A API devolve a lista direto; o manual também descreve { documentos: [...] }.
+  const itens = Array.isArray(lista) ? lista : (lista && Array.isArray(lista.documentos) ? lista.documentos : []);
+  return itens
     .filter((a) => a && a.url && a.statusAtivo !== false)
     .map((a) => ({
       titulo: a.titulo || a.tipoDocumentoNome || `Arquivo ${a.sequencialDocumento || ''}`.trim(),
       tipoInformado: a.tipoDocumentoNome || null,
+      tipoId: a.tipoDocumentoId || null,
       url: a.url,
       seq: a.sequencialDocumento || 0,
-      tipo: tipoDoArquivo(a.tipoDocumentoNome, a.titulo),
+      tipo: tipoDoArquivo(a.tipoDocumentoNome, a.titulo, a.tipoDocumentoId),
     }));
 }
 
@@ -78,7 +81,7 @@ async function baixarArquivos(lista) {
       const r = await baixar(a.url, { maxBytes: Math.min(MAX_POR_ARQUIVO, MAX_BAIXADO - total) });
       total += r.buf.length;
       const nome = r.nome && !String(a.titulo).toLowerCase().includes(String(r.nome).toLowerCase()) ? `${a.titulo} (${r.nome})` : a.titulo;
-      baixados.push({ titulo: nome, tipoInformado: a.tipoInformado, buf: r.buf, url: a.url });
+      baixados.push({ titulo: nome, tipoInformado: a.tipoInformado, tipoId: a.tipoId, buf: r.buf, url: a.url });
     } catch (e) {
       ignorados.push(`${a.titulo} (${e.message})`);
     }
