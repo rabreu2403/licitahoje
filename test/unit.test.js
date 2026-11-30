@@ -278,3 +278,10 @@ test('planos: Grátis sem WhatsApp, pacotes de horas de R$ 400/h a R$ 200/h', ()
   assert.deepStrictEqual([p[0].horas, p[0].precoHora, p.at(-1).horas, p.at(-1).precoHora], [3, 400, 50, 200]);
   assert.strictEqual(p.at(-1).total, 10000);
 });
+
+test('busca: acompanhados vêm primeiro, mantendo a ordenação escolhida', () => {
+  const { ordemComAcompanhados, ORDENS, ACOMPANHADO_SQL } = require('../src/busca');
+  for (const k of Object.keys(ORDENS)) assert.strictEqual(ordemComAcompanhados(k), `acompanhado DESC, ${ORDENS[k]}`);
+  assert.strictEqual(ordemComAcompanhados('xx'), `acompanhado DESC, ${ORDENS.recentes}`);
+  assert.match(ACOMPANHADO_SQL, /descartada/);
+});

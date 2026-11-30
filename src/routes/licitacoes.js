@@ -2,7 +2,7 @@
 const express = require('express');
 const db = require('../db');
 const { requireLogin, flash } = require('../middleware');
-const { limparParams, montarWhere, ORDENS, toQuery } = require('../busca');
+const { limparParams, montarWhere, ORDENS, ACOMPANHADO_SQL, ordemComAcompanhados, toQuery } = require('../busca');
 const { MODALIDADES, UFS } = require('../sources/modalidades');
 const perfil = require('../perfil');
 const aderencia = require('../aderencia');
@@ -68,13 +68,13 @@ router.get('/licitacoes', requireLogin, async (req, res, next) => {
       `SELECT * FROM (
          SELECT l.id, l.objeto, l.modalidade, l.situacao, l.orgao_nome, l.unidade_nome, l.uf, l.municipio, l.valor_estimado,
                 l.data_publicacao, l.data_abertura, l.data_encerramento, l.fontes, l.link, l.numero,
-                f.status AS fav_status, ${NOTA_SQL(ci)} AS nota, ${ESPECIAL_SQL(ci)} AS especial,
+                f.status AS fav_status, ${ACOMPANHADO_SQL} AS acompanhado, ${NOTA_SQL(ci)} AS nota, ${ESPECIAL_SQL(ci)} AS especial,
                 o.classificacao AS org_classificacao, coalesce(o.esfera, l.esfera) AS org_esfera, o.administracao AS org_administracao
            FROM licitacoes l
            LEFT JOIN favoritos f ON f.licitacao_id = l.id AND f.company_id = $${ci}
            LEFT JOIN orgaos o ON o.cnpj = l.orgao_cnpj
            ${where}) l
-         ORDER BY ${ORDENS[ordem]}
+         ORDER BY ${ordemComAcompanhados(ordem)}
          LIMIT ${POR_PAGINA} OFFSET ${(pagina - 1) * POR_PAGINA}`,
       values,
     );

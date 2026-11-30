@@ -66,6 +66,13 @@ const ORDENS = {
   valor: 'l.valor_estimado DESC NULLS LAST, l.id DESC',
 };
 
+// Editais acompanhados (com processo aberto, exceto descartados) vêm sempre primeiro;
+// dentro de cada grupo vale a ordenação escolhida.
+const ACOMPANHADO_SQL = "(f.licitacao_id IS NOT NULL AND f.status <> 'descartada')";
+function ordemComAcompanhados(ordem) {
+  return `acompanhado DESC, ${ORDENS[ordem] || ORDENS.recentes}`;
+}
+
 // Converte params em querystring (para paginação e links de filtros salvos).
 function toQuery(p, extra = {}) {
   const qs = new URLSearchParams();
@@ -76,4 +83,4 @@ function toQuery(p, extra = {}) {
   return qs.toString();
 }
 
-module.exports = { MULTIPLOS, limparParams, montarWhere, ORDENS, toQuery };
+module.exports = { MULTIPLOS, limparParams, montarWhere, ORDENS, ACOMPANHADO_SQL, ordemComAcompanhados, toQuery };
