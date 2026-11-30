@@ -2,7 +2,7 @@
 const express = require('express');
 const db = require('../db');
 const { requireLogin, flash } = require('../middleware');
-const { limparParams, montarWhere, ORDENS, ACOMPANHADO_SQL, ordemComAcompanhados, toQuery } = require('../busca');
+const { limparParams, montarWhere, modalidadesDoPerfilSql, ORDENS, ACOMPANHADO_SQL, ordemComAcompanhados, toQuery } = require('../busca');
 const { MODALIDADES, UFS } = require('../sources/modalidades');
 const perfil = require('../perfil');
 const aderencia = require('../aderencia');
@@ -38,7 +38,9 @@ function whereCompleto(p, companyId, values = []) {
   const ci = v.length;
   const min = Math.min(5, Math.max(2, parseInt(p.aderencia_min, 10) || 3));
   v.push(min);
-  const extra = `EXISTS (SELECT 1 FROM aderencias a WHERE a.licitacao_id = l.id AND a.company_id = $${ci} AND a.nota >= $${v.length})`;
+  let extra = `EXISTS (SELECT 1 FROM aderencias a WHERE a.licitacao_id = l.id AND a.company_id = $${ci} AND a.nota >= $${v.length})`;
+  // Sem modalidade escolhida na tela, valem as modalidades do perfil do licitante.
+  if (!p.modalidade) extra += ` AND ${modalidadesDoPerfilSql(`$${ci}`)}`;
   return { where: where ? `${where} AND ${extra}` : `WHERE ${extra}`, values: v };
 }
 
@@ -318,7 +320,7 @@ router.get('/a-verificar', requireLogin, async (req, res, next) => {
          FROM aderencias a JOIN licitacoes l ON l.id = a.licitacao_id JOIN empresa_cnpjs e ON e.id = a.cnpj_id
          CROSS JOIN LATERAL unnest(a.especiais) AS p(esp)
          LEFT JOIN favoritos f ON f.licitacao_id = l.id AND f.company_id = a.company_id
-        WHERE a.company_id = $1 AND a.verificar
+        WHERE a.company_id = $1 AND a.verificar AND ${modalidadesDoPerfilSql('$1')}
           AND NOT EXISTS (SELECT 1 FROM aderencias b WHERE b.licitacao_id = l.id AND b.company_id = a.company_id AND b.nota >= 3)
           ${abertas ? 'AND (l.data_encerramento IS NULL OR l.data_encerramento >= now())' : ''}
         GROUP BY l.id ORDER BY l.data_publicacao DESC NULLS LAST, l.id DESC LIMIT 200`, [req.user.company_id]);
