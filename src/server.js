@@ -17,6 +17,8 @@ app.set('trust proxy', 1); // Replit fica atrás de proxy HTTPS
 
 app.use(helmet({ contentSecurityPolicy: { directives: { 'upgrade-insecure-requests': null } } }));
 app.use(express.urlencoded({ extended: true, limit: '200kb' }));
+app.get('/favicon.ico', (req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'favicon.ico'), { maxAge: '7d' }));
+app.get('/apple-touch-icon.png', (req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'apple-touch-icon.png'), { maxAge: '7d' }));
 app.use('/static', express.static(path.join(__dirname, '..', 'public'), { maxAge: '1h' }));
 app.use(session({
   store: new PgSession({ pool: db.pool, tableName: 'session' }),
