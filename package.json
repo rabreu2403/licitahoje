@@ -11,7 +11,8 @@
     "seed:demo": "node scripts/seed-demo.js",
     "test": "node --test test/*.test.js",
     "catalogo": "node scripts/catalogo.js",
-    "atualizar": "git fetch origin && git reset --hard origin/main && npm ci"
+    "atualizar": "node scripts/backup.js atualizar && git fetch origin && git reset --hard origin/main && npm ci",
+    "backup": "node scripts/backup.js"
   },
   "license": "UNLICENSED",
   "dependencies": {

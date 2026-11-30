@@ -2,6 +2,7 @@
 /**
  * Dados de DEMONSTRAÇÃO (fictícios) para ver o app funcionando antes da primeira sincronização.
  * Uso: npm run seed:demo        Remover: npm run seed:demo -- --remover
+ * Não roda sozinho: nem o app nem o "npm run atualizar" chamam este script.
  */
 const db = require('../src/db');
 const { upsertBatch, plataformaTagger } = require('../src/sync');
@@ -43,7 +44,11 @@ const CATALOGO = [
   await db.migrate();
   if (process.argv.includes('--remover')) {
     await db.query("DELETE FROM licitacoes WHERE chave LIKE 'demo:%'");
-    await db.query("DELETE FROM catalogo WHERE codigo IN (SELECT unnest($1::text[]))", [CATALOGO.map((c) => c[1])]);
+    // Só apaga as categorias que são exatamente as de demonstração (mesmo tipo, código e nome),
+    // para não levar junto itens reais do catálogo que tenham o mesmo código.
+    for (const [tipo, codigo, nome] of CATALOGO) {
+      await db.query('DELETE FROM catalogo WHERE tipo = $1 AND codigo = $2 AND nome = $3', [tipo, codigo, nome]);
+    }
     console.log('Dados de demonstração removidos.');
   } else {
     const tag = plataformaTagger((await db.query('SELECT * FROM fontes')).rows);

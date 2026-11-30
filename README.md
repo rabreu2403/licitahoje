@@ -154,6 +154,15 @@ npm run atualizar
 
 O comando baixa a versão mais recente do GitHub, descartando alterações locais (`git fetch` + `git reset --hard origin/main`), e reinstala as dependências (`npm ci`). **Depois, pare e rode o app de novo (Stop/Run)**. Sem reiniciar, o servidor continua com o código antigo, enquanto as telas já usam o novo, e aparecem erros como "Página não encontrada" ou "Erro inesperado".
 
+### Seus dados ficam protegidos nas atualizações
+
+- **O banco não é apagado.** O `npm run atualizar` só troca o código e as dependências. Os dados (empresas, usuários, perfis, acompanhamentos e todos os documentos enviados, que ficam guardados no próprio PostgreSQL) continuam lá.
+- **Os Secrets do Replit e o arquivo `.env` não são tocados.** Eles não fazem parte do Git, e o `git reset --hard` não mexe em arquivos ignorados (`.env`, `backups/`).
+- **Backup automático.** Antes de baixar a versão nova, o `npm run atualizar` salva uma cópia do banco em `backups/` (ficam as 5 mais recentes). O app também faz uma cópia antes de rodar qualquer migração de dados nova. Para fazer uma cópia a qualquer momento: `npm run backup`. Se o backup falhar (por exemplo, `pg_dump` indisponível), aparece um aviso e a atualização continua.
+- **Migrações só acrescentam.** O `src/schema.sql` roda a cada inicialização e só cria o que ainda não existe (`CREATE ... IF NOT EXISTS`, `ADD COLUMN IF NOT EXISTS`, `INSERT ... ON CONFLICT DO NOTHING`). Se alguém colocar ali um `DROP`, `DELETE`, `TRUNCATE`, `UPDATE` ou mudança de tipo de coluna, o app se recusa a migrar (`src/seguranca-sql.js`) e o teste `test/protecao-dados.test.js` falha. Migrações de dados (`src/migracoes.js`) rodam uma vez só e também não podem apagar nada.
+- **Dados de demonstração** (`npm run seed:demo`) só entram ou saem se você rodar o comando de propósito.
+- **Restaurar um backup** (só em caso de emergência; substitui o conteúdo atual do banco): `pg_restore --clean --if-exists --no-owner -d "$DATABASE_URL" backups/NOME-DO-ARQUIVO.dump`
+
 
 ## Ajuda e suporte
 
