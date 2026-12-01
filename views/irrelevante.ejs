@@ -45,8 +45,12 @@
       <div class="chips"><% for (const t of termos) { %><label class="chip"><input type="checkbox" name="fraco" value="<%= t %>"> <%= t %></label><% } %></div>
       <p class="muted"><small>O termo continua no perfil, mas passa a ser tratado como genérico (nota no máximo 2 quando for o único em comum).</small></p>
     <% } %>
+    <fieldset class="motivos-irr">
+      <legend><strong>Por que não serve?</strong> <small class="muted">O Catálogo Inteligente aprende com o motivo: toda semana a IA lê os motivos e sugere ajustes no catálogo, que você aceita ou recusa.</small></legend>
+      <% for (const [k, v] of Object.entries(MOTIVOS)) { %><label class="chip"><input type="radio" name="motivo_tipo" value="<%= k %>"> <%= v %></label><% } %>
+    </fieldset>
     <label>Comentário (opcional)
-      <textarea name="comentario" rows="2" placeholder="Por que não serve?"></textarea></label>
+      <textarea name="comentario" rows="2" placeholder="Explique em poucas palavras. Ex.: só fazemos manutenção de no-break, não vendemos o equipamento"></textarea></label>
     <div class="acoes">
       <button class="btn">Confirmar: não é compatível</button>
       <a class="btn sec" href="/licitacoes/<%= l.id %>">Cancelar</a>

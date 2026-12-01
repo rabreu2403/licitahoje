@@ -547,13 +547,23 @@ router.get('/empresa/catalogo', async (req, res, next) => {
       `SELECT a.cnpj_id, x AS nome, count(*)::int AS n FROM aderencias a, unnest(a.catalogo) x
         WHERE a.company_id = $1 GROUP BY 1, 2`, [req.user.company_id]);
     const qtd = new Map(usos.map((u) => [`${u.cnpj_id}|${u.nome}`, u.n]));
+    const { rows: docs } = await db.query(
+      `SELECT d.id, d.cnpj_id, d.tipo, d.titulo, d.url, d.nome_arquivo, d.tamanho, d.status, d.lendo_desde, d.erro, d.resumo, d.lido_em, d.criado_em, u.name AS autor
+         FROM catalogo_documentos d LEFT JOIN users u ON u.id = d.enviado_por WHERE d.company_id = $1 ORDER BY d.criado_em DESC`, [req.user.company_id]);
+    const { rows: casos } = await db.query('SELECT * FROM catalogo_casos WHERE company_id = $1 ORDER BY ativo DESC, ano DESC NULLS LAST, id DESC', [req.user.company_id]);
+    const { rows: ajustes } = await db.query(
+      "SELECT * FROM perfil_sugestoes WHERE company_id = $1 AND status = 'pendente' AND origem = 'catalogo' ORDER BY criado_em DESC LIMIT 50", [req.user.company_id]);
+    const { rows: [emp] } = await db.query('SELECT catalogo_revisao_em FROM companies WHERE id = $1', [req.user.company_id]);
     const porCnpj = cnpjs.map((c) => {
       const meus = itens.filter((i) => i.cnpj_id === c.id).map((i) => ({ ...i, editais: qtd.get(`${c.id}|${i.nome}`) || 0 }));
       return { c, gerando: catIA.gerando(c), sugeridos: meus.filter((i) => i.status === 'sugerido'),
-        confirmados: meus.filter((i) => i.status === 'confirmado'), recusados: meus.filter((i) => i.status === 'recusado') };
+        confirmados: meus.filter((i) => i.status === 'confirmado'), recusados: meus.filter((i) => i.status === 'recusado'),
+        docs: docs.filter((d) => d.cnpj_id === c.id).map((d) => ({ ...d, lendo: catIA.lendo(d) })),
+        casos: casos.filter((k) => k.cnpj_id === c.id).map((k) => ({ ...k, editais: qtd.get(`${c.id}|Caso: ${k.titulo}`) || 0 })) };
     });
     res.render('catalogo-inteligente', { porCnpj, ligado: catIA.configurado(), formatarCnpj: perfil.formatarCnpj,
-      algumGerando: porCnpj.some((x) => x.gerando) });
+      algumGerando: porCnpj.some((x) => x.gerando || x.docs.some((d) => d.lendo)), ajustes, revisaoEm: emp && emp.catalogo_revisao_em,
+      TIPOS_DOC: catIA.TIPOS_DOC, MAX_PDF_MB: catIA.MAX_PDF_MB });
   } catch (e) { next(e); }
 });
 
@@ -594,6 +604,57 @@ router.post('/empresa/catalogo/:id/incluir', async (req, res, next) => {
     const r = await catIA.incluir(req.user, idNum(req.params.id), { nome: req.body.nome, sinonimos: req.body.sinonimos, tipo: req.body.tipo });
     flash(req, r.ok ? 'ok' : 'erro', r.mensagem);
     res.redirect(`/empresa/catalogo#cnpj-${idNum(req.params.id)}`);
+  } catch (e) { next(e); }
+});
+
+// Etapa 2: documentos (PDF enviado ou link) e casos de sucesso.
+const uploadDoc = require('multer')({ storage: require('multer').memoryStorage(), limits: { fileSize: catIA.MAX_PDF_MB * 1024 * 1024, files: 1 } });
+router.post('/empresa/catalogo/:id/documentos', (req, res, next) => {
+  uploadDoc.single('arquivo')(req, res, async (err) => {
+    const volta = `/empresa/catalogo#cnpj-${idNum(req.params.id)}`;
+    if (err) { flash(req, 'erro', err.code === 'LIMIT_FILE_SIZE' ? `Arquivo maior que ${catIA.MAX_PDF_MB} MB.` : `Falha no envio: ${err.message}`); return res.redirect(volta); }
+    try {
+      // Formulário multipart: o token CSRF vai no endereço (?_csrf=...), conferido pelo middleware.
+      if (!catIA.configurado()) { flash(req, 'erro', 'A IA não está configurada (falta a chave ANTHROPIC_API_KEY nos Secrets do Replit).'); return res.redirect(volta); }
+      const r = await catIA.incluirDocumento(req.user, idNum(req.params.id), { tipo: req.body.tipo, titulo: req.body.titulo, url: req.body.url, arquivo: req.file });
+      flash(req, r.ok ? 'ok' : 'erro', r.mensagem);
+      res.redirect(volta);
+    } catch (e) { next(e); }
+  });
+});
+
+router.post('/empresa/catalogo/documentos/:id/:acao(ler|excluir)', async (req, res, next) => {
+  try {
+    const { rows: [d] } = await db.query('SELECT id, cnpj_id, titulo FROM catalogo_documentos WHERE id = $1 AND company_id = $2', [idNum(req.params.id), req.user.company_id]);
+    if (!d) return res.redirect('/empresa/catalogo');
+    if (req.params.acao === 'excluir') {
+      await catIA.excluirDocumento(req.user, d.id);
+      flash(req, 'ok', `Documento "${d.titulo}" excluído. Os itens e casos tirados dele continuam no catálogo.`);
+    } else {
+      const ok = await catIA.lerEmSegundoPlano(d.id);
+      flash(req, ok ? 'ok' : 'aviso', ok ? `Lendo "${d.titulo}" de novo.` : 'Este documento já está sendo lido.');
+    }
+    res.redirect(`/empresa/catalogo#cnpj-${d.cnpj_id}`);
+  } catch (e) { next(e); }
+});
+
+router.post('/empresa/catalogo/casos/:id/:acao(ativar|desativar)', async (req, res, next) => {
+  try {
+    const ok = await catIA.ativarCaso(req.user, idNum(req.params.id), req.params.acao === 'ativar');
+    flash(req, ok ? 'ok' : 'erro', ok ? (req.params.acao === 'ativar' ? 'Caso de sucesso volta a contar na nota.' : 'Caso de sucesso deixa de contar na nota.') : 'Caso não encontrado.');
+    res.redirect(`/empresa/catalogo${req.body.cnpj ? `#cnpj-${idNum(req.body.cnpj)}` : ''}`);
+  } catch (e) { next(e); }
+});
+
+// Etapa 3: revisão do catálogo sob demanda (a automática roda junto com a revisão semanal do assistente).
+router.post('/empresa/catalogo/revisar', async (req, res, next) => {
+  try {
+    if (!catIA.configurado()) return res.redirect('/empresa/catalogo');
+    const r = await catIA.revisarCatalogo(req.user.company_id, { dias: 30, forcar: true });
+    if (r.erro) flash(req, 'erro', r.erro);
+    else if (r.semCatalogo) flash(req, 'aviso', 'Monte o catálogo primeiro: a revisão ajusta itens que já existem.');
+    else flash(req, 'ok', r.sugestoes.length ? `Revisão pronta: ${r.sugestoes.length} ajuste(s) para você decidir abaixo.` : `Revisão pronta: nenhum ajuste necessário por enquanto.${r.resumo ? ` ${r.resumo}` : ''}`);
+    res.redirect('/empresa/catalogo#ajustes');
   } catch (e) { next(e); }
 });
 

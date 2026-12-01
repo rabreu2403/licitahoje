@@ -19,7 +19,8 @@ const ALVOS = {
   excluidas: 'Palavras excluídas',
   termos_fracos: 'Termos fracos do CNPJ (não bastam para nota alta)',
 };
-const TIPOS = ['cnpjs', 'palavras', 'categorias', 'ufs', 'licitante'];
+const TIPOS = ['cnpjs', 'palavras', 'categorias', 'ufs', 'licitante', 'catalogo'];
+const ACOES_CATALOGO = ['confirmar', 'recusar', 'incluir', 'sinonimos'];
 
 class ErroSugestao extends Error {}
 const falha = (msg) => { throw new ErroSugestao(msg); };
@@ -98,6 +99,29 @@ async function normalizar(companyId, tipo, d = {}) {
     if (!out.adicionar.length && !out.remover.length) falha('Informe categorias para incluir ou remover.');
     return out;
   }
+  if (tipo === 'catalogo') {
+    // Ajuste de um item do Catálogo Inteligente (revisão semanal).
+    if (!ACOES_CATALOGO.includes(d.acao)) falha(`acao inválida; use uma de: ${ACOES_CATALOGO.join(', ')}`);
+    const catIA = require('../catalogo-inteligente');
+    if (d.acao === 'incluir') {
+      const cnpjId = await cnpjDaEmpresa(companyId, d.cnpj_id);
+      const [it] = catIA.normalizarItens([{ nome: d.nome, tipo: d.tipo, origem: 'cnae', sinonimos: lista(d.sinonimos) }]);
+      if (!it) falha('Item genérico demais: escreva o produto/serviço concreto.');
+      const { rows: [ja] } = await db.query('SELECT status FROM catalogo_itens WHERE cnpj_id = $1 AND lower(nome) = lower($2)', [cnpjId, it.nome]);
+      if (ja) falha(`O item "${it.nome}" já está no catálogo (${ja.status}).`);
+      return { acao: 'incluir', cnpj_id: cnpjId, nome: it.nome, tipo: it.tipo, sinonimos: it.sinonimos };
+    }
+    const { rows: [i] } = await db.query('SELECT id, cnpj_id, nome, tipo, status FROM catalogo_itens WHERE id = $1 AND company_id = $2', [Number(d.item_id) || 0, companyId]);
+    if (!i) falha('item_id inválido: use o id de um item do catálogo.');
+    if (d.acao === 'confirmar' && i.status === 'confirmado') falha(`O item "${i.nome}" já está confirmado.`);
+    if (d.acao === 'recusar' && i.status === 'recusado') falha(`O item "${i.nome}" já está recusado.`);
+    const out = { acao: d.acao, item_id: i.id, cnpj_id: i.cnpj_id, nome: i.nome };
+    if (d.acao === 'sinonimos') {
+      const [it] = catIA.normalizarItens([{ nome: i.nome, tipo: i.tipo, origem: 'cnae', sinonimos: lista(d.sinonimos) }]);
+      out.sinonimos = it ? it.sinonimos : [];
+    }
+    return out;
+  }
   if (tipo === 'ufs') {
     const ufs = [...new Set(lista(d.ufs).map((u) => u.toUpperCase()))];
     const ruins = ufs.filter((u) => !UFS.includes(u));
@@ -141,6 +165,13 @@ function descrever(tipo, d, nomesCnpj = {}) {
     const onde = `CATMAT/CATSER${d.cnpj_id && nomesCnpj[d.cnpj_id] ? ` do CNPJ ${nomesCnpj[d.cnpj_id]}` : ''}`;
     const f = (l) => l.map((c) => `${c.codigo} ${c.nome}`).join('; ');
     return [d.adicionar.length && `Incluir categorias ${onde}: ${f(d.adicionar)}`, d.remover.length && `Remover categorias ${onde}: ${f(d.remover)}`].filter(Boolean).join('. ');
+  }
+  if (tipo === 'catalogo') {
+    const onde = d.cnpj_id && nomesCnpj[d.cnpj_id] ? ` (${nomesCnpj[d.cnpj_id]})` : '';
+    if (d.acao === 'confirmar') return `Catálogo Inteligente: confirmar o item "${d.nome}"${onde}`;
+    if (d.acao === 'recusar') return `Catálogo Inteligente: recusar o item "${d.nome}"${onde}`;
+    if (d.acao === 'incluir') return `Catálogo Inteligente: incluir o item "${d.nome}"${d.sinonimos.length ? ` (também: ${d.sinonimos.join(', ')})` : ''}${onde}`;
+    return `Catálogo Inteligente: sinônimos do item "${d.nome}"${onde} passam a ser ${d.sinonimos.length ? d.sinonimos.map((x) => `"${x}"`).join(', ') : '(nenhum)'}`;
   }
   if (tipo === 'ufs') return d.ufs.length ? `UFs de interesse: ${d.ufs.join(', ')}` : 'UFs de interesse: todas (sem restrição)';
   const rot = { classificacoes: 'Classificação jurídica', esferas: 'Esfera', administracoes: 'Administração', modalidades: 'Modalidades' };
@@ -211,6 +242,20 @@ async function aplicar(companyId, tipo, d, user) {
     await noCnpj(d.cnpj_id, 'categoria', [...d.adicionar.map((c) => ({ acao: 'incluido', item: rot(c) })), ...d.remover.map((c) => ({ acao: 'excluido', item: rot(c) }))]);
     recalcular();
     return 'Categorias atualizadas. As notas de aderência estão sendo recalculadas.';
+  }
+  if (tipo === 'catalogo') {
+    const catIA = require('../catalogo-inteligente');
+    if (d.acao === 'incluir') {
+      const r = await catIA.incluir(user, d.cnpj_id, { nome: d.nome, tipo: d.tipo, sinonimos: d.sinonimos.join(', ') });
+      if (!r.ok) falha(r.mensagem);
+      return `${r.mensagem} As notas estão sendo recalculadas.`;
+    }
+    if (d.acao === 'sinonimos') {
+      await catIA.editarSinonimos(user, d.item_id, d.sinonimos.join(', '));
+      return `Sinônimos do item "${d.nome}" atualizados. As notas estão sendo recalculadas.`;
+    }
+    await catIA.decidir(user, [d.item_id], d.acao === 'confirmar' ? 'confirmado' : 'recusado');
+    return `Item "${d.nome}" ${d.acao === 'confirmar' ? 'confirmado' : 'recusado'}. As notas estão sendo recalculadas.`;
   }
   if (tipo === 'ufs') {
     const { rows: [a] } = await db.query('SELECT ufs_interesse FROM companies WHERE id = $1', [companyId]);
