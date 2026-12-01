@@ -7,7 +7,20 @@
  * ele é mesclado com o mesmo registro vindo do PNCP (sem duplicar).
  */
 const { getJson, sleep, ymd, addDays, toDate, toNum, pick } = require('./http');
-const { MODALIDADES } = require('./modalidades');
+const { MODALIDADES, modalidadePorNome } = require('./modalidades');
+
+/**
+ * Código da modalidade na tabela do PNCP (a mesma de MODALIDADES). O "codigoModalidade" do Compras.gov.br
+ * não usa essa tabela (ex.: 6 = Dispensa lá, mas 6 = Pregão Eletrônico no PNCP), então vale, nesta ordem:
+ * modalidadeIdPncp e depois o nome da modalidade; sem nenhum dos dois, fica sem modalidade (null).
+ */
+function modalidadeIdPncp(it) {
+  const pncp = toNum(pick(it, 'modalidadeIdPncp'));
+  if (MODALIDADES[pncp]) return pncp;
+  const nome = pick(it, 'modalidadeNome');
+  if (nome) return modalidadePorNome(nome);
+  return null;
+}
 
 const BASE = 'https://dadosabertos.compras.gov.br';
 const PATH = '/modulo-contratacoes/1_consultarContratacoes_PNCP_14133';
@@ -16,7 +29,7 @@ const PAGE_SIZE = 50;
 function normalize(it) {
   const ncp = pick(it, 'numeroControlePNCP');
   const id = pick(it, 'idCompra', 'id_compra', 'idContratacaoPNCP');
-  const modId = toNum(pick(it, 'codigoModalidade', 'modalidadeIdPncp'));
+  const modId = modalidadeIdPncp(it);
   const cnpj = pick(it, 'orgaoEntidadeCnpj', 'cnpjOrgao');
   const ano = pick(it, 'anoCompraPncp', 'anoCompra');
   const seq = pick(it, 'sequencialCompraPncp', 'sequencialCompra');
@@ -78,4 +91,4 @@ async function* fetchAll({ daysBack = 3, maxPages = 100, log = console.log } = {
   }
 }
 
-module.exports = { tipo: 'comprasgov', nome: 'Compras.gov.br', fetchAll, normalize };
+module.exports = { tipo: 'comprasgov', nome: 'Compras.gov.br', fetchAll, normalize, modalidadeIdPncp };
