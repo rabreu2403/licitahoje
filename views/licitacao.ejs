@@ -28,6 +28,10 @@
     <dt>Local</dt><dd><%= [l.municipio, l.uf].filter(Boolean).join('/') || '—' %><%= l.esfera ? ' · ' + l.esfera : '' %></dd>
     <dt>Número / processo</dt><dd><%= l.numero || '—' %><%= l.processo ? ' · Processo ' + l.processo : '' %></dd>
     <dt>Valor estimado</dt><dd><strong><%= moeda(l.valor_estimado) %></strong><%= l.srp ? ' · Registro de preços' : '' %></dd>
+    <dt>Plataforma da disputa</dt><dd><%= l.plataforma || 'Não identificada no aviso' %></dd>
+    <% if (l.diarios && l.diarios.length) { %>
+    <dt>Aviso no Diário Oficial</dt><dd><% l.diarios.forEach((d, i) => { %><%= i ? ' · ' : '' %><% if (d.link) { %><a href="<%= d.link %>" target="_blank" rel="noopener"><%= d.nome %></a><% } else { %><%= d.nome %><% } %><%= d.data_publicacao ? ' (' + new Date(d.data_publicacao).toLocaleDateString('pt-BR') + ')' : '' %><% }) %></dd>
+    <% } %>
     <dt>Modo de disputa</dt><dd><%= l.modo_disputa || '—' %></dd>
     <dt>Publicação</dt><dd><%= dataHora(l.data_publicacao) %></dd>
     <dt>Abertura das propostas</dt><dd><%= dataHora(l.data_abertura) %></dd>

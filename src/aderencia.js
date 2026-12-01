@@ -562,7 +562,7 @@ async function pontuarAgora({ companyId = null, recalcular = false, log = () => 
         `SELECT l.id, l.objeto, l.informacao_complementar, l.orgao_nome, l.unidade_nome, l.uf, l.updated_at,
                 o.classificacao, coalesce(o.esfera, l.esfera) AS esfera, o.administracao
            FROM licitacoes l LEFT JOIN orgaos o ON o.cnpj = l.orgao_cnpj
-          WHERE l.updated_at > $1 AND l.busca_simples @@ to_tsquery('simple', $2)
+          WHERE l.updated_at > $1 AND NOT l.oculta AND l.busca_simples @@ to_tsquery('simple', $2)
           ORDER BY l.updated_at LIMIT 1000`,
         [cursor, query],
       );

@@ -758,3 +758,43 @@ CREATE INDEX IF NOT EXISTS catalogo_casos_cnpj ON catalogo_casos (cnpj_id) WHERE
 -- Catálogo Inteligente, etapa 3: motivo escolhido ao marcar "Não tem relevância" e revisão semanal do catálogo.
 ALTER TABLE irrelevantes ADD COLUMN IF NOT EXISTS motivo_tipo TEXT;
 ALTER TABLE companies ADD COLUMN IF NOT EXISTS catalogo_revisao_em TIMESTAMPTZ;
+
+-- Plataforma onde a licitação é disputada (Compras.gov.br, BEC/SP, BLL...), tirada do aviso ou do sistema de origem.
+ALTER TABLE licitacoes ADD COLUMN IF NOT EXISTS plataforma TEXT;
+
+-- Diário Oficial da Cidade de São Paulo (licitações municipais da capital).
+INSERT INTO fontes (slug, nome, tipo, config, site, ativo) VALUES
+  ('doc-sp', 'Diário Oficial da Cidade de São Paulo', 'doe', '{"diario": "SP-SAO-PAULO"}', 'https://diariooficial.prefeitura.sp.gov.br', true)
+ON CONFLICT (slug) DO NOTHING;
+
+-- Avisos de licitação dos Diários Oficiais (DOU, DOE-SP, Diário da Cidade de SP...). Não viram licitação própria:
+-- servem para localizar o edital na fonte mapeada (licitacao_id) e para apontar plataformas ainda não coletadas.
+CREATE TABLE IF NOT EXISTS avisos_diario (
+  id              BIGSERIAL PRIMARY KEY,
+  chave           TEXT NOT NULL UNIQUE,
+  fonte           TEXT NOT NULL,
+  numero          TEXT,
+  processo        TEXT,
+  objeto          TEXT,
+  modalidade      TEXT,
+  orgao_nome      TEXT,
+  unidade_nome    TEXT,
+  esfera          TEXT,
+  uf              TEXT,
+  municipio       TEXT,
+  valor_estimado  NUMERIC,
+  data_publicacao TIMESTAMPTZ,
+  link            TEXT,
+  link_origem     TEXT,
+  plataforma      TEXT,
+  licitacao_id    BIGINT REFERENCES licitacoes(id) ON DELETE SET NULL,
+  casado_em       TIMESTAMPTZ,
+  tentativa_em    TIMESTAMPTZ,
+  raw             JSONB,
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS avisos_diario_licitacao_idx ON avisos_diario (licitacao_id);
+CREATE INDEX IF NOT EXISTS avisos_diario_pendentes_idx ON avisos_diario (data_publicacao DESC) WHERE licitacao_id IS NULL;
+-- Licitação que veio só de Diário Oficial (gravada antes desta regra): fica fora das listas e alertas.
+ALTER TABLE licitacoes ADD COLUMN IF NOT EXISTS oculta BOOLEAN NOT NULL DEFAULT false;

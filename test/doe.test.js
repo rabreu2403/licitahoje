@@ -72,3 +72,47 @@ test('DOE: lê os lotes do estado, filtra e não repete', async () => {
 test('DOE: UF sem adaptador dá erro claro', async () => {
   await assert.rejects(doe.fetchAll({ fonte: { slug: 'x', config: { uf: 'ZZ' } } }).next(), /sem adaptador/);
 });
+
+// ---- Diário Oficial da Cidade de São Paulo ----
+const docsp = require('../src/sources/municipios/sao-paulo');
+
+// Matéria no formato do JSON do "Diário Aberto" (estrutura real de 01/12/2026).
+const MATERIA = {
+  veiculo: 'Negócios',
+  orgao: 'Secretaria Municipal da Educação',
+  unidade: 'DIRETORIA REGIONAL DE EDUCAÇÃO ITAQUERA',
+  serie: 'Abertura (NP)',
+  processo: '6016.2026/0109022-8',
+  documento: '169871809',
+  link: 'https://diariooficial.prefeitura.sp.gov.br/md_epubli_visualizar.php?abc',
+  conteudo: '<div><h5>Dados da Licita&ccedil;&atilde;o</h5><p><!----><strong>N&uacute;mero</strong></p><p><!---->07/DRE-IQ/2026</p>'
+    + '<p><strong>Natureza</strong></p><p>Materiais e equipamentos</p><p><strong>Objeto da licita&ccedil;&atilde;o</strong></p><p></p>'
+    + '<p>AQUISI&Ccedil;&Atilde;O DE BENS DE CONSUMO PARA O PROGRAMA RECREIO NAS F&Eacute;RIAS</p><p><strong>Processo</strong></p><p>6016.2026/0109022-8</p>'
+    + '<p><strong>Data da Publica&ccedil;&atilde;o</strong></p><p>01/12/2026</p><p><strong>Texto do despacho</strong></p>'
+    + '<p>AVISO DE PREGAO ELETR&Ocirc;NICO N&ordm; 07/DRE-IQ/2026 - UASG 925200 - valor estimado R$ 48.300,00</p></div>',
+};
+
+test('DOC-SP: lê a edição (com o ";" no fim) e separa as aberturas', () => {
+  const outra = { ...MATERIA, serie: 'Homologação (NP)' };
+  const exec = { ...MATERIA, veiculo: 'Atos do Executivo', serie: 'Decreto' };
+  const lista = docsp.parseEdicao(`${JSON.stringify({ edicao: [MATERIA, outra, exec] })};`);
+  assert.strictEqual(lista.length, 3);
+  assert.deepStrictEqual(lista.filter(docsp.ehAbertura).map((m) => m.serie), ['Abertura (NP)']);
+  assert.deepStrictEqual(docsp.parseEdicao(''), []);
+});
+
+test('DOC-SP: normaliza um aviso de abertura', () => {
+  const n = doe.normalize(docsp.paraItem(MATERIA), { slug: 'doc-sp', config: { diario: 'SP-SAO-PAULO' } }, docsp);
+  assert.strictEqual(n.chave, 'doc-sp:169871809');
+  assert.strictEqual(n.esfera, 'Municipal');
+  assert.strictEqual(n.municipio, 'São Paulo');
+  assert.strictEqual(n.uf, 'SP');
+  assert.strictEqual(n.numero, '07/DRE-IQ/2026');
+  assert.strictEqual(n.processo, '6016.2026/0109022-8');
+  assert.strictEqual(n.modalidade_id, 6);
+  assert.strictEqual(n.valor_estimado, 48300);
+  assert.strictEqual(n.orgao_nome, 'Secretaria Municipal da Educação');
+  assert.match(n.objeto, /RECREIO NAS FÉRIAS/);
+  assert.strictEqual(n.data_publicacao.toISOString().slice(0, 10), '2026-12-01');
+  assert.strictEqual(require('../src/plataformas').detectar(n), 'Compras.gov.br');
+});

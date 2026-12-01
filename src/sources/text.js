@@ -6,11 +6,20 @@ const { MODALIDADES, UFS } = require('./modalidades');
 const sem = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
 const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+// Acentos e sinais comuns em textos de diários oficiais (&atilde;, &ccedil;, &ordm;...).
+const ACENTOS = { acute: '\u0301', grave: '\u0300', tilde: '\u0303', circ: '\u0302', uml: '\u0308', cedil: '\u0327' };
+Object.assign(ENTITIES, { ordm: 'º', ordf: 'ª', deg: '°', ndash: '–', mdash: '—', ldquo: '“', rdquo: '”', lsquo: '‘', rsquo: '’', hellip: '…', sect: '§', middot: '·', laquo: '«', raquo: '»' });
+for (const letra of 'aeiouycAEIOUYC') {
+  for (const [nome, marca] of Object.entries(ACENTOS)) {
+    const ch = (letra + marca).normalize('NFC');
+    if (ch.length === 1) ENTITIES[`${letra}${nome}`] = ch;
+  }
+}
 function decodeEntities(s) {
   return String(s || '')
     .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
     .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(parseInt(d, 10)))
-    .replace(/&([a-z]+);/gi, (m, n) => ENTITIES[n.toLowerCase()] ?? m);
+    .replace(/&([a-z]+);/gi, (m, n) => ENTITIES[n] ?? ENTITIES[n.toLowerCase()] ?? m);
 }
 function stripHtml(s) {
   return decodeEntities(String(s || '').replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<style[\s\S]*?<\/style>/gi, ' ')

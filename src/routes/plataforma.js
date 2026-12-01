@@ -30,7 +30,7 @@ function lerFonte(body) {
   const nome = String(body.nome || '').trim();
   if (!nome || !tipo) return { erro: 'Informe nome e tipo.' };
   if (tipo === 'web' && !/^https?:\/\//.test(cfg.url || '')) return { erro: 'Para o tipo "web", informe "url" (http/https) na configuração.' };
-  if (tipo === 'doe' && !require('../sources/doe').ESTADOS[String(cfg.uf || '').toUpperCase()]) return { erro: `Para o tipo "doe", informe "uf" na configuração. Estados disponíveis: ${Object.keys(require('../sources/doe').ESTADOS).join(', ')}.` };
+  if (tipo === 'doe' && !require('../sources/doe').ESTADOS[String(cfg.diario || cfg.uf || '').toUpperCase()]) return { erro: `Para o tipo "doe", informe "uf" (diário do estado) ou "diario" na configuração. Disponíveis: ${Object.keys(require('../sources/doe').ESTADOS).join(', ')}.` };
   if (tipo === 'plataforma' && !(Array.isArray(cfg.dominios) && cfg.dominios.length)) return { erro: 'Para o tipo "plataforma", informe "dominios" na configuração.' };
   return { nome, tipo, cfg, site: String(body.site || '').trim() || null };
 }
@@ -38,14 +38,17 @@ function lerFonte(body) {
 router.get('/plataforma/fontes', async (req, res, next) => {
   try {
     const { rows: fontes } = await db.query(`
-      SELECT f.*, (SELECT count(*)::int FROM licitacoes l WHERE f.slug = ANY(l.fontes)) AS total,
+      SELECT f.*, CASE WHEN f.tipo IN ('dou', 'doe') THEN (SELECT count(*)::int FROM avisos_diario a WHERE a.fonte = f.slug)
+                       ELSE (SELECT count(*)::int FROM licitacoes l WHERE f.slug = ANY(l.fontes) AND NOT l.oculta) END AS total,
              r.status AS ult_status, r.finished_at AS ult_fim, r.recebidos AS ult_recebidos, r.novos AS ult_novos, r.mensagem AS ult_msg
         FROM fontes f
         LEFT JOIN LATERAL (SELECT * FROM sync_runs s WHERE s.fonte = f.slug ORDER BY s.id DESC LIMIT 1) r ON true
        ORDER BY f.id`);
     const problemas = await require('../saude-fontes').problemas({ fresco: true });
     const porSlug = Object.fromEntries(problemas.map((p) => [p.slug, p]));
-    res.render('fontes', { fontes, TIPOS, EXEMPLOS, editar: null, previa: req.session.previa || null, problemas, porSlug });
+    // Avisos dos Diários Oficiais cujo edital nenhuma fonte mapeada trouxe: indicam plataformas a cadastrar.
+    const naoLocalizados = await require('../diarios').naoLocalizados();
+    res.render('fontes', { fontes, TIPOS, EXEMPLOS, editar: null, previa: req.session.previa || null, problemas, porSlug, naoLocalizados });
     delete req.session.previa;
   } catch (e) { next(e); }
 });

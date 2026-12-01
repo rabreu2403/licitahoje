@@ -8,13 +8,16 @@
  * Para incluir um novo estado: crie ./estados/<uf>.js, registre em ESTADOS e cadastre a fonte
  * na tela "Fontes" com o tipo "Diário Oficial do Estado" e config { "uf": "<UF>" }.
  *
- * config: { "uf": "SP", "palavras": ["..."] (opcional: só guarda avisos que citem uma delas) }
+ * config: { "uf": "SP" } para o diário do estado, ou { "diario": "SP-SAO-PAULO" } para o da capital;
+ *         "palavras": ["..."] (opcional: só guarda avisos que citem uma delas)
  */
 const { addDays, pick, toDate } = require('./http');
 const { stripHtml, detectarModalidade, detectarValor, dataBr, hash, sem } = require('./text');
 
+// Chave = config.diario (ou config.uf para o diário do estado).
 const ESTADOS = {
   SP: require('./estados/sp'),
+  'SP-SAO-PAULO': require('./municipios/sao-paulo'), // Diário Oficial da Cidade de São Paulo
 };
 
 // Um aviso de licitação novo diz que o certame "encontra-se aberto", informa a sessão pública,
@@ -42,17 +45,19 @@ function normalize(it, fonte, estado) {
   const texto = `${titulo} ${resumo}`;
   const { orgao, unidade } = estado.orgaos(it);
   const link = estado.link(it, cfg);
-  const numero = (titulo.match(/n[ºo°.]\s*([\w./-]*\d[\w./-]*)/i) || resumo.match(/(?:preg[aã]o|edital|concorr[eê]ncia)[^\d]{0,30}n?[ºo°.]?\s*([\d./-]{3,})/i) || [])[1] || null;
+  const numero = pick(it, 'numero') || (titulo.match(/n[ºo°.]\s*([\w./-]*\d[\w./-]*)/i) || resumo.match(/(?:preg[aã]o|edital|concorr[eê]ncia)[^\d]{0,30}n?[ºo°.]?\s*([\d./-]{3,})/i) || [])[1] || null;
   return {
     chave: `${fonte.slug}:${pick(it, 'id') || hash(link || texto)}`,
     numero,
     objeto: resumo ? `${titulo} — ${resumo}`.slice(0, 4000) : titulo,
     ...detectarModalidade(texto),
-    situacao: `Publicado no Diário Oficial (${estado.uf})`,
+    processo: pick(it, 'processo') || null,
+    situacao: `Publicado no ${estado.nome}`,
     orgao_nome: orgao,
     unidade_nome: unidade,
-    esfera: 'Estadual',
+    esfera: estado.esfera || 'Estadual',
     uf: estado.uf,
+    municipio: estado.municipio || null,
     valor_estimado: detectarValor(resumo),
     data_publicacao: dataItem(pick(it, 'date', 'publicationDate')) || new Date(),
     link,
@@ -63,9 +68,10 @@ function normalize(it, fonte, estado) {
 
 async function* fetchAll({ fonte, daysBack = 3, log = console.log }) {
   const cfg = fonte.config || {};
-  const uf = String(cfg.uf || '').toUpperCase();
-  const estado = ESTADOS[uf];
-  if (!estado) throw new Error(`config.uf "${cfg.uf || ''}" sem adaptador. Estados disponíveis: ${Object.keys(ESTADOS).join(', ')}`);
+  const chave = String(cfg.diario || cfg.uf || '').toUpperCase();
+  const estado = ESTADOS[chave];
+  if (!estado) throw new Error(`config "${cfg.diario || cfg.uf || ''}" sem adaptador. Diários disponíveis: ${Object.keys(ESTADOS).join(', ')}`);
+  const ehAviso = estado.ehAviso || ((it) => anunciaLicitacao(stripHtml(pick(it, 'title', 'titulo') || ''), stripHtml(pick(it, 'excerpt', 'content', 'resumo') || '')));
   const palavras = (cfg.palavras || []).map(sem).filter(Boolean);
   const ate = new Date();
   const de = addDays(ate, -daysBack);
@@ -78,7 +84,7 @@ async function* fetchAll({ fonte, daysBack = 3, log = console.log }) {
     for (const it of lista) {
       const titulo = stripHtml(pick(it, 'title', 'titulo') || '');
       const resumo = stripHtml(pick(it, 'excerpt', 'content', 'resumo') || '');
-      if (!anunciaLicitacao(titulo, resumo)) continue;
+      if (!ehAviso(it)) continue;
       if (palavras.length && !palavras.some((p) => sem(`${titulo} ${resumo}`).includes(p))) continue;
       const n = normalize(it, fonte, estado);
       if (vistos.has(n.chave)) continue;
