@@ -24,25 +24,34 @@
   <ol><% for (const i of previa.itens) { %><li><%= i.objeto %> <small class="muted"><%= i.orgao || '' %> <%= i.uf || '' %></small> <% if (i.link) { %><a href="<%= i.link %>" target="_blank" rel="noopener">link</a><% } %></li><% } %></ol>
 </section>
 <% } %>
+<%
+  // Diários Oficiais (DOU, estaduais, municipais) ficam juntos numa pasta.
+  const ehDiario = (f) => ['dou', 'doe', 'dom'].includes(f.tipo) || /di[aá]rio oficial/i.test(f.nome || '');
+  const diarios = fontes.filter(ehDiario);
+  const outras = fontes.filter((f) => !ehDiario(f));
+  const diariosProblema = diarios.filter((f) => porSlug[f.slug]);
+  const cab = '<thead><tr><th>Fonte</th><th>Tipo</th><th>Licitações</th><th>Última coleta</th><th>Situação</th><th></th></tr></thead>';
+%>
+<% if (diarios.length) { %>
+<details class="grupo-fontes<%= diariosProblema.length ? ' com-problema' : '' %>" <%= diariosProblema.length ? 'open' : '' %>>
+  <summary>
+    <span class="pasta">📁</span>
+    <strong>Diários Oficiais</strong>
+    <small class="muted"><%= diarios.length %> fonte<%= diarios.length > 1 ? 's' : '' %> · <%= diarios.reduce((n, f) => n + f.total, 0).toLocaleString('pt-BR') %> licitações</small>
+    <% if (diariosProblema.length) { %><span class="badge alerta" title="<%= diariosProblema.map((f) => f.nome).join(', ') %>">!</span> <small class="perigo"><%= diariosProblema.length === 1 ? '1 com problema' : diariosProblema.length + ' com problema' %></small><% } else { %><span class="tag ok">todas coletando</span><% } %>
+  </summary>
+  <table class="tabela">
+    <%- cab %>
+    <tbody>
+    <% for (const f of diarios) { %><%- include('partials/fonte-linha', { f }) %><% } %>
+    </tbody>
+  </table>
+</details>
+<% } %>
 <table class="tabela">
-  <thead><tr><th>Fonte</th><th>Tipo</th><th>Licitações</th><th>Última coleta</th><th>Situação</th><th></th></tr></thead>
+  <%- cab %>
   <tbody>
-  <% for (const f of fontes) { %>
-    <tr class="<%= f.ativo ? '' : 'inativo' %>">
-      <td><strong><%= f.nome %></strong><br><small class="muted"><%= f.slug %><% if (f.site) { %> · <a href="<%= f.site %>" target="_blank" rel="noopener">site</a><% } %></small></td>
-      <td><small><%= TIPOS[f.tipo] %></small></td>
-      <td><%= f.total.toLocaleString('pt-BR') %></td>
-      <td><small><%= f.tipo === 'plataforma' ? 'via PNCP' : dataHora(f.ult_fim) %>
-        <% if (f.ult_status) { %><br><span class="<%= f.ult_status === 'ok' ? 'ok' : 'perigo' %>"><%= f.ult_status %></span> · <%= f.ult_recebidos %> receb. / <%= f.ult_novos %> novos<% } %>
-        <% if (f.ult_msg) { %><br><span class="perigo"><%= resumo(f.ult_msg, 120) %></span><% } %></small></td>
-      <td><%= f.ativo ? 'Ativa' : 'Desativada' %><% if (porSlug[f.slug]) { %><br><span class="tag <%= porSlug[f.slug].nivel === 'erro' ? 'danger' : 'warn' %>" title="<%= porSlug[f.slug].detalhe %>"><%= porSlug[f.slug].titulo %></span><% } %></td>
-      <td class="acoes-tab">
-        <a class="link" href="/plataforma/fontes/<%= f.id %>">Editar</a>
-        <% if (f.tipo !== 'plataforma') { %><form method="post" action="/plataforma/fontes/<%= f.id %>/testar"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="link">Testar</button></form><% } %>
-        <form method="post" action="/plataforma/fontes/<%= f.id %>/ativo"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="link"><%= f.ativo ? 'Desativar' : 'Ativar' %></button></form>
-      </td>
-    </tr>
-  <% } %>
+  <% for (const f of outras) { %><%- include('partials/fonte-linha', { f }) %><% } %>
   </tbody>
 </table>
 

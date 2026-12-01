@@ -561,3 +561,13 @@ tr.inpi-acao td { background: #fdecea; }
 .atencao { color: var(--warn); font-weight: 600; }
 .fonte-problemas .perigo { font-weight: 600; }
 .fonte-ok { margin: .4rem 0 1rem; }
+
+/* Pasta "Diários Oficiais" na tela Plataforma > Fontes */
+.grupo-fontes { margin: 0 0 1rem; border: 1px solid #e4dfd3; border-radius: 14px; background: #fffdf8; }
+.grupo-fontes > summary { cursor: pointer; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .9rem 1rem; list-style: none; }
+.grupo-fontes > summary::-webkit-details-marker { display: none; }
+.grupo-fontes > summary::after { content: '▸'; margin-left: auto; color: var(--muted); }
+.grupo-fontes[open] > summary::after { content: '▾'; }
+.grupo-fontes .badge { display: inline-block; min-width: 1.3em; padding: 0 .4em; border-radius: 999px; font-size: .8rem; font-weight: 700; text-align: center; }
+.grupo-fontes.com-problema { border-color: #f5b5ae; }
+.grupo-fontes .tabela { margin: 0; border-radius: 0 0 14px 14px; }
