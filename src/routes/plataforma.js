@@ -15,7 +15,7 @@ const slugify = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').
 
 const EXEMPLOS = {
   plataforma: '{\n  "dominios": ["exemplo.com.br"]\n}',
-  dou: '{\n  "termos": ["aviso de licitação", "pregão eletrônico"],\n  "secao": "do3"\n}',
+  dou: '{\n  "secao": "do3",\n  "termos": ["aviso de licitação", "pregão eletrônico"]\n}',
   doe: '{\n  "uf": "SP",\n  "termos": ["aviso de licitação", "pregão eletrônico", "concorrência"]\n}',
   web: '{\n  "url": "https://www.exemplo.sp.gov.br/licitacoes/rss",\n  "uf": "SP",\n  "orgao": "Diário Oficial do Estado",\n  "palavras": ["licitação", "pregão", "edital"]\n}',
   pncp: '{}',
@@ -108,7 +108,7 @@ router.post('/plataforma/fontes/:id/testar', async (req, res, next) => {
     const logs = [];
     const itens = [];
     try {
-      const it = conector.fetchAll({ fonte: f, daysBack: 1, maxPages: 1, log: (m) => logs.push(m) });
+      const it = conector.fetchAll({ fonte: f, daysBack: 1, maxPages: 1, testar: true, log: (m) => logs.push(m) });
       for await (const lote of it) { itens.push(...lote); if (itens.length >= 5) break; }
     } catch (e) { logs.push(`ERRO: ${e.message}`); }
     req.session.previa = { fonte: f.nome, logs: logs.slice(0, 20), itens: itens.slice(0, 5).map((i) => ({ objeto: (i.objeto || '').slice(0, 300), orgao: i.orgao_nome, uf: i.uf, link: i.link })) };

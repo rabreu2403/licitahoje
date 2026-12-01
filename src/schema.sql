@@ -119,7 +119,8 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS is_platform_admin BOOLEAN NOT NULL DE
 --         'comprasgov'  API de dados abertos do Compras.gov.br
 --         'plataforma'  identifica registros do PNCP publicados por uma plataforma (ex.: Licitar Digital, Licitações-e)
 --                       pelo domínio do link de origem. config: {"dominios": ["licitardigital.com.br"]}
---         'dou'         Diário Oficial da União (seção 3). config: {"termos": ["pregão eletrônico", ...]}
+--         'dou'         Diário Oficial da União (seção 3), via INLABS (precisa de INLABS_EMAIL/INLABS_SENHA).
+--                       config: {"secao": "do3", "tipos": [...], "termos": ["pregão eletrônico", ...]}
 --         'doe'         Diário Oficial de um Estado (adaptador por UF em src/sources/estados/).
 --                       config: {"uf": "SP", "termos": ["aviso de licitação", ...]}
 --         'web'         página HTML ou feed RSS/Atom (ex.: diário oficial estadual).
