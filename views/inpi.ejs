@@ -1,0 +1,122 @@
+<%- include('partials/header', { titulo: 'Marca no INPI' }) %>
+<h1>Plataforma</h1>
+<%- include('partials/plataforma-nav') %>
+
+<p class="muted">Acompanha os pedidos de registro da marca pela <a href="<%= BASE %>/rpi/" target="_blank" rel="noopener">Revista da Propriedade Industrial</a> (seção V, Marcas), que o INPI publica toda terça-feira. Cada revista nova é conferida automaticamente; quando sai algum despacho para um dos processos abaixo, o item <strong>Plataforma</strong> do menu ganha um alerta (vermelho quando o despacho pede atenção, como exigência, oposição ou indeferimento).</p>
+
+<div class="inpi-proc">
+  <% for (const p of processos) { %>
+  <section class="card">
+    <div class="muted">Classe <%= p.classe || '—' %> · <%= p.marca %></div>
+    <div class="num"><%= p.numero %></div>
+    <p>Situação: <strong><%= p.situacao || 'Aguardando primeira publicação na RPI' %></strong><%= p.situacao_rpi ? ' (RPI ' + p.situacao_rpi + ')' : '' %></p>
+    <p class="muted"><small>Depósito: <%= dia(p.deposito) %><% if (p.pendentes) { %> · <strong><%= p.pendentes %> nova(s)</strong><% } %></small></p>
+  </section>
+  <% } %>
+</div>
+
+<section class="card">
+  <div class="acoes-tab" style="justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .5rem">
+    <h2 style="margin: 0">Movimentações</h2>
+    <div style="display: flex; gap: .5rem; flex-wrap: wrap">
+      <% if (movimentos.some((m) => !m.ciente_em)) { %>
+      <form method="post" action="/plataforma/inpi/ciente-todos"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn">Marcar todas como ciente</button></form>
+      <% } %>
+      <form method="post" action="/plataforma/inpi/verificar"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn sec"<%= estado.rodando ? ' disabled' : '' %>><%= estado.rodando ? 'Verificando…' : 'Verificar agora' %></button></form>
+    </div>
+  </div>
+  <% if (!movimentos.length) { %>
+    <p class="muted">Nenhum despacho publicado ainda. O primeiro costuma ser a <strong>publicação do pedido para oposição</strong>, algumas semanas ou meses após o depósito.</p>
+  <% } else { %>
+  <div class="tabela-rolagem">
+  <table class="tabela">
+    <thead><tr><th>RPI</th><th>Processo</th><th>Despacho</th><th></th></tr></thead>
+    <tbody>
+    <% for (const m of movimentos) { const proc = processos.find((p) => p.numero === m.processo); %>
+      <tr class="<%= m.ciente_em ? '' : (m.exige_acao ? 'inpi-acao' : 'inpi-novo') %>">
+        <td><a href="<%= BASE %>/pdf/Marcas<%= m.rpi %>_I.pdf" target="_blank" rel="noopener"><%= m.rpi %></a><br><small class="muted"><%= dia(m.data_txt) %></small></td>
+        <td><%= m.processo %><br><small class="muted">classe <%= proc ? proc.classe : '—' %></small></td>
+        <td>
+          <strong><%= m.nome %></strong><% if (m.codigo) { %> <small class="muted">(<%= m.codigo %>)</small><% } %>
+          <% if (m.exige_acao) { %> <span class="badge alerta" style="display:inline-block;padding:0 .4em;border-radius:999px;font-size:.75rem">atenção</span><% } %>
+          <% if (m.complemento) { %><div><small><%= m.complemento %></small></div><% } %>
+          <div class="inpi-dica"><%= orientacao(m) %></div>
+        </td>
+        <td>
+          <% if (m.ciente_em) { %>
+            <small class="muted">Ciente<%= m.ciente_nome ? ' por ' + m.ciente_nome : '' %><br><%= dataHora(m.ciente_em) %></small>
+          <% } else { %>
+            <form method="post" action="/plataforma/inpi/ciente/<%= m.id %>"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn">Ciente</button></form>
+          <% } %>
+        </td>
+      </tr>
+    <% } %>
+    </tbody>
+  </table>
+  </div>
+  <% } %>
+  <p class="muted"><small>As orientações são gerais; confira sempre o despacho na RPI e os prazos no <a href="https://www.gov.br/inpi/pt-br" target="_blank" rel="noopener">site do INPI</a>.</small></p>
+</section>
+
+<section class="card">
+  <h2>Documentos do registro</h2>
+  <% if (!documentos.length) { %>
+    <p class="muted">Nenhum documento anexado. Anexe aqui os formulários de depósito, guias pagas e petições.</p>
+  <% } else { %>
+  <table class="tabela">
+    <thead><tr><th>Documento</th><th>Processo</th><th>Enviado</th><th></th></tr></thead>
+    <tbody>
+    <% for (const d of documentos) { const proc = processos.find((p) => p.numero === d.processo); %>
+      <tr>
+        <td><a href="/plataforma/inpi/documentos/<%= d.id %>" target="_blank" rel="noopener"><%= d.nome %></a><% if (d.descricao) { %><br><small class="muted"><%= d.descricao %></small><% } %></td>
+        <td><%= d.processo || '—' %><% if (proc) { %><br><small class="muted">classe <%= proc.classe %></small><% } %></td>
+        <td><small><%= dataHora(d.criado_em) %><%= d.enviado_nome ? ' · ' + d.enviado_nome : '' %><br><%= Math.max(1, Math.round((d.tamanho || 0) / 1024)) %> KB</small></td>
+        <td style="white-space: nowrap">
+          <a class="btn sec" href="/plataforma/inpi/documentos/<%= d.id %>?baixar=1">Baixar</a>
+          <form method="post" action="/plataforma/inpi/documentos/<%= d.id %>/remover" style="display:inline"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="link">Remover</button></form>
+        </td>
+      </tr>
+    <% } %>
+    </tbody>
+  </table>
+  <% } %>
+  <form method="post" action="/plataforma/inpi/documentos?_csrf=<%= encodeURIComponent(csrf) %>" enctype="multipart/form-data" style="display: flex; gap: .5rem; flex-wrap: wrap; align-items: end">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <label>Processo
+      <select name="processo"><option value="">— geral —</option><% for (const p of processos) { %><option value="<%= p.numero %>"><%= p.numero %> (classe <%= p.classe %>)</option><% } %></select>
+    </label>
+    <label>Descrição<input name="descricao" maxlength="300" placeholder="Formulário de depósito"></label>
+    <label>Arquivos (PDF ou imagem)<input type="file" name="arquivos" accept="application/pdf,image/*" multiple required></label>
+    <button class="btn">Anexar</button>
+  </form>
+</section>
+
+<section class="card">
+  <h2>Revistas conferidas</h2>
+  <p class="muted"><small>A verificação roda a cada 6 horas (cada revista só é baixada uma vez).
+    <% if (estado.ultimaRodada) { %>Última: <%= dataHora(estado.ultimaRodada.fim) %> · <%= estado.ultimaRodada.erro ? 'erro: ' + estado.ultimaRodada.erro : estado.ultimaRodada.msg %><% } %></small></p>
+  <% if (!rpis.length) { %><p class="muted">Nenhuma revista conferida ainda.</p><% } else { %>
+  <table class="tabela">
+    <thead><tr><th>RPI</th><th>Data</th><th>Resultado</th></tr></thead>
+    <tbody>
+    <% for (const r of rpis) { %>
+      <tr><td><%= r.numero %></td><td><%= dia(r.data_txt) %></td>
+        <td><%= r.erro ? 'Não lida: ' + r.erro : (r.achados ? r.achados + ' despacho(s) dos nossos processos' : 'Nada para os nossos processos') %> <small class="muted">· <%= dataHora(r.lida_em) %></small></td></tr>
+    <% } %>
+    </tbody>
+  </table>
+  <% } %>
+</section>
+
+<section class="card">
+  <h2>Monitorar outro processo</h2>
+  <form method="post" action="/plataforma/inpi/processos" class="linha" style="display: flex; gap: .5rem; flex-wrap: wrap; align-items: end">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <label>Número do processo<input name="numero" inputmode="numeric" maxlength="12" placeholder="9 dígitos" required></label>
+    <label>Marca<input name="marca" maxlength="120" placeholder="licitaok"></label>
+    <label>Classe<input name="classe" maxlength="2" size="3" placeholder="35"></label>
+    <label>Data do depósito<input type="date" name="depositado_em"></label>
+    <button class="btn">Incluir</button>
+  </form>
+</section>
+<%- include('partials/footer') %>

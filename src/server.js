@@ -40,6 +40,7 @@ const assistenteRotas = require('./routes/assistente');
 app.use(assistenteRotas.contador);
 const licitacoesRotas = require('./routes/licitacoes');
 app.use(licitacoesRotas.contador);
+app.use(require('./inpi').contador);
 
 app.get('/saude', (req, res) => res.json({ ok: true }));
 app.use(require('./routes/auth'));
@@ -72,6 +73,7 @@ app.use((err, req, res, next) => {
   require('./whatsapp-web').iniciarSeHouverSessao();
   require('./notificacoes').iniciarLembretes();
   require('./assistente/revisao').iniciar();
+  require('./inpi').iniciar();
   if (!require('./assistente').configurado()) console.warn('[aviso] Assistente de IA desligado: defina ANTHROPIC_API_KEY nos Secrets do Replit.');
 })().catch((e) => { console.error('Falha ao iniciar:', e); process.exit(1); });
 

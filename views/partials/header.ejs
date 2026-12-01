@@ -16,7 +16,7 @@
       <% if (user.role === 'admin') { %><a href="/empresa/usuarios" class="<%= path.startsWith('/empresa/usuarios') ? 'on' : '' %>">Usuários</a><% } %>
       <a href="/ajuda" class="<%= path.startsWith('/ajuda') ? 'on' : '' %>">Ajuda<% if (locals.ajudaNovas) { %> <span class="badge" title="mensagens novas do suporte"><%= ajudaNovas %></span><% } %></a>
       <% if (locals.ehSuporte) { %><a href="/suporte" class="<%= path.startsWith('/suporte') ? 'on' : '' %>">Suporte<% if (locals.suporteNovas) { %> <span class="badge" title="chamados com mensagem nova"><%= suporteNovas %></span><% } %></a><% } %>
-      <% if (user.is_platform_admin) { %><a href="/plataforma/fontes" class="<%= path.startsWith('/plataforma') ? 'on' : '' %>">Plataforma</a><% } %>
+      <% if (user.is_platform_admin) { %><a href="<%= locals.inpiPendentes ? '/plataforma/inpi' : '/plataforma/fontes' %>" class="<%= path.startsWith('/plataforma') ? 'on' : '' %>">Plataforma<% if (locals.inpiPendentes) { %> <span class="badge<%= locals.inpiAcao ? ' alerta' : '' %>" title="movimentação nova no INPI (registro da marca)"><%= inpiPendentes %></span><% } %></a><% } %>
     </nav>
     <div class="quem">
       <span class="nome"><a href="/conta"><%= user.name %></a><small><%= user.company_name %><%= user.role === 'admin' ? ' · administrador' : '' %></small></span>

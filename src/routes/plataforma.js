@@ -277,4 +277,99 @@ router.post('/plataforma/empresas/:id/horas', async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+// ---- Marca no INPI: acompanha os pedidos de registro pela RPI semanal ----
+const inpi = require('../inpi');
+
+router.get('/plataforma/inpi', async (req, res, next) => {
+  try {
+    const { rows: processos } = await db.query(`
+      SELECT p.*, p.depositado_em::text AS deposito, (SELECT count(*)::int FROM inpi_movimentos m WHERE m.processo = p.numero AND m.ciente_em IS NULL) AS pendentes
+        FROM inpi_processos p ORDER BY p.classe, p.numero`);
+    const { rows: movimentos } = await db.query(`
+      SELECT m.*, m.data_rpi::text AS data_txt, u.name AS ciente_nome FROM inpi_movimentos m LEFT JOIN users u ON u.id = m.ciente_por
+       ORDER BY (m.ciente_em IS NULL) DESC, m.rpi DESC, m.id DESC LIMIT 200`);
+    const { rows: rpis } = await db.query('SELECT *, data_rpi::text AS data_txt FROM inpi_rpi_lidas ORDER BY numero DESC LIMIT 8');
+    const { rows: documentos } = await db.query(`
+      SELECT d.id, d.processo, d.nome, d.descricao, d.tipo, d.tamanho, d.criado_em, u.name AS enviado_nome
+        FROM inpi_documentos d LEFT JOIN users u ON u.id = d.enviado_por ORDER BY d.processo NULLS LAST, d.id`);
+    res.render('inpi', { processos, movimentos, rpis, documentos, dia: (t) => (t ? t.split('-').reverse().join('/') : '—'), estado: inpi.estado(), orientacao: inpi.orientacao, BASE: inpi.BASE });
+  } catch (e) { next(e); }
+});
+
+router.post('/plataforma/inpi/verificar', (req, res) => {
+  inpi.verificar().catch((e) => console.error('[inpi]', e));
+  flash(req, 'ok', 'Verificação iniciada. Cada RPI tem alguns MB; atualize a página em um minuto.');
+  res.redirect('/plataforma/inpi');
+});
+
+router.post('/plataforma/inpi/ciente/:id', async (req, res, next) => {
+  try {
+    await db.query('UPDATE inpi_movimentos SET ciente_em = now(), ciente_por = $2 WHERE id = $1 AND ciente_em IS NULL', [Number(req.params.id), req.user.id]);
+    res.redirect('/plataforma/inpi');
+  } catch (e) { next(e); }
+});
+
+router.post('/plataforma/inpi/ciente-todos', async (req, res, next) => {
+  try {
+    const r = await db.query('UPDATE inpi_movimentos SET ciente_em = now(), ciente_por = $1 WHERE ciente_em IS NULL', [req.user.id]);
+    flash(req, 'ok', `${r.rowCount} movimentação(ões) marcada(s) como ciente.`);
+    res.redirect('/plataforma/inpi');
+  } catch (e) { next(e); }
+});
+
+router.post('/plataforma/inpi/processos', async (req, res, next) => {
+  try {
+    const numero = String(req.body.numero || '').replace(/\D/g, '');
+    if (!/^\d{9}$/.test(numero)) { flash(req, 'erro', 'O número do processo no INPI tem 9 dígitos.'); return res.redirect('/plataforma/inpi'); }
+    const r = await db.query(`INSERT INTO inpi_processos (numero, marca, classe, depositado_em, rpi_inicial)
+                              VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING`,
+      [numero, String(req.body.marca || '').trim().slice(0, 120), String(req.body.classe || '').replace(/\D/g, '').slice(0, 2),
+        req.body.depositado_em || null, inpi.rpiEstimada(req.body.depositado_em ? new Date(req.body.depositado_em).getTime() : Date.now())]);
+    flash(req, r.rowCount ? 'ok' : 'erro', r.rowCount ? `Processo ${numero} incluído no monitor.` : 'Esse processo já é monitorado.');
+    if (r.rowCount) inpi.verificar().catch(() => {});
+    res.redirect('/plataforma/inpi');
+  } catch (e) { next(e); }
+});
+
+// Documentos do registro (PDF ou imagem, até 15 MB), visíveis só para o administrador da plataforma.
+const multerInpi = require('multer')({ storage: require('multer').memoryStorage(), limits: { fileSize: 15 * 1024 * 1024, files: 6 } });
+const DOC_TIPOS = ['application/pdf', 'image/png', 'image/jpeg', 'image/webp'];
+
+router.post('/plataforma/inpi/documentos', (req, res, next) => multerInpi.array('arquivos', 6)(req, res, (err) => {
+  if (err) { flash(req, 'erro', err.code === 'LIMIT_FILE_SIZE' ? 'Cada arquivo pode ter até 15 MB.' : 'Envie no máximo 6 arquivos por vez.'); return res.redirect('/plataforma/inpi'); }
+  next();
+}), async (req, res, next) => {
+  try {
+    const arquivos = (req.files || []).filter((f) => DOC_TIPOS.includes(f.mimetype));
+    if (!arquivos.length) { flash(req, 'erro', 'Escolha arquivos PDF ou imagem.'); return res.redirect('/plataforma/inpi'); }
+    const processo = /^\d{9}$/.test(req.body.processo || '') ? req.body.processo : null;
+    for (const f of arquivos) {
+      const nome = Buffer.from(f.originalname, 'latin1').toString('utf8').replace(/[\r\n"\\/]/g, '_').slice(0, 200);
+      await db.query('INSERT INTO inpi_documentos (processo, nome, descricao, tipo, tamanho, conteudo, enviado_por) VALUES ($1,$2,$3,$4,$5,$6,$7)',
+        [processo, nome, String(req.body.descricao || '').trim().slice(0, 300) || null, f.mimetype, f.size, f.buffer, req.user.id]);
+    }
+    flash(req, 'ok', `${arquivos.length} documento(s) anexado(s).`);
+    res.redirect('/plataforma/inpi');
+  } catch (e) { next(e); }
+});
+
+router.get('/plataforma/inpi/documentos/:id', async (req, res, next) => {
+  try {
+    const { rows: [d] } = await db.query('SELECT nome, tipo, conteudo FROM inpi_documentos WHERE id = $1', [Number(req.params.id)]);
+    if (!d) return res.redirect('/plataforma/inpi');
+    res.set('Content-Type', d.tipo || 'application/octet-stream');
+    res.set('Content-Disposition', `${req.query.baixar ? 'attachment' : 'inline'}; filename*=UTF-8''${encodeURIComponent(d.nome)}`);
+    res.set('Cache-Control', 'private, no-store');
+    res.send(d.conteudo);
+  } catch (e) { next(e); }
+});
+
+router.post('/plataforma/inpi/documentos/:id/remover', async (req, res, next) => {
+  try {
+    await db.query('DELETE FROM inpi_documentos WHERE id = $1', [Number(req.params.id)]);
+    flash(req, 'ok', 'Documento removido.');
+    res.redirect('/plataforma/inpi');
+  } catch (e) { next(e); }
+});
+
 module.exports = router;
