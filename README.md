@@ -27,13 +27,14 @@ Portal **multiempresa** de busca de licitações públicas. Ele reúne editais d
 - **Alertas por WhatsApp:** cada usuário cadastra o próprio número em "Minha conta" e escolhe receber avisos de notas 4 e 5 ou só de nota 5. Cada oportunidade nova e ainda aberta é enviada uma única vez, com o link para abri-la no app.
 - **Busca:** texto livre, UF, modalidade, fonte, esfera, faixa de valor, data e "somente propostas abertas", com abas "Compatíveis com o perfil" e "Todas".
 - **Acompanhamento:** a empresa marca licitações e define uma situação (em análise, vai participar, proposta enviada, ganhou, perdeu, descartada), com anotações visíveis para toda a equipe.
-- **Fluxo monitorado** de cada licitação acompanhada, em 6 etapas. Cada etapa tem situação, responsável, prazo e anotações, e uma barra mostra o progresso:
-  1. **Análise do termo de referência:** checklist de entendimento, resumo, pontos de atenção, riscos e decisão de participar.
-  2. **Habilitação econômico-financeira:** checklist de atendimento (balanço, índices, certidões...) e repositório de documentos com validade.
-  3. **Habilitação técnica:** checklist (atestados, CAT, registros, certificações...) e repositório de documentos.
-  4. **Questionamentos próprios e de terceiros:** pergunta, prazo, resposta do órgão e impacto na proposta.
-  5. **Precificação dos itens:** itens importados do PNCP ou colados de planilha, com custo e 2 preços unitários (cenário bom e cenário mínimo / sem arrependimento), margens e totais. Exporta para CSV (Excel).
-  6. **Contestações e defesas jurídicas:** impugnações, recursos e contrarrazões, com prazo, protocolo, decisão e documentos.
+- **Fluxo monitorado** de cada licitação acompanhada, em 7 etapas. Cada etapa tem situação, responsável, prazo e anotações, e uma barra mostra o progresso:
+  1. **Análise Inicial:** pedido de parecer à equipe (Vai para), com a situação atualizada sozinha: em andamento ao pedir e concluída quando todos respondem.
+  2. **Análise do termo de referência:** checklist de entendimento, resumo, pontos de atenção, riscos e decisão de participar.
+  3. **Habilitação econômico-financeira:** checklist de atendimento (balanço, índices, certidões...) e repositório de documentos com validade.
+  4. **Habilitação técnica:** checklist (atestados, CAT, registros, certificações...) e repositório de documentos.
+  5. **Questionamentos próprios e de terceiros:** pergunta, prazo, resposta do órgão e impacto na proposta.
+  6. **Precificação dos itens:** itens importados do PNCP ou colados de planilha, com custo e 2 preços unitários (cenário bom e cenário mínimo / sem arrependimento), margens e totais. Exporta para CSV (Excel).
+  7. **Contestações e defesas jurídicas:** impugnações, recursos e contrarrazões, com prazo, protocolo, decisão e documentos.
 
   Os documentos ficam no próprio PostgreSQL, com até 15 MB por arquivo, porque o disco de um app publicado no Replit não é permanente.
 - **Buscas salvas:** compartilhadas pela empresa, mostram quantas licitações novas entraram desde o último acesso.
@@ -213,7 +214,7 @@ O comando baixa a versão mais recente do GitHub, descartando alterações locai
 ### Parecer de IA do edital
 
 - **Só para licitações acompanhadas:** ao clicar em **Acompanhar**, a IA (Claude) baixa os arquivos do edital publicados no PNCP (edital, termo de referência, anexos em PDF), lê junto com os PDFs que a empresa anexar na etapa 1 e com o perfil da empresa, e escreve o parecer em 1 a 3 minutos.
-- **O que mostra (no topo do fluxo de 6 etapas e no detalhe da licitação):** veredito (vale a pena, talvez, não vale) com o motivo, resumo, condições principais, prazos, o que o edital exige (com o item onde está), riscos, pontos de atenção e esclarecimentos sugeridos.
+- **O que mostra (no topo do fluxo de 7 etapas e no detalhe da licitação):** veredito (vale a pena, talvez, não vale) com o motivo, resumo, condições principais, prazos, o que o edital exige (com o item onde está), riscos, pontos de atenção e esclarecimentos sugeridos.
 - Os campos vazios da etapa 1 (resumo, pontos de atenção, riscos) são preenchidos com o parecer; o que a equipe já escreveu não é alterado. O botão **Gerar de novo** refaz o parecer (por exemplo, depois de anexar o edital na etapa 1).
 - **Edital e Termo de Referência sempre juntos:** o app percorre todos os arquivos da compra no PNCP, abre os ZIPs e identifica o Edital e o Termo de Referência (também "TR", "Projeto Básico", "Especificações técnicas") pelo tipo e pelo nome. Os dois entram primeiro na leitura; o TR traz a tabela de especificações técnicas por item.
 - O parecer lista os documentos analisados (com o tipo de cada um) e avisa em vermelho quando o Termo de Referência não foi encontrado; nesse caso, anexe o TR na etapa 1 e clique em **Gerar de novo**.

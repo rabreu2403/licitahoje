@@ -27,14 +27,17 @@
 <nav class="etapas">
   <% for (const e of etapas) { %>
     <a href="<%= base %>?etapa=<%= e.etapa %>" class="etp <%= e.status %> <%= e.etapa === etapa ? 'on' : '' %>">
-      <span class="num"><%= e.status === 'concluida' ? '✓' : e.etapa %></span>
+      <span class="num"><%= e.status === 'concluida' ? '✓' : P.numero(e.etapa) %></span>
       <span><%= P.ETAPAS[e.etapa].curto %><br><small><%= P.STATUS_ETAPA[e.status] %><%= e.prazo ? ' · ' + data(e.prazo) : '' %></small></span>
     </a>
   <% } %>
 </nav>
 
+<% if (etapa === 0) { %><%- include('partials/analise-inicial') %><% } %>
+
 <section class="card">
-  <h2><%= etapa %>. <%= P.ETAPAS[etapa].nome %></h2>
+  <h2><%= etapa === 0 ? 'Situação da etapa' : P.numero(etapa) + '. ' + P.ETAPAS[etapa].nome %></h2>
+  <% if (etapa === 0) { %><p class="muted"><small>A situação desta etapa muda sozinha: fica <strong>Em andamento</strong> quando o pedido é enviado e <strong>Concluída</strong> quando todos responderem. Você também pode ajustá-la aqui.</small></p><% } %>
   <form method="post" action="<%= base %>/etapa/<%= etapa %>" class="form">
     <input type="hidden" name="_csrf" value="<%= csrf %>">
     <div class="grade3">
@@ -63,7 +66,7 @@
   </form>
 </section>
 
-<% if (etapa <= 3) { %>
+<% if (etapa >= 1 && etapa <= 3) { %>
 <section class="card" id="checklist">
   <h2>Checklist de atendimento <span class="tag <%= chkResumo.ok === chkResumo.total && chkResumo.total ? 'ok' : 'claro' %>"><%= chkResumo.ok %>/<%= chkResumo.total %> atendidos</span></h2>
   <% for (const c of checklist) { const anexos = docs.filter((d) => d.checklist_id === c.id); %>
@@ -261,7 +264,7 @@
       <label>Arquivo(s) (até <%= MAX_MB %> MB cada) <input type="file" name="arquivos" multiple required></label>
       <label>Descrição <input name="descricao" placeholder="Ex.: Balanço 2025 registrado"></label>
       <label>Validade <input type="date" name="validade"></label>
-      <% if (etapa <= 3 && checklist.length) { %>
+      <% if (etapa >= 1 && etapa <= 3 && checklist.length) { %>
       <label>Vincular ao item do checklist
         <select name="checklist_id"><option value="">—</option><% for (const c of checklist) { %><option value="<%= c.id %>"><%= resumo(c.descricao, 70) %></option><% } %></select></label>
       <% } %>

@@ -149,7 +149,7 @@ details > summary { cursor: pointer; }
 /* Fluxo da licitação */
 .progresso { height: 8px; background: #eef1f5; border-radius: 99px; overflow: hidden; margin-top: .6rem; }
 .progresso > div { height: 100%; background: var(--ok); }
-.etapas { display: grid; grid-template-columns: repeat(6, 1fr); gap: .4rem; margin-bottom: 1rem; }
+.etapas { display: grid; grid-template-columns: repeat(7, 1fr); gap: .4rem; margin-bottom: 1rem; }
 .etp { display: flex; gap: .5rem; align-items: center; background: var(--card); border: 1px solid var(--borda); border-radius: 9px; padding: .5rem .6rem; color: var(--txt); font-size: .85rem; line-height: 1.25; }
 .etp:hover { text-decoration: none; border-color: #b9c3d3; }
 .etp small { color: var(--muted); }
@@ -179,6 +179,7 @@ details > summary { cursor: pointer; }
 .precos tfoot th { background: #f8f9fb; white-space: nowrap; }
 details.incluir { margin-top: 1rem; }
 details.incluir[open] summary { margin-bottom: .8rem; }
+@media (max-width: 1100px) { .etapas { grid-template-columns: repeat(4, 1fr); } }
 @media (max-width: 800px) {
   .etapas { grid-template-columns: repeat(2, 1fr); }
   .grade3 { grid-template-columns: 1fr; }
@@ -219,6 +220,7 @@ details.multi .opcoes.a-direita { left: auto; right: 0; }
 .equipe-bid { display: grid; grid-template-columns: 1fr 1.6fr; gap: 1.5rem; }
 .equipe-bid h2 { margin-top: 0; }
 .equipe-bid select { width: auto; max-width: 100%; }
+.equipe-bid.so-gerente { grid-template-columns: 1fr; }
 .pareceres-mini .tag { margin: 0 .2rem .3rem 0; }
 .pedir-analise { margin-top: .8rem; }
 .pedir-analise summary { list-style: none; display: inline-block; cursor: pointer; }
@@ -427,7 +429,7 @@ body.tela-dividida { display: grid; grid-template-columns: 1fr 1fr; min-height: 
 .escala span { flex: 1; height: 84px; border-radius: 12px; background: rgba(255,255,255,.08); display: flex; align-items: flex-end; padding: 10px; font-size: .78rem; color: #9fb9ae; }
 .escala span:nth-child(4) { background: #4b8a5e; color: #fff; }
 .escala span:nth-child(5) { background: var(--lima); color: var(--pri); font-weight: 700; }
-.etapas-home { display: grid; grid-template-columns: repeat(6, 1fr); margin-top: 1.4rem; }
+.etapas-home { display: grid; grid-template-columns: repeat(7, 1fr); margin-top: 1.4rem; }
 .etapas-home div { padding: 1rem 1rem 0 0; border-top: 2px solid var(--pri); font-size: .92rem; }
 .etapas-home b { display: block; font-size: .8rem; color: var(--verde); }
 .home-rodape { padding: 64px 0 40px; color: var(--muted); font-size: .85rem; }

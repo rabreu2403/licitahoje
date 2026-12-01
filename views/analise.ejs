@@ -9,7 +9,7 @@
 </section>
 
 <% if (!analise) { %>
-  <div class="card vazio">Ainda não foi pedida avaliação da Análise Inicial para este edital. <a href="/processos/<%= L.licitacao_id %>#equipe">Pedir agora</a>.</div>
+  <div class="card vazio">Ainda não foi pedida avaliação da Análise Inicial para este edital. <a href="/processos/<%= L.licitacao_id %>?etapa=0#analise-inicial">Pedir agora</a>.</div>
 <% } else { %>
   <section class="card">
     <h2>Pedido de <%= analise.solicitante || '—' %> em <%= dataHora(analise.criado_em) %></h2>

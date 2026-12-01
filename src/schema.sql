@@ -249,7 +249,7 @@ ALTER TABLE catalogo ADD COLUMN IF NOT EXISTS busca_simples TSVECTOR GENERATED A
 CREATE INDEX IF NOT EXISTS catalogo_busca_simples_idx ON catalogo USING GIN (busca_simples);
 
 -- =====================================================================================
--- Fluxo monitorado das licitações selecionadas (acompanhadas) — 6 etapas
+-- Fluxo monitorado das licitações selecionadas (acompanhadas) — 7 etapas (código 0 = Análise Inicial, 1 a 6 = demais)
 --  1 Análise do termo de referência        4 Questionamentos (próprios e de terceiros)
 --  2 Habilitação econômico-financeira      5 Precificação dos itens (3 cenários)
 --  3 Habilitação técnica                   6 Contestações e defesas jurídicas
@@ -257,7 +257,7 @@ CREATE INDEX IF NOT EXISTS catalogo_busca_simples_idx ON catalogo USING GIN (bus
 CREATE TABLE IF NOT EXISTS processo_etapas (
   company_id     INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
   licitacao_id   BIGINT NOT NULL REFERENCES licitacoes(id) ON DELETE CASCADE,
-  etapa          SMALLINT NOT NULL CHECK (etapa BETWEEN 1 AND 6),
+  etapa          SMALLINT NOT NULL CHECK (etapa BETWEEN 0 AND 6),
   status         TEXT NOT NULL DEFAULT 'pendente' CHECK (status IN ('pendente', 'andamento', 'concluida', 'nao_aplica')),
   responsavel_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
   prazo          DATE,
@@ -613,3 +613,14 @@ CREATE INDEX IF NOT EXISTS licitacao_arquivos_lic ON licitacao_arquivos (licitac
 ALTER TABLE licitacoes ADD COLUMN IF NOT EXISTS arquivos_em TIMESTAMPTZ;
 ALTER TABLE licitacoes ADD COLUMN IF NOT EXISTS arquivos_erro TEXT;
 ALTER TABLE licitacoes ADD COLUMN IF NOT EXISTS arquivos_origem TEXT;   -- de onde vieram os arquivos (PNCP, página do DOU...)
+
+-- Análise Inicial virou a etapa 1 do fluxo (código 0). Só amplia a regra (0 a 6) e cria a etapa nova
+-- nos fluxos que já existem; nenhum dado existente é alterado ou apagado.
+ALTER TABLE processo_etapas DROP CONSTRAINT IF EXISTS processo_etapas_etapa_check;
+ALTER TABLE processo_etapas ADD CONSTRAINT processo_etapas_etapa_check CHECK (etapa BETWEEN 0 AND 6);
+INSERT INTO processo_etapas (company_id, licitacao_id, etapa, status)
+  SELECT DISTINCT e.company_id, e.licitacao_id, 0,
+         CASE WHEN EXISTS (SELECT 1 FROM analises a WHERE a.company_id = e.company_id AND a.licitacao_id = e.licitacao_id)
+              THEN 'andamento' ELSE 'pendente' END
+    FROM processo_etapas e
+  ON CONFLICT DO NOTHING;

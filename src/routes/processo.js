@@ -51,8 +51,9 @@ const K = (req) => [req.user.company_id, req.lic.licitacao_id];
 
 router.get('/processos/:lid', async (req, res, next) => {
   try {
-    const etapa = Math.min(6, Math.max(1, parseInt(req.query.etapa, 10) || 1));
+    const etapa = P.etapaValida(req.query.etapa);
     const [ci, li] = K(req);
+    await P.sincronizarAnalise(ci, li);
     const [etapas, usuarios, checklist, docs, quest, itens, cont] = await Promise.all([
       db.query(`SELECT e.*, u.name AS responsavel FROM processo_etapas e LEFT JOIN users u ON u.id = e.responsavel_id
                  WHERE e.company_id=$1 AND e.licitacao_id=$2 ORDER BY e.etapa`, [ci, li]),
@@ -102,7 +103,7 @@ router.post('/processos/:lid/parecer', async (req, res, next) => {
 // ---------- Situação da etapa ----------
 router.post('/processos/:lid/etapa/:n', async (req, res, next) => {
   try {
-    const n = Math.min(6, Math.max(1, parseInt(req.params.n, 10) || 1));
+    const n = P.etapaValida(req.params.n);
     const status = P.STATUS_ETAPA[req.body.status] ? req.body.status : 'pendente';
     const resp = id(req.body.responsavel_id) || null;
     if (resp) {
@@ -126,7 +127,7 @@ router.post('/processos/:lid/etapa/:n', async (req, res, next) => {
 // ---------- Checklist ----------
 router.post('/processos/:lid/checklist/:n', async (req, res, next) => {
   try {
-    const n = parseInt(req.params.n, 10);
+    const n = P.etapaValida(req.params.n);
     const d = txt(req.body.descricao, 500);
     if (d) await db.query('INSERT INTO processo_checklist (company_id, licitacao_id, etapa, descricao, ordem) VALUES ($1,$2,$3,$4,1000)', [...K(req), n, d]);
     voltar(req, res, n, '#checklist');
@@ -155,7 +156,7 @@ router.post('/processos/:lid/checklist-item/:iid/excluir', async (req, res, next
 // ---------- Repositório de documentos ----------
 router.post('/processos/:lid/documentos/:n', (req, res, next) => {
   upload.array('arquivos', 10)(req, res, async (err) => {
-    const n = Math.min(6, Math.max(1, parseInt(req.params.n, 10) || 1));
+    const n = P.etapaValida(req.params.n);
     if (err) { flash(req, 'erro', err.code === 'LIMIT_FILE_SIZE' ? `Arquivo maior que ${MAX_MB} MB.` : `Falha no envio: ${err.message}`); return voltar(req, res, n, '#documentos'); }
     try {
       const files = req.files || [];
@@ -472,7 +473,7 @@ async function garantirAnalista(c, req, { nome, email }) {
 router.post('/processos/:lid/analise', async (req, res, next) => {
   try {
     const [ci, li] = K(req);
-    const voltarEquipe = () => res.redirect(`${base(req)}#equipe`);
+    const voltarEquipe = () => res.redirect(`${base(req)}?etapa=0#analise-inicial`);
     const possiveis = await destinatariosPossiveis(req);
     const marcados = new Set([].concat(req.body.destinatarios ?? []).map(id));
     const escolhidos = possiveis.filter((u) => marcados.has(u.id));
@@ -503,6 +504,7 @@ router.post('/processos/:lid/analise', async (req, res, next) => {
     }).catch((e) => { if (e.tratado) return null; throw e; });
     if (!resultado) { flash(req, 'erro', falha); return voltarEquipe(); }
     const { analise, equipe } = resultado;
+    await P.sincronizarAnalise(ci, li, { novoPedido: true });
 
     const N = require('../notificacoes');
     // Quem acabou de ser cadastrado recebe o acesso (senha temporária) antes do pedido.
@@ -525,7 +527,7 @@ router.post('/processos/:lid/analise', async (req, res, next) => {
       : `Avaliação pedida para ${nomes}, mas ${equipe.length - enviados} e-mail(s) não saíram (envio de e-mail não configurado ou com falha). Eles veem o pedido em Acompanhamento → este edital → Análise Inicial.`) + novosTxt + senhasTxt);
     res.redirect(`${base(req)}/analise`);
   } catch (e) {
-    if (e.code === '23505') { flash(req, 'erro', 'Este e-mail já está cadastrado no LicitaOK.'); return res.redirect(`${base(req)}#equipe`); }
+    if (e.code === '23505') { flash(req, 'erro', 'Este e-mail já está cadastrado no LicitaOK.'); return res.redirect(`${base(req)}?etapa=0#analise-inicial`); }
     next(e);
   }
 });
@@ -544,6 +546,7 @@ router.post('/processos/:lid/analise/:aid/parecer', async (req, res, next) => {
     // Todos responderam: a avaliação é encerrada.
     await db.query(`UPDATE analises SET encerrada_em = now() WHERE id = $1 AND encerrada_em IS NULL
                       AND NOT EXISTS (SELECT 1 FROM analise_pareceres WHERE analise_id = $1 AND respondido_em IS NULL)`, [aid]);
+    await P.sincronizarAnalise(...K(req));
     flash(req, 'ok', 'Seu parecer foi registrado. Obrigado!');
     res.redirect(`${base(req)}/analise`);
   } catch (e) { next(e); }
