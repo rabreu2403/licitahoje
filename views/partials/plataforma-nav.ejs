@@ -1,5 +1,5 @@
 <nav class="abas">
-  <a href="/plataforma/fontes" class="<%= path.startsWith('/plataforma/fontes') ? 'on' : '' %>">Fontes</a>
+  <a href="/plataforma/fontes" class="<%= path.startsWith('/plataforma/fontes') ? 'on' : '' %>">Fontes<% if (locals.fontesProblema) { %> <span class="badge alerta" title="fontes com problema"><%= fontesProblema %></span><% } %></a>
   <a href="/plataforma/sincronizacao" class="<%= path.startsWith('/plataforma/sincronizacao') ? 'on' : '' %>">Sincronização</a>
   <a href="/plataforma/catalogo" class="<%= path.startsWith('/plataforma/catalogo') ? 'on' : '' %>">Catálogo CATMAT/CATSER</a>
   <a href="/plataforma/whatsapp" class="<%= path.startsWith('/plataforma/whatsapp') ? 'on' : '' %>">WhatsApp</a>
