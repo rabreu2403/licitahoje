@@ -24,7 +24,20 @@
   <ol><% for (const i of previa.itens) { %><li><%= i.objeto %> <small class="muted"><%= i.orgao || '' %> <%= i.uf || '' %></small> <% if (i.link) { %><a href="<%= i.link %>" target="_blank" rel="noopener">link</a><% } %></li><% } %></ol>
 </section>
 <% } %>
-<% if (typeof duplicatas !== 'undefined' && duplicatas) { %>
+<% if (remocao && remocao.inicio) { %>
+<section class="card">
+  <h2>Remoção das duplicatas de Diário Oficial</h2>
+  <% if (remocao.rodando) { %>
+    <p><span class="tag warn">em andamento</span> <%= remocao.total ? `${remocao.feitas.toLocaleString('pt-BR')} de ${remocao.total.toLocaleString('pt-BR')} conferidas` : 'fazendo o backup do banco' %>
+      · <%= remocao.removidas.toLocaleString('pt-BR') %> removida(s). Recarregue a página para atualizar.</p>
+  <% } else if (remocao.erro) { %>
+    <p><span class="tag danger">não concluída</span> <%= remocao.erro %></p>
+  <% } else { %>
+    <p><span class="tag ok">concluída</span> <%= remocao.removidas.toLocaleString('pt-BR') %> duplicata(s) removida(s)<%= remocao.mantidas ? `; ${remocao.mantidas} mantida(s) oculta(s) porque a empresa tinha registros nas duas` : '' %>. <small class="muted">Backup: <%= remocao.backup %></small></p>
+  <% } %>
+</section>
+<% } %>
+<% if (typeof duplicatas !== 'undefined' && duplicatas && !(remocao && remocao.rodando)) { %>
 <section class="card">
   <h2>Duplicatas de Diário Oficial</h2>
   <p><%= duplicatas %> licitaç<%= duplicatas > 1 ? 'ões' : 'ão' %> antiga<%= duplicatas > 1 ? 's' : '' %> veio só de Diário Oficial e o mesmo edital já está na base pela fonte original.

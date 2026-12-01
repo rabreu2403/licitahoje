@@ -49,8 +49,11 @@ router.get('/plataforma/fontes', async (req, res, next) => {
     // Avisos dos Diários Oficiais cujo edital nenhuma fonte mapeada trouxe: indicam plataformas a cadastrar.
     const naoLocalizados = await require('../diarios').naoLocalizados();
     const duplicatas = (await require('../diarios').duplicatas()).length;
-    res.render('fontes', { fontes, TIPOS, EXEMPLOS, editar: null, previa: req.session.previa || null, problemas, porSlug, naoLocalizados, duplicatas });
+    // O resultado do "Testar" aparece uma vez só: sai da sessão antes de responder (depois de render a sessão já foi gravada).
+    const previa = req.session.previa || null;
     delete req.session.previa;
+    const remocao = require('../diarios').remocao;
+    res.render('fontes', { fontes, TIPOS, EXEMPLOS, editar: null, previa, problemas, porSlug, naoLocalizados, duplicatas, remocao });
   } catch (e) { next(e); }
 });
 
@@ -103,9 +106,12 @@ router.post('/plataforma/fontes/:id/excluir', async (req, res, next) => {
 
 // Apaga as licitações antigas que vieram só de Diário Oficial e já têm o edital da fonte original
 // (o que estava ligado a elas passa para a licitação da fonte). Backup do banco antes.
-router.post('/plataforma/diarios/remover-duplicatas', async (req, res, next) => {
-  try {
-    const b = require('../backup').fazer({ motivo: 'antes-remover-duplicatas-diario' });
+router.post('/plataforma/diarios/remover-duplicatas', (req, res) => {
+  const iniciou = require('../diarios').iniciarRemocao({ log: console.log });
+  flash(req, 'ok', iniciou ? 'Remoção das duplicatas iniciada (backup do banco primeiro). O andamento aparece no quadro "Duplicatas de Diário Oficial"; recarregue a página para atualizar.'
+    : 'A remoção das duplicatas já está em andamento.');
+  res.redirect('/plataforma/fontes');
+});
     if (!b.ok) { flash(req, 'erro', `Backup do banco falhou (${b.erro}); nada foi removido.`); return res.redirect('/plataforma/fontes'); }
     const r = await require('../diarios').removerDuplicatas({ log: console.log });
     flash(req, 'ok', `${r.removidas} duplicata(s) de Diário Oficial removida(s); acompanhamentos e anotações foram para o edital da fonte original.`

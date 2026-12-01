@@ -224,7 +224,7 @@ async function daLicitacao(licitacaoId) {
 const DUPLICATAS_SQL = `
   SELECT l.id, a.licitacao_id AS fonte_id, l.plataforma
     FROM licitacoes l JOIN avisos_diario a ON a.chave = l.chave
-   WHERE a.licitacao_id IS NOT NULL AND a.licitacao_id <> l.id
+   WHERE a.licitacao_id IS NOT NULL AND a.licitacao_id <> l.id AND NOT a.duplicata_mantida
      AND NOT EXISTS (SELECT 1 FROM unnest(l.fontes) s WHERE NOT (s = ANY($1::text[])))`;
 
 // Dados calculados pelo sistema: se a licitação da fonte já tem o seu, o da duplicata pode ir embora.
@@ -241,8 +241,34 @@ async function duplicatas() {
  * o mesmo registro na licitação da fonte (ex.: acompanhava as duas), a duplicata é mantida (oculta) para
  * nada se perder. Só roda pelo botão em Plataforma > Fontes, com backup do banco antes.
  */
+// Andamento da remoção (roda em segundo plano: com milhares de duplicatas leva minutos e não cabe numa
+// requisição da página). A tela Fontes mostra este estado.
+const remocao = { rodando: false, total: 0, feitas: 0, removidas: 0, mantidas: 0, inicio: null, fim: null, erro: null, backup: null };
+
+/** Faz o backup e inicia a remoção em segundo plano. Devolve false se já está rodando. */
+function iniciarRemocao({ log = console.log } = {}) {
+  if (remocao.rodando) return false;
+  Object.assign(remocao, { rodando: true, total: 0, feitas: 0, removidas: 0, mantidas: 0, inicio: new Date(), fim: null, erro: null, backup: null });
+  setImmediate(async () => {
+    try {
+      const b = require('./backup').fazer({ motivo: 'antes-remover-duplicatas-diario' });
+      if (!b.ok) throw new Error(`backup do banco falhou (${b.erro}); nada foi removido`);
+      remocao.backup = b.arquivo;
+      await removerDuplicatas({ log });
+    } catch (e) {
+      remocao.erro = e.message;
+      log(`[diarios] remoção de duplicatas: ${e.message}`);
+    } finally {
+      remocao.rodando = false;
+      remocao.fim = new Date();
+    }
+  });
+  return true;
+}
+
 async function removerDuplicatas({ log = () => {} } = {}) {
   const lista = await duplicatas();
+  remocao.total = lista.length;
   if (!lista.length) return { removidas: 0, mantidas: 0 };
   const { rows: refs } = await db.query(
     `SELECT c.conrelid::regclass::text AS tabela, a.attname AS coluna
@@ -267,10 +293,17 @@ async function removerDuplicatas({ log = () => {} } = {}) {
       await c.query('DELETE FROM licitacoes WHERE id = $1', [d.id]);
       return true;
     }).catch((e) => { if (!e.manter) log(`[diarios] duplicata ${d.id}: ${e.message}`); return false; });
-    if (ok) removidas++; else mantidas++;
+    if (ok) removidas++;
+    else {
+      mantidas++;
+      // Fica oculta e sai da contagem de duplicatas (senão o quadro nunca some).
+      await db.query('UPDATE avisos_diario SET duplicata_mantida = true WHERE chave = (SELECT chave FROM licitacoes WHERE id = $1)', [d.id]).catch(() => {});
+    }
+    Object.assign(remocao, { feitas: removidas + mantidas, removidas, mantidas });
+    if ((removidas + mantidas) % 500 === 0) log(`[diarios] duplicatas: ${removidas + mantidas} de ${lista.length}`);
   }
   log(`[diarios] ${removidas} duplicata(s) de diário removida(s), ${mantidas} mantida(s)`);
   return { removidas, mantidas };
 }
 
-module.exports = { duplicatas, removerDuplicatas, TIPOS, ehDiario, guardar, comparar, numeroAno, palavras, procurar, casarPendentes, fonteDaPlataforma, naoLocalizados, daLicitacao };
+module.exports = { remocao, iniciarRemocao, duplicatas, removerDuplicatas, TIPOS, ehDiario, guardar, comparar, numeroAno, palavras, procurar, casarPendentes, fonteDaPlataforma, naoLocalizados, daLicitacao };
