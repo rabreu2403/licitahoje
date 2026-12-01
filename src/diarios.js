@@ -217,4 +217,60 @@ async function daLicitacao(licitacaoId) {
   return rows;
 }
 
-module.exports = { TIPOS, ehDiario, guardar, comparar, numeroAno, palavras, procurar, casarPendentes, fonteDaPlataforma, naoLocalizados, daLicitacao };
+// ------------------------------------------------------------------------------------------------
+// Remoção das duplicatas antigas (pedido do Roberto, 2026-12-01)
+// ------------------------------------------------------------------------------------------------
+// Licitação gravada só a partir de diário (antes da regra) cujo edital já foi localizado na fonte original.
+const DUPLICATAS_SQL = `
+  SELECT l.id, a.licitacao_id AS fonte_id, l.plataforma
+    FROM licitacoes l JOIN avisos_diario a ON a.chave = l.chave
+   WHERE a.licitacao_id IS NOT NULL AND a.licitacao_id <> l.id
+     AND NOT EXISTS (SELECT 1 FROM unnest(l.fontes) s WHERE NOT (s = ANY($1::text[])))`;
+
+// Dados calculados pelo sistema: se a licitação da fonte já tem o seu, o da duplicata pode ir embora.
+const DERIVADAS = new Set(['aderencias', 'notificacoes', 'analises', 'pareceres_ia', 'licitacao_arquivos', 'avisos_diario']);
+
+async function duplicatas() {
+  const { rows } = await db.query(DUPLICATAS_SQL, [await slugsAuxiliares()]);
+  return rows;
+}
+
+/**
+ * Apaga as duplicatas de diário que já têm o edital da fonte original. Antes, passa para a licitação da fonte
+ * tudo o que estava ligado à duplicata (acompanhamento, etapas, documentos, preços...). Se a empresa já tinha
+ * o mesmo registro na licitação da fonte (ex.: acompanhava as duas), a duplicata é mantida (oculta) para
+ * nada se perder. Só roda pelo botão em Plataforma > Fontes, com backup do banco antes.
+ */
+async function removerDuplicatas({ log = () => {} } = {}) {
+  const lista = await duplicatas();
+  if (!lista.length) return { removidas: 0, mantidas: 0 };
+  const { rows: refs } = await db.query(
+    `SELECT c.conrelid::regclass::text AS tabela, a.attname AS coluna
+       FROM pg_constraint c JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
+      WHERE c.contype = 'f' AND c.confrelid = 'licitacoes'::regclass AND cardinality(c.conkey) = 1`);
+  let removidas = 0;
+  let mantidas = 0;
+  for (const d of lista) {
+    const ok = await db.tx(async (c) => {
+      for (const r of refs) {
+        await c.query('SAVEPOINT mover');
+        try {
+          await c.query(`UPDATE ${r.tabela} SET ${r.coluna} = $2 WHERE ${r.coluna} = $1`, [d.id, d.fonte_id]);
+          await c.query('RELEASE SAVEPOINT mover');
+        } catch (e) {
+          await c.query('ROLLBACK TO SAVEPOINT mover');
+          if (e.code !== '23505') throw e;
+          if (!DERIVADAS.has(r.tabela)) throw Object.assign(new Error('manter'), { manter: true }); // registro do usuário nas duas: desfaz e mantém a duplicata
+        }
+      }
+      if (d.plataforma) await c.query('UPDATE licitacoes SET plataforma = $2 WHERE id = $1 AND plataforma IS NULL', [d.fonte_id, d.plataforma]);
+      await c.query('DELETE FROM licitacoes WHERE id = $1', [d.id]);
+      return true;
+    }).catch((e) => { if (!e.manter) log(`[diarios] duplicata ${d.id}: ${e.message}`); return false; });
+    if (ok) removidas++; else mantidas++;
+  }
+  log(`[diarios] ${removidas} duplicata(s) de diário removida(s), ${mantidas} mantida(s)`);
+  return { removidas, mantidas };
+}
+
+module.exports = { duplicatas, removerDuplicatas, TIPOS, ehDiario, guardar, comparar, numeroAno, palavras, procurar, casarPendentes, fonteDaPlataforma, naoLocalizados, daLicitacao };

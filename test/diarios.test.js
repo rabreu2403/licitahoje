@@ -63,5 +63,33 @@ test('banco: aviso do diário não vira licitação, casa com a do PNCP e comple
   assert.equal((await diarios.daLicitacao(l.id)).length, 1);
   const r = await diarios.naoLocalizados();
   assert.ok(r.grupos.some((g) => g.plataforma === 'BBMNET' && !g.fonte));
+});
+
+test('banco: remove a duplicata de diário e passa o acompanhamento para o edital da fonte', { skip: !BANCO && 'defina TEST_DATABASE_URL para rodar' }, async () => {
+  const db = require('../src/db');
+  await db.migrate();
+  const diarios = require('../src/diarios');
+  const s = Date.now();
+  const { rows: [fonte] } = await db.query(
+    `INSERT INTO licitacoes (chave, fontes, numero, objeto, orgao_nome, data_publicacao)
+     VALUES ($1, '{pncp}', '321/2026', 'Aquisição de luminárias de LED para iluminação pública viária', 'Prefeitura de Teste', now()) RETURNING id`, [`pncp-dup-${s}`]);
+  const { rows: [dup] } = await db.query(
+    `INSERT INTO licitacoes (chave, fontes, numero, objeto, orgao_nome, data_publicacao, plataforma)
+     VALUES ($1, '{dou}', '321/2026', 'Aviso de licitação Pregão 321/2026 aquisição de luminárias de LED para iluminação pública viária', 'Prefeitura de Teste', now(), 'BLL Compras') RETURNING id`, [`dou:dup-${s}`]);
+  const { rows: [c] } = await db.query("INSERT INTO companies (name) VALUES ('Dup') RETURNING id");
+  await db.query("INSERT INTO favoritos (company_id, licitacao_id, status) VALUES ($1, $2, 'em_analise')", [c.id, dup.id]);
+  await db.query(
+    `INSERT INTO avisos_diario (chave, fonte, numero, objeto, orgao_nome, data_publicacao)
+     SELECT chave, 'dou', numero, objeto, orgao_nome, data_publicacao FROM licitacoes WHERE id = $1`, [dup.id]);
+  await diarios.casarPendentes({ dias: 3650 });
+  assert.ok((await diarios.duplicatas()).some((d) => String(d.id) === String(dup.id)));
+  const r = await diarios.removerDuplicatas();
+  assert.ok(r.removidas >= 1);
+  assert.equal((await db.query('SELECT 1 FROM licitacoes WHERE id = $1', [dup.id])).rowCount, 0);
+  const { rows: [f] } = await db.query('SELECT licitacao_id FROM favoritos WHERE company_id = $1', [c.id]);
+  assert.equal(String(f.licitacao_id), String(fonte.id));
+  const { rows: [l] } = await db.query('SELECT plataforma FROM licitacoes WHERE id = $1', [fonte.id]);
+  assert.equal(l.plataforma, 'BLL Compras');
+  assert.equal((await diarios.daLicitacao(fonte.id)).length, 1); // o link do aviso fica no edital da fonte
   await db.pool.end();
 });

@@ -24,6 +24,17 @@
   <ol><% for (const i of previa.itens) { %><li><%= i.objeto %> <small class="muted"><%= i.orgao || '' %> <%= i.uf || '' %></small> <% if (i.link) { %><a href="<%= i.link %>" target="_blank" rel="noopener">link</a><% } %></li><% } %></ol>
 </section>
 <% } %>
+<% if (typeof duplicatas !== 'undefined' && duplicatas) { %>
+<section class="card">
+  <h2>Duplicatas de Diário Oficial</h2>
+  <p><%= duplicatas %> licitaç<%= duplicatas > 1 ? 'ões' : 'ão' %> antiga<%= duplicatas > 1 ? 's' : '' %> veio só de Diário Oficial e o mesmo edital já está na base pela fonte original.
+    Remover apaga a cópia do diário; acompanhamento, etapas, documentos e anotações passam para o edital da fonte, que fica com o link do aviso. É feito um backup do banco antes.</p>
+  <form method="post" action="/plataforma/diarios/remover-duplicatas" onsubmit="return confirm('Remover <%= duplicatas %> duplicata(s) de Diário Oficial?')">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <button class="btn">Remover duplicatas</button>
+  </form>
+</section>
+<% } %>
 <% if (naoLocalizados && naoLocalizados.total) { %>
 <section class="card">
   <h2>Editais dos Diários Oficiais fora das fontes mapeadas</h2>
