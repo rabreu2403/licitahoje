@@ -1,0 +1,14 @@
+<tr class="<%= f.ativo ? '' : 'inativo' %>">
+  <td><strong><%= f.nome %></strong><br><small class="muted"><%= f.slug %><% if (f.site) { %> · <a href="<%= f.site %>" target="_blank" rel="noopener">site</a><% } %></small></td>
+  <td><small><%= TIPOS[f.tipo] %></small></td>
+  <td><%= f.total.toLocaleString('pt-BR') %></td>
+  <td><small><%= f.tipo === 'plataforma' ? 'via PNCP' : dataHora(f.ult_fim) %>
+    <% if (f.ult_status) { %><br><span class="<%= f.ult_status === 'ok' ? 'ok' : 'perigo' %>"><%= f.ult_status %></span> · <%= f.ult_recebidos %> receb. / <%= f.ult_novos %> novos<% } %>
+    <% if (f.ult_msg) { %><br><span class="perigo"><%= resumo(f.ult_msg, 120) %></span><% } %></small></td>
+  <td><%= f.ativo ? 'Ativa' : 'Desativada' %><% if (porSlug[f.slug]) { %><br><span class="tag <%= porSlug[f.slug].nivel === 'erro' ? 'danger' : 'warn' %>" title="<%= porSlug[f.slug].detalhe %>"><%= porSlug[f.slug].titulo %></span><% } %></td>
+  <td class="acoes-tab">
+    <a class="link" href="/plataforma/fontes/<%= f.id %>">Editar</a>
+    <% if (f.tipo !== 'plataforma') { %><form method="post" action="/plataforma/fontes/<%= f.id %>/testar"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="link">Testar</button></form><% } %>
+    <form method="post" action="/plataforma/fontes/<%= f.id %>/ativo"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="link"><%= f.ativo ? 'Desativar' : 'Ativar' %></button></form>
+  </td>
+</tr>

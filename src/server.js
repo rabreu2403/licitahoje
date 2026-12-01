@@ -41,6 +41,7 @@ app.use(assistenteRotas.contador);
 const licitacoesRotas = require('./routes/licitacoes');
 app.use(licitacoesRotas.contador);
 app.use(require('./inpi').contador);
+app.use(require('./saude-fontes').contador);
 
 app.get('/saude', (req, res) => res.json({ ok: true }));
 app.use(require('./routes/auth'));

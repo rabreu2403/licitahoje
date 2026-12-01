@@ -5,6 +5,7 @@ const { CONECTORES } = require('./sources');
 const aderencia = require('./aderencia');
 const alertas = require('./alertas');
 const plataformas = require('./plataformas');
+const saude = require('./saude-fontes');
 
 const COLS = [
   'numero_controle_pncp', 'numero', 'processo', 'objeto', 'informacao_complementar', 'modalidade_id', 'modalidade',
@@ -76,16 +77,21 @@ async function runSync({ sources, log = console.log } = {}) {
       const { rows: [run] } = await db.query('INSERT INTO sync_runs (fonte) VALUES ($1) RETURNING id', [fonte.slug]);
       let recebidos = 0;
       let novos = 0;
+      // Guarda as falhas parciais que o conector registra no log (ex.: um arquivo do dia que não baixou),
+      // para a tela Fontes e o aviso de fonte com problema (src/saude-fontes.js).
+      const falhas = [];
+      const logFonte = (m) => { if (saude.FALHA_LOG.test(String(m))) falhas.push(String(m).trim()); log(m); };
       log(`[sync] ${fonte.nome}: iniciando`);
       try {
-        const it = conector.fetchAll({ fonte, daysBack: config.sync.daysBack, maxPages: config.sync.maxPages, log });
+        const it = conector.fetchAll({ fonte, daysBack: config.sync.daysBack, maxPages: config.sync.maxPages, log: logFonte });
         for await (const batch of it) {
           const itens = batch.map((x) => tag({ ...x, fontes: [fonte.slug] }));
           recebidos += itens.length;
           novos += await upsertBatch(itens);
           await db.query('UPDATE sync_runs SET recebidos=$2, novos=$3 WHERE id=$1', [run.id, recebidos, novos]);
         }
-        await db.query("UPDATE sync_runs SET status='ok', finished_at=now(), recebidos=$2, novos=$3 WHERE id=$1", [run.id, recebidos, novos]);
+        await db.query("UPDATE sync_runs SET status='ok', finished_at=now(), recebidos=$2, novos=$3, mensagem=$4 WHERE id=$1",
+          [run.id, recebidos, novos, falhas.length ? falhas.slice(0, 5).join(' | ').slice(0, 1000) : null]);
         log(`[sync] ${fonte.nome}: ${recebidos} recebidos, ${novos} novos`);
       } catch (e) {
         await db.query("UPDATE sync_runs SET status='erro', finished_at=now(), recebidos=$2, novos=$3, mensagem=$4 WHERE id=$1",
@@ -94,6 +100,7 @@ async function runSync({ sources, log = console.log } = {}) {
       }
       resumo[fonte.slug] = { recebidos, novos };
     }
+    saude.limpar();
     // Depois da coleta: calcula a aderência dos editais novos para cada CNPJ e envia os alertas de WhatsApp.
     try {
       resumo.licitantes = await require('./licitante').enriquecer({ log }).catch((e) => { log(`[licitante] ${e.message}`); return null; });
