@@ -761,3 +761,8 @@ ALTER TABLE companies ADD COLUMN IF NOT EXISTS catalogo_revisao_em TIMESTAMPTZ;
 
 -- Plataforma onde a licitação é disputada (Compras.gov.br, BEC/SP, BLL...), tirada do aviso ou do sistema de origem.
 ALTER TABLE licitacoes ADD COLUMN IF NOT EXISTS plataforma TEXT;
+
+-- Diário Oficial da Cidade de São Paulo (licitações municipais da capital).
+INSERT INTO fontes (slug, nome, tipo, config, site, ativo) VALUES
+  ('doc-sp', 'Diário Oficial da Cidade de São Paulo', 'doe', '{"diario": "SP-SAO-PAULO"}', 'https://diariooficial.prefeitura.sp.gov.br', true)
+ON CONFLICT (slug) DO NOTHING;

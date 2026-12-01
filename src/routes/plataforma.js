@@ -30,7 +30,7 @@ function lerFonte(body) {
   const nome = String(body.nome || '').trim();
   if (!nome || !tipo) return { erro: 'Informe nome e tipo.' };
   if (tipo === 'web' && !/^https?:\/\//.test(cfg.url || '')) return { erro: 'Para o tipo "web", informe "url" (http/https) na configuração.' };
-  if (tipo === 'doe' && !require('../sources/doe').ESTADOS[String(cfg.uf || '').toUpperCase()]) return { erro: `Para o tipo "doe", informe "uf" na configuração. Estados disponíveis: ${Object.keys(require('../sources/doe').ESTADOS).join(', ')}.` };
+  if (tipo === 'doe' && !require('../sources/doe').ESTADOS[String(cfg.diario || cfg.uf || '').toUpperCase()]) return { erro: `Para o tipo "doe", informe "uf" (diário do estado) ou "diario" na configuração. Disponíveis: ${Object.keys(require('../sources/doe').ESTADOS).join(', ')}.` };
   if (tipo === 'plataforma' && !(Array.isArray(cfg.dominios) && cfg.dominios.length)) return { erro: 'Para o tipo "plataforma", informe "dominios" na configuração.' };
   return { nome, tipo, cfg, site: String(body.site || '').trim() || null };
 }
