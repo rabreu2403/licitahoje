@@ -47,7 +47,7 @@ Portal **multiempresa** de busca de licitações públicas. Ele reúne editais d
 | **Compras.gov.br** | API de Dados Abertos (módulo de contratações, Lei 14.133). Registros repetidos com o PNCP são unificados. |
 | **Licitar Digital** | Processos publicados no PNCP cujo sistema de origem é `licitardigital.com.br`. A plataforma não tem API pública aberta. |
 | **Licitações-e (Banco do Brasil)** | Mesmo método da Licitar Digital, pelo domínio `licitacoes-e.com.br` / `bb.com.br`. |
-| **Diário Oficial da União** (seção 3) | Busca pública do in.gov.br por termos configuráveis ("aviso de licitação", "pregão eletrônico" etc.). |
+| **Diário Oficial da União** (seção 3) | Edição completa do dia pelo **INLABS** (dados abertos da Imprensa Nacional), filtrando os avisos de licitação, dispensa, chamamento etc. Precisa de `INLABS_EMAIL` e `INLABS_SENHA` nos Secrets (cadastro gratuito em https://inlabs.in.gov.br). O www.in.gov.br bloqueia acesso automático. |
 | **Diários oficiais estaduais e municipais** | Conector genérico do tipo "web": lê um feed RSS/Atom ou uma página HTML e filtra os links por palavras-chave. Cadastre um por diário. |
 
 ### Cadastrar novas fontes
@@ -61,8 +61,10 @@ Em **Plataforma → Fontes**, o administrador da plataforma cadastra novas fonte
 // tipo "plataforma": identifica pelo domínio do link de origem dos registros do PNCP
 { "dominios": ["bll.org.br"] }
 
-// tipo "dou": termos buscados no Diário Oficial da União
-{ "termos": ["aviso de licitação", "pregão eletrônico"], "secao": "do3" }
+// tipo "dou": seção do Diário Oficial da União lida pelo INLABS. "tipos" troca a lista padrão de tipos
+// de matéria aceitos (aviso de licitação, dispensa, inexigibilidade, chamamento, credenciamento...);
+// "termos" aceita também matérias genéricas ("Aviso", "Edital") cujo título cite um dos termos
+{ "secao": "do3", "termos": ["aviso de licitação", "pregão eletrônico"] }
 ```
 
 O botão **Testar** mostra os primeiros itens que a fonte retornaria, sem gravar nada. Para criar um **novo tipo** de conector (por exemplo, a API de um portal estadual), crie um arquivo em `src/sources/` seguindo o modelo de `pncp.js` e registre-o em `src/sources/index.js`.

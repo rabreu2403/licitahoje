@@ -22,7 +22,7 @@ const TIPOS = {
   pncp: 'API do PNCP',
   comprasgov: 'API Compras.gov.br',
   plataforma: 'Plataforma (identificada pelo link de origem no PNCP)',
-  dou: 'Diário Oficial da União (busca)',
+  dou: 'Diário Oficial da União (INLABS, seção 3)',
   web: 'Página web ou feed RSS (ex.: diário estadual)',
 };
 
