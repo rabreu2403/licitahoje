@@ -327,3 +327,16 @@ test('etapaAtual: em andamento tem prioridade, depois a próxima pendente', () =
   assert.strictEqual(etapaAtual({ etapa_andamento: null, etapa_pendente: null, total_etapas: null }).numero, 1);
   assert.strictEqual(etapaAtual({ etapa_andamento: null, etapa_pendente: null, total_etapas: 7 }), null);
 });
+
+test('expressão inteira do perfil vale 3 mesmo com palavras que viraram genéricas na base', () => {
+  const { raiz } = require('../src/aderencia');
+  const ibge = { objeto: 'Contratação de Serviços de Apoio Técnico Especializado à Governança e Gestão de Tecnologia da Informação para o IBGE', uf: 'RJ' };
+  const base = { excluir: [], ufs: [], cnaes: [], especiais: [] };
+  const daBase = () => new Set(['tecnologia', 'informacao'].map(raiz));
+  assert.equal(calcularNota(ibge, { ...base, palavras: ['tecnologia da informação'], genericas: daBase() }).nota, 3);
+  assert.equal(calcularNota(ibge, { ...base, palavras: ['governança de TI'], genericas: daBase() }).nota, 4);
+  // Lista fixa de genéricas continua fraca; termo apontado pelo usuário como insuficiente também.
+  assert.equal(calcularNota({ objeto: 'Gestão de projetos de obras' }, { ...base, palavras: ['gestão de projetos'] }).nota, 2);
+  const fracos = new Set([raiz('tecnologia')]);
+  assert.equal(calcularNota(ibge, { ...base, palavras: ['tecnologia da informação'], genericas: new Set([...daBase(), ...fracos]), fracosUsuario: fracos }).nota, 2);
+});

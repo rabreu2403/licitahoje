@@ -10,7 +10,9 @@
  *      predial") ou 2+ produtos/serviços diferentes — sempre com pelo menos uma palavra específica.
  *   4  Alta: o objeto contém um produto/serviço de uma palavra específica (ex.: "notebook").
  *   3  Média: o produto/serviço aparece só nas informações complementares, ou o objeto contém
- *      parte relevante (2+ palavras específicas) de um produto/serviço composto.
+ *      parte relevante (2+ palavras específicas) de um produto/serviço composto, ou o objeto contém
+ *      inteira uma expressão do perfil (2+ palavras, ex.: "tecnologia da informação") cujas palavras só
+ *      viraram genéricas por serem comuns na base. A lista automática de genéricas não derruba essa expressão.
  *   2  Baixa: o objeto só tem palavras genéricas dos produtos/serviços confirmados.
  *   1  Mínima: nenhum produto/serviço confirmado encontrado, ou o edital contém uma palavra de exclusão.
  *      Palavras das atividades (CNAE) sozinhas NÃO selecionam edital: só contam produtos/serviços confirmados.
@@ -84,6 +86,13 @@ function prefixQuery(palavras, op = '|') {
 // Palavra genérica? (lista fixa ou marcada pela frequência na base, em perfil.genericas)
 function generica(palavra, perfil) {
   return GENERICAS.has(sem(palavra)) || (perfil && perfil.genericas && perfil.genericas.has(raiz(palavra)));
+}
+// Genérica só porque aparece em muitos editais da base (marcarGenericas): não é da lista fixa nem um
+// termo que o usuário apontou como insuficiente. Numa expressão inteira do perfil, ela ainda conta.
+function genericaDaBase(palavra, perfil) {
+  if (!perfil || !perfil.genericas || GENERICAS.has(sem(palavra))) return false;
+  const r = raiz(palavra);
+  return perfil.genericas.has(r) && !(perfil.fracosUsuario && perfil.fracosUsuario.has(r));
 }
 
 // Forma canônica da palavra (singular, masculino, sem acento): "Gerenciáveis" -> "gerenciavel",
@@ -368,6 +377,7 @@ function calcularBase(edital, perfil) {
 
   const noObjeto = []; // casou inteira no objeto, com pelo menos uma palavra específica
   const fracas = [];   // casou só com palavras genéricas
+  const frases = [];   // expressão inteira do perfil, genérica só pela frequência na base (vale 3)
   const soInfo = [];
   const parcial = [];
   for (const l of linhas) {
@@ -375,7 +385,10 @@ function calcularBase(edital, perfil) {
     const achadas = l.ws.filter((w) => contem(obj, w));
     const achadasEsp = especificas.filter((w) => contem(obj, w));
     if (achadas.length === l.ws.length) {
-      if (achadasEsp.length) noObjeto.push(l); else fracas.push(l);
+      if (achadasEsp.length) noObjeto.push(l);
+      else if (l.ws.length >= 2 && l.ws.some((w) => genericaDaBase(w, perfil))
+        && !l.ws.some((w) => perfil.fracosUsuario && perfil.fracosUsuario.has(raiz(w)))) frases.push(l);
+      else fracas.push(l);
     } else if (especificas.length && l.ws.every((w) => contem(info, w) || contem(obj, w))) soInfo.push(l);
     else if (achadasEsp.length >= 2 && achadas.length / l.ws.length >= 0.5) parcial.push(l);
   }
@@ -391,10 +404,11 @@ function calcularBase(edital, perfil) {
       : `O objeto cita o produto/serviço ${lista(noObjeto.filter(composta))} por completo.`;
   } else if (noObjeto.length === 1) {
     nota = 4; termos = noObjeto; motivo = `O objeto cita o produto/serviço ${lista(noObjeto)}.`;
-  } else if (soInfo.length || parcial.length) {
-    nota = 3; termos = [...soInfo, ...parcial];
+  } else if (soInfo.length || parcial.length || frases.length) {
+    nota = 3; termos = [...soInfo, ...parcial, ...frases];
     motivo = soInfo.length ? `${lista(soInfo)} aparece só nas informações complementares.`
-      : `O objeto cita parte de ${lista(parcial)}.`;
+      : parcial.length ? `O objeto cita parte de ${lista(parcial)}.`
+        : `O objeto cita a expressão ${lista(frases)} do perfil (palavras comuns em muitos editais).`;
   } else {
     // Palavras das atividades (CNAE) não contam: só produtos/serviços confirmados.
     nota = fracas.length ? 2 : 1;
@@ -459,6 +473,7 @@ async function carregarPerfis(companyId) {
         palavras: [...mapa.values()], excluir: [...(r.palavras_excluir || []), ...(r.excluir_cnpj || [])], ufs: r.ufs_interesse || [],
         cnaes: (r.cnaes || []).map((c) => c.descricao),
         genericas: new Set((r.termos_fracos || []).flatMap(tokens).map(raiz)),
+        fracosUsuario: new Set((r.termos_fracos || []).flatMap(tokens).map(raiz)),
         rejeitados: (r.rejeitados || []).filter(Boolean).map((o) => ({ objeto: o, radicais: radicais(o) })),
         especiais: r.palavras_especiais || [],
         combinacoes: r.palavras_combinadas || [],
@@ -508,7 +523,7 @@ async function marcarGenericas(perfis) {
 }
 
 // Mude este número sempre que a regra de cálculo da nota mudar: todas as notas são recalculadas.
-const VERSAO_REGRA = 4;
+const VERSAO_REGRA = 5;
 
 // Assinatura de tudo que entra na nota de um CNPJ (perfil, palavras genéricas da base, versão da regra).
 // Se mudar, as notas antigas deixam de valer e o CNPJ é recalculado do zero. Antes só os editais novos
