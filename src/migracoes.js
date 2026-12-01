@@ -82,6 +82,23 @@ MIGRACOES['2026-11-29-cnpjs-por-usuario'] = async () => {
   return `${r1.rowCount} habilitação(ões) de CNPJ; ${r2.rowCount} acompanhamento(s) vinculado(s) ao único CNPJ`;
 };
 
+// O Compras.gov.br gravava o próprio código de modalidade (6 = Dispensa) no lugar do código do PNCP
+// (6 = Pregão Eletrônico), e editais de Dispensa passavam pelo filtro de modalidades do perfil.
+// Corrige o código pelo nome da modalidade gravado no edital (só o modalidade_id muda; nada é apagado).
+MIGRACOES['2026-12-01-modalidade-id-pelo-nome'] = async () => {
+  const { modalidadePorNome } = require('./sources/modalidades');
+  const { rows } = await db.query('SELECT DISTINCT modalidade, modalidade_id FROM licitacoes WHERE modalidade IS NOT NULL');
+  let n = 0;
+  for (const r of rows) {
+    const certo = modalidadePorNome(r.modalidade);
+    if (!certo || certo === r.modalidade_id) continue;
+    const u = await db.query('UPDATE licitacoes SET modalidade_id = $3 WHERE modalidade = $1 AND modalidade_id IS NOT DISTINCT FROM $2',
+      [r.modalidade, r.modalidade_id, certo]);
+    n += u.rowCount;
+  }
+  return `${n} edital(is) com o código de modalidade corrigido`;
+};
+
 async function rodar() {
   await db.query('CREATE TABLE IF NOT EXISTS migracoes_dados (nome TEXT PRIMARY KEY, executada_em TIMESTAMPTZ NOT NULL DEFAULT now(), resultado TEXT)');
   let backupFeito = false;

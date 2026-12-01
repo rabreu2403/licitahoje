@@ -294,3 +294,16 @@ test('compatíveis e alertas respeitam as modalidades do perfil do licitante', (
   assert.match(sql, /cardinality\(cm\.licitante_modalidades\) > 0/); // perfil vazio = todas
   assert.match(sql, /l\.modalidade_id IS NULL OR/); // sem modalidade identificada continua
 });
+
+test('Compras.gov.br: modalidade gravada com o código do PNCP (Dispensa não vira Pregão Eletrônico)', () => {
+  const { modalidadePorNome, MODALIDADES } = require('../src/sources/modalidades');
+  for (const [id, nome] of Object.entries(MODALIDADES)) assert.equal(modalidadePorNome(nome), Number(id));
+  assert.equal(modalidadePorNome('Dispensa'), 8);
+  assert.equal(modalidadePorNome('PREGÃO ELETRÔNICO'), 6);
+  assert.equal(modalidadePorNome('Tomada de Preços'), null);
+  const { normalize } = require('../src/sources/comprasgov');
+  assert.equal(normalize({ idCompra: 1, codigoModalidade: 6, modalidadeNome: 'Dispensa' }).modalidade_id, 8);
+  assert.equal(normalize({ idCompra: 2, codigoModalidade: 6, modalidadeIdPncp: 8, modalidadeNome: 'Dispensa' }).modalidade_id, 8);
+  assert.equal(normalize({ idCompra: 3, codigoModalidade: 5, modalidadeNome: 'Pregão - Eletrônico' }).modalidade_id, 6);
+  assert.equal(normalize({ idCompra: 4, codigoModalidade: 6 }).modalidade_id, null);
+});
