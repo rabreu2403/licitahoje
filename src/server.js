@@ -16,6 +16,18 @@ app.set('views', path.join(__dirname, '..', 'views'));
 app.set('trust proxy', 1); // Replit fica atrás de proxy HTTPS
 
 app.use(helmet({ contentSecurityPolicy: { directives: { 'upgrade-insecure-requests': null } } }));
+// Enquanto o banco é migrado ao iniciar, o servidor já responde (o healthcheck do Replit pede "/" e derruba
+// o app se não houver resposta em alguns minutos). Nesse intervalo só aparece a tela "atualizando".
+let pronto = false;
+app.use((req, res, next) => {
+  if (pronto) return next();
+  res.set('Retry-After', '30');
+  res.status(req.path === '/' || req.path === '/saude' ? 200 : 503).type('html').send(
+    '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+    + '<meta http-equiv="refresh" content="20"><title>LicitaOK</title>'
+    + '<body style="font-family:Georgia,serif;background:#f6f1e7;color:#1f3d2b;text-align:center;padding:15vh 16px">'
+    + '<h1>LicitaOK está atualizando</h1><p>Volte em um minuto. Esta página recarrega sozinha.</p></body>');
+});
 app.use(express.urlencoded({ extended: true, limit: '200kb' }));
 app.get('/favicon.ico', (req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'favicon.ico'), { maxAge: '7d' }));
 app.get('/apple-touch-icon.png', (req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'apple-touch-icon.png'), { maxAge: '7d' }));
@@ -66,10 +78,14 @@ app.use((err, req, res, next) => {
 });
 
 (async () => {
+  await new Promise((ok) => app.listen(config.port, '0.0.0.0', ok));
+  console.log(`[início] porta ${config.port} aberta; migrando o banco…`);
   await db.migrate();
+  console.log('[início] tabelas em dia; migrações de dados…');
   await require('./migracoes').rodar();
   if (config.sessionSecret === 'dev-inseguro-troque-isto') console.warn('[aviso] Defina SESSION_SECRET nos Secrets do Replit.');
-  app.listen(config.port, '0.0.0.0', () => console.log(`LicitaOK rodando na porta ${config.port}`));
+  pronto = true;
+  console.log(`LicitaOK rodando na porta ${config.port}`);
   startScheduler();
   require('./whatsapp-web').iniciarSeHouverSessao();
   require('./notificacoes').iniciarLembretes();

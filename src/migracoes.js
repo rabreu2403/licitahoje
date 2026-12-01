@@ -140,7 +140,8 @@ async function rodar() {
       // Banco novo (sem empresas) não precisa de backup.
       const { rows: [{ n }] } = await db.query('SELECT count(*)::int AS n FROM companies');
       if (n > 0) {
-        const b = require('./backup').fazer({ motivo: 'antes-migracao' });
+        console.log('[backup] copiando o banco antes das migrações de dados…');
+        const b = await require('./backup').fazerAsync({ motivo: 'antes-migracao' });
         console.log(b.ok ? `[backup] banco salvo em ${b.arquivo}` : `[aviso] backup antes da migração falhou: ${b.erro}`);
       }
     }
