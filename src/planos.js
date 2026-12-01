@@ -13,17 +13,17 @@ const PLANOS = [
   {
     id: 'essencial', nome: 'Essencial', precoMensal: 49, disponivel: false,
     resumo: 'Para quem está começando a disputar licitações.',
-    recursos: ['1 CNPJ', '2 usuários', 'Busca, nota de aderência e aprendizado', 'Ajuste de filtro e parecer do edital por IA', 'Alertas por e-mail e WhatsApp', 'Até 5 licitações no fluxo de 6 etapas', 'Suporte por e-mail'],
+    recursos: ['1 CNPJ', '2 usuários', 'Busca, nota de aderência e aprendizado', 'Ajuste de filtro e parecer do edital por IA', 'Alertas por e-mail e WhatsApp', 'Até 5 licitações no fluxo de 7 etapas', 'Suporte por e-mail'],
   },
   {
     id: 'profissional', nome: 'Profissional', precoMensal: 99, disponivel: false, destaque: true,
     resumo: 'Para empresas que disputam licitações todo mês.',
-    recursos: ['Até 3 CNPJs', '5 usuários e equipes', 'Busca, nota de aderência e aprendizado', 'Ajuste de filtro e parecer do edital por IA', 'Alertas por e-mail e WhatsApp', 'Até 30 licitações no fluxo de 6 etapas', 'Suporte por e-mail e WhatsApp'],
+    recursos: ['Até 3 CNPJs', '5 usuários e equipes', 'Busca, nota de aderência e aprendizado', 'Ajuste de filtro e parecer do edital por IA', 'Alertas por e-mail e WhatsApp', 'Até 30 licitações no fluxo de 7 etapas', 'Suporte por e-mail e WhatsApp'],
   },
   {
     id: 'empresarial', nome: 'Empresarial', precoMensal: 199, disponivel: false,
     resumo: 'Para grupos com vários CNPJs e equipes maiores.',
-    recursos: ['Até 10 CNPJs', '15 usuários e equipes', 'Busca, nota de aderência e aprendizado', 'Ajuste de filtro e parecer do edital por IA', 'Alertas por e-mail e WhatsApp', 'Licitações ilimitadas no fluxo de 6 etapas', 'Suporte prioritário'],
+    recursos: ['Até 10 CNPJs', '15 usuários e equipes', 'Busca, nota de aderência e aprendizado', 'Ajuste de filtro e parecer do edital por IA', 'Alertas por e-mail e WhatsApp', 'Licitações ilimitadas no fluxo de 7 etapas', 'Suporte prioritário'],
   },
 ];
 

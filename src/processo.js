@@ -2,7 +2,10 @@
 // Fluxo monitorado das licitações selecionadas: definição das etapas, checklists padrão e progresso.
 const db = require('./db');
 
+// A chave é o código guardado no banco; o número mostrado na tela é chave + 1.
+// A Análise Inicial entrou depois como primeira etapa (chave 0), para não mexer nos dados já gravados nas etapas 1 a 6.
 const ETAPAS = {
+  0: { nome: 'Análise Inicial (parecer da equipe)', curto: 'Análise Inicial' },
   1: { nome: 'Análise do termo de referência', curto: 'Termo de referência' },
   2: { nome: 'Habilitação econômico-financeira', curto: 'Hab. econ.-financeira' },
   3: { nome: 'Habilitação técnica', curto: 'Hab. técnica' },
@@ -55,10 +58,27 @@ const CHECKLIST_PADRAO = {
   ],
 };
 
+const numero = (etapa) => Number(etapa) + 1;
+const PRIMEIRA = 0;
+const ULTIMA = 6;
+// Lê o número da etapa da URL/formulário; inválido = primeira etapa.
+function etapaValida(v) {
+  const n = parseInt(v, 10);
+  return Number.isInteger(n) && ETAPAS[n] ? n : PRIMEIRA;
+}
+
 // Cria as etapas e os checklists padrão na primeira vez que o fluxo é aberto.
+// Fluxos antigos (de 6 etapas) ganham só a etapa que falta; nada do que já existe é alterado.
 async function garantirFluxo(companyId, licitacaoId) {
-  const { rows } = await db.query('SELECT 1 FROM processo_etapas WHERE company_id=$1 AND licitacao_id=$2 LIMIT 1', [companyId, licitacaoId]);
-  if (rows.length) return;
+  const { rows } = await db.query('SELECT etapa FROM processo_etapas WHERE company_id=$1 AND licitacao_id=$2', [companyId, licitacaoId]);
+  if (rows.length) {
+    for (const e of Object.keys(ETAPAS)) {
+      if (!rows.some((r) => r.etapa === Number(e))) {
+        await db.query('INSERT INTO processo_etapas (company_id, licitacao_id, etapa) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', [companyId, licitacaoId, e]);
+      }
+    }
+    return;
+  }
   await db.tx(async (c) => {
     for (const e of Object.keys(ETAPAS)) {
       await c.query('INSERT INTO processo_etapas (company_id, licitacao_id, etapa) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', [companyId, licitacaoId, e]);
@@ -72,6 +92,22 @@ async function garantirFluxo(companyId, licitacaoId) {
   });
 }
 
+// A situação da etapa Análise Inicial acompanha o pedido de parecer:
+// pedido feito = Em andamento; todos responderam = Concluída. "Não se aplica" escolhido à mão é respeitado.
+async function sincronizarAnalise(companyId, licitacaoId, { novoPedido = false } = {}) {
+  const { rows: [a] } = await db.query(
+    `SELECT a.id, count(p.*)::int AS total, count(p.respondido_em)::int AS resp
+       FROM analises a LEFT JOIN analise_pareceres p ON p.analise_id = a.id
+      WHERE a.company_id = $1 AND a.licitacao_id = $2 GROUP BY a.id, a.criado_em ORDER BY a.criado_em DESC LIMIT 1`, [companyId, licitacaoId]);
+  if (!a) return;
+  const alvo = a.total && a.resp === a.total ? 'concluida' : 'andamento';
+  const podeMudar = novoPedido ? ['pendente', 'andamento', 'concluida'] : ['pendente', 'andamento'];
+  await db.query(
+    `UPDATE processo_etapas SET status = $3, updated_at = now()
+      WHERE company_id = $1 AND licitacao_id = $2 AND etapa = 0 AND status <> $3 AND status = ANY($4)`,
+    [companyId, licitacaoId, alvo, podeMudar]);
+}
+
 // Progresso: etapas concluídas / etapas aplicáveis.
 function progresso(etapas) {
   const aplic = etapas.filter((e) => e.status !== 'nao_aplica');
@@ -79,4 +115,5 @@ function progresso(etapas) {
   return { feitas, total: aplic.length, pct: aplic.length ? Math.round((feitas / aplic.length) * 100) : 0 };
 }
 
-module.exports = { ETAPAS, STATUS_ETAPA, SITUACAO_ITEM, STATUS_QUEST, STATUS_CONT, TIPOS_CONT, CHECKLIST_PADRAO, garantirFluxo, progresso };
+module.exports = { ETAPAS, STATUS_ETAPA, SITUACAO_ITEM, STATUS_QUEST, STATUS_CONT, TIPOS_CONT, CHECKLIST_PADRAO, garantirFluxo, progresso,
+  numero, etapaValida, sincronizarAnalise, PRIMEIRA, ULTIMA };

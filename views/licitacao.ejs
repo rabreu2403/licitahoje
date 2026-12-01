@@ -103,7 +103,7 @@
   <% } %>
 <% if (fav) { %>
 <section class="card">
-  <div class="linha"><h2>Acompanhamento da empresa</h2><a class="btn" href="/processos/<%= l.id %>">Abrir fluxo da licitação (6 etapas)</a></div>
+  <div class="linha"><h2>Acompanhamento da empresa</h2><a class="btn" href="/processos/<%= l.id %>">Abrir fluxo da licitação (7 etapas)</a></div>
   <% if (parecer) { const cv = { vale: 'ok', talvez: 'warn', nao: 'danger' }; %>
   <p><strong>Parecer de IA:</strong>
     <% if (parecer.status === 'pronto' && parecer.conteudo) { %><span class="tag <%= cv[parecer.conteudo.veredito] %>"><%= VEREDITOS[parecer.conteudo.veredito] %></span> <%= parecer.conteudo.motivo_veredito %> <a href="/processos/<%= l.id %>#parecer">Ver parecer completo</a>
