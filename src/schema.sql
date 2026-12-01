@@ -798,3 +798,19 @@ CREATE INDEX IF NOT EXISTS avisos_diario_licitacao_idx ON avisos_diario (licitac
 CREATE INDEX IF NOT EXISTS avisos_diario_pendentes_idx ON avisos_diario (data_publicacao DESC) WHERE licitacao_id IS NULL;
 -- Licitação que veio só de Diário Oficial (gravada antes desta regra): fica fora das listas e alertas.
 ALTER TABLE licitacoes ADD COLUMN IF NOT EXISTS oculta BOOLEAN NOT NULL DEFAULT false;
+
+-- Duplicata de diário que não pôde ser removida (a empresa tinha registros nas duas cópias): fica oculta.
+ALTER TABLE avisos_diario ADD COLUMN IF NOT EXISTS duplicata_mantida BOOLEAN NOT NULL DEFAULT false;
+-- Índices por licitação nas tabelas ligadas a ela (remoção de duplicatas e exclusões em cascata rápidas).
+CREATE INDEX IF NOT EXISTS favoritos_licitacao_idx ON favoritos (licitacao_id);
+CREATE INDEX IF NOT EXISTS notificacoes_licitacao_idx ON notificacoes (licitacao_id);
+CREATE INDEX IF NOT EXISTS processo_etapas_licitacao_idx ON processo_etapas (licitacao_id);
+CREATE INDEX IF NOT EXISTS processo_checklist_licitacao_idx ON processo_checklist (licitacao_id);
+CREATE INDEX IF NOT EXISTS documentos_licitacao_idx ON documentos (licitacao_id);
+CREATE INDEX IF NOT EXISTS questionamentos_licitacao_idx ON questionamentos (licitacao_id);
+CREATE INDEX IF NOT EXISTS precos_itens_licitacao_idx ON precos_itens (licitacao_id);
+CREATE INDEX IF NOT EXISTS contestacoes_licitacao_idx ON contestacoes (licitacao_id);
+CREATE INDEX IF NOT EXISTS irrelevantes_licitacao_idx ON irrelevantes (licitacao_id);
+CREATE INDEX IF NOT EXISTS analises_licitacao_idx ON analises (licitacao_id);
+CREATE INDEX IF NOT EXISTS palavras_excluidas_autoria_licitacao_idx ON palavras_excluidas_autoria (licitacao_id);
+CREATE INDEX IF NOT EXISTS pareceres_ia_licitacao_idx ON pareceres_ia (licitacao_id);
