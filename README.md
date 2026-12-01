@@ -156,7 +156,7 @@ No Replit, abra **Tools → Shell** e rode:
 npm run atualizar
 ```
 
-O comando baixa a versão mais recente do GitHub, descartando alterações locais (`git fetch` + `git reset --hard origin/main`), e reinstala as dependências (`npm ci`). **Depois, pare e rode o app de novo (Stop/Run)**. Sem reiniciar, o servidor continua com o código antigo, enquanto as telas já usam o novo, e aparecem erros como "Página não encontrada" ou "Erro inesperado".
+O comando baixa a versão mais recente do GitHub, descartando alterações locais (`git fetch` + `git reset --hard origin/main`), reinstala as dependências (`npm ci`) e atualiza as tabelas do banco de desenvolvimento (`npm run migrate`). **Depois, pare e rode o app de novo (Stop/Run)**. Sem reiniciar, o servidor continua com o código antigo, enquanto as telas já usam o novo, e aparecem erros como "Página não encontrada" ou "Erro inesperado".
 
 ### Seus dados ficam protegidos nas atualizações
 
@@ -166,6 +166,15 @@ O comando baixa a versão mais recente do GitHub, descartando alterações locai
 - **Migrações só acrescentam.** O `src/schema.sql` roda a cada inicialização e só cria o que ainda não existe (`CREATE ... IF NOT EXISTS`, `ADD COLUMN IF NOT EXISTS`, `INSERT ... ON CONFLICT DO NOTHING`). Se alguém colocar ali um `DROP`, `DELETE`, `TRUNCATE`, `UPDATE` ou mudança de tipo de coluna, o app se recusa a migrar (`src/seguranca-sql.js`) e o teste `test/protecao-dados.test.js` falha. Migrações de dados (`src/migracoes.js`) rodam uma vez só e também não podem apagar nada.
 - **Dados de demonstração** (`npm run seed:demo`) só entram ou saem se você rodar o comando de propósito.
 - **Restaurar um backup** (só em caso de emergência; substitui o conteúdo atual do banco): `pg_restore --clean --if-exists --no-owner -d "$DATABASE_URL" backups/NOME-DO-ARQUIVO.dump`
+
+### Publicar (Republish) sem apagar dados de produção
+
+O Replit tem dois bancos: o de **desenvolvimento** (o do Shell e do botão Run) e o de **produção** (o do app publicado). Ao publicar, ele compara os dois e propõe o SQL para deixar a produção **igual ao desenvolvimento**. Se o banco de desenvolvimento estiver atrasado, essa proposta tem `DROP TABLE` / `DROP COLUMN` e apagaria dados reais.
+
+- Antes de publicar, rode `npm run migrate` no Shell (o `npm run atualizar` já faz isso). Assim o banco de desenvolvimento fica com todas as tabelas do `src/schema.sql`.
+- Na tela de publicação, leia o SQL. **Se aparecer `DROP`, cancele** ("Cancel deployment…") e rode `npm run migrate` de novo.
+- **Nunca escolha "Copy your development database"**: ela troca os dados de produção pelos de desenvolvimento.
+- O app publicado cria sozinho o que faltar ao iniciar, então a publicação não precisa aplicar nada no banco de produção.
 
 
 ## Ajuda e suporte
