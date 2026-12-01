@@ -84,3 +84,16 @@ test('INLABS: normaliza aviso federal e municipal', () => {
 test('INLABS: sem credenciais avisa com erro claro', async () => {
   await assert.rejects(inlabs.entrar({}), /INLABS_EMAIL e INLABS_SENHA/);
 });
+
+test('INLABS: cobre a semana e não baixa de novo dias já lidos', async () => {
+  const pedidos = [];
+  const sessao = { baixar: async (dia, arq) => { pedidos.push(arq); return arq.endsWith('-DO3.zip') ? zip({ 'a.xml': PREGAO }) : null; } };
+  const fonte = { slug: 'dou', config: {} };
+  const lotes = [];
+  for await (const l of dou.fetchInlabs({ fonte, daysBack: 3, sessao, log: () => {} })) lotes.push(l);
+  assert.strictEqual(pedidos.length, 16); // 8 dias (hoje + 7) x edição normal e extra
+  assert.strictEqual(lotes.length, 8);
+  pedidos.length = 0;
+  for await (const l of dou.fetchInlabs({ fonte, daysBack: 3, sessao, log: () => {} })) void l;
+  assert.strictEqual(pedidos.length, 2); // só o dia de hoje
+});

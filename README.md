@@ -61,10 +61,11 @@ Em **Plataforma → Fontes**, o administrador da plataforma cadastra novas fonte
 // tipo "plataforma": identifica pelo domínio do link de origem dos registros do PNCP
 { "dominios": ["bll.org.br"] }
 
-// tipo "dou": seção do Diário Oficial da União lida pelo INLABS. "tipos" troca a lista padrão de tipos
+// tipo "dou": seção do Diário Oficial da União lida pelo INLABS. Cobre sempre os últimos "dias" (padrão 7)
+// e não baixa de novo dias já lidos. "tipos" troca a lista padrão de tipos
 // de matéria aceitos (aviso de licitação, dispensa, inexigibilidade, chamamento, credenciamento...);
 // "termos" aceita também matérias genéricas ("Aviso", "Edital") cujo título cite um dos termos
-{ "secao": "do3", "termos": ["aviso de licitação", "pregão eletrônico"] }
+{ "secao": "do3", "dias": 7, "termos": ["aviso de licitação", "pregão eletrônico"] }
 ```
 
 O botão **Testar** mostra os primeiros itens que a fonte retornaria, sem gravar nada. Para criar um **novo tipo** de conector (por exemplo, a API de um portal estadual), crie um arquivo em `src/sources/` seguindo o modelo de `pncp.js` e registre-o em `src/sources/index.js`.

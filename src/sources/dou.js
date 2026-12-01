@@ -9,6 +9,7 @@
  *
  * config: {
  *   "secao": "do3",
+ *   "dias": 7,                                                    // quantos dias para trás (padrão: a semana)
  *   "tipos": ["aviso de licitação", "aviso de dispensa", ...],   // tipos de matéria aceitos (início do nome)
  *   "termos": ["pregão eletrônico", ...]                          // também aceita matérias cujo título tenha um termo
  * }
@@ -173,15 +174,22 @@ function normalizeInlabs(m, slug) {
 
 const ymdTraco = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
-async function* fetchInlabs({ fonte, daysBack = 3, log = console.log, sessao }) {
+// Edições de dias anteriores já lidas nesta execução do servidor (não mudam mais; o dia de hoje
+// sempre é lido de novo, porque pode ganhar edição extra).
+const lidos = new Set();
+
+async function* fetchInlabs({ fonte, daysBack = 3, log = console.log, sessao, testar = false }) {
   const cfg = fonte.config || {};
   const secao = String(cfg.secao || 'do3').toUpperCase();
+  // Cobre sempre a semana inteira (config "dias", padrão 7), mesmo se SYNC_DAYS_BACK for menor.
+  const dias = testar ? daysBack : Math.max(daysBack, Number(cfg.dias) || 7);
   const s = sessao || (await inlabs.entrar());
-  const hoje = new Date();
-  for (let i = daysBack; i >= 0; i--) {
-    const dia = ymdTraco(addDays(hoje, -i));
+  const hoje = ymdTraco(new Date());
+  for (let i = dias; i >= 0; i--) {
+    const dia = ymdTraco(addDays(new Date(), -i));
     // Edição normal e extra (ex.: 2026-12-01-DO3.zip e 2026-12-01-DO3E.zip).
     for (const arq of [`${dia}-${secao}.zip`, `${dia}-${secao}E.zip`]) {
+      if (!testar && dia !== hoje && lidos.has(arq)) continue;
       let zip;
       try {
         zip = await s.baixar(dia, arq);
@@ -189,6 +197,7 @@ async function* fetchInlabs({ fonte, daysBack = 3, log = console.log, sessao }) 
         log(`  [${fonte.slug}] ${arq} falhou: ${e.message}`);
         continue;
       }
+      if (dia !== hoje) lidos.add(arq);
       if (!zip) continue;
       const lote = [];
       let total = 0;
