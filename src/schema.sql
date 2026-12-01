@@ -121,13 +121,15 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS is_platform_admin BOOLEAN NOT NULL DE
 --                       pelo domínio do link de origem. config: {"dominios": ["licitardigital.com.br"]}
 --         'dou'         Diário Oficial da União (seção 3), via INLABS (precisa de INLABS_EMAIL/INLABS_SENHA).
 --                       config: {"secao": "do3", "tipos": [...], "termos": ["pregão eletrônico", ...]}
+--         'doe'         Diário Oficial de um Estado (adaptador por UF em src/sources/estados/).
+--                       config: {"uf": "SP"}  (lê a seção de licitações do dia inteira)
 --         'web'         página HTML ou feed RSS/Atom (ex.: diário oficial estadual).
 --                       config: {"url": "...", "uf": "SP", "palavras": ["licitação", "pregão"]}
 CREATE TABLE IF NOT EXISTS fontes (
   id          SERIAL PRIMARY KEY,
   slug        TEXT NOT NULL UNIQUE,
   nome        TEXT NOT NULL,
-  tipo        TEXT NOT NULL CHECK (tipo IN ('pncp', 'comprasgov', 'plataforma', 'dou', 'web')),
+  tipo        TEXT NOT NULL CHECK (tipo IN ('pncp', 'comprasgov', 'plataforma', 'dou', 'doe', 'web')),
   config      JSONB NOT NULL DEFAULT '{}',
   ativo       BOOLEAN NOT NULL DEFAULT true,
   site        TEXT,
@@ -141,6 +143,14 @@ INSERT INTO fontes (slug, nome, tipo, config, site, ativo) VALUES
   ('licitacoese', 'Licitações-e (Banco do Brasil)', 'plataforma', '{"dominios": ["licitacoes-e.com.br", "licitacoes-e2.bb.com.br", "licitacoes-e.bb.com.br"]}', 'https://www.licitacoes-e.com.br', true),
   ('dou', 'Diário Oficial da União - Seção 3', 'dou',
      '{"termos": ["aviso de licitação", "pregão eletrônico", "concorrência eletrônica", "aviso de dispensa"]}', 'https://www.in.gov.br', true)
+ON CONFLICT (slug) DO NOTHING;
+
+-- Diários Oficiais dos Estados (começando por SP). Só amplia a regra de tipos e cadastra a fonte nova.
+ALTER TABLE fontes DROP CONSTRAINT IF EXISTS fontes_tipo_check;
+ALTER TABLE fontes ADD CONSTRAINT fontes_tipo_check CHECK (tipo IN ('pncp', 'comprasgov', 'plataforma', 'dou', 'doe', 'web'));
+INSERT INTO fontes (slug, nome, tipo, config, site, ativo) VALUES
+  ('doe-sp', 'Diário Oficial do Estado de São Paulo', 'doe',
+     '{"uf": "SP"}', 'https://doe.sp.gov.br', true)
 ON CONFLICT (slug) DO NOTHING;
 
 -- CNPJs que participam das licitações (uma empresa/grupo pode ter vários).

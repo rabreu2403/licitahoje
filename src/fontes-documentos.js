@@ -138,7 +138,7 @@ async function porPagina(url, { seguirEnderecos = false } = {}) {
   return { lista };
 }
 
-const ehDou = (l) => (l.fontes || []).some((f) => /^dou/.test(f)) || /in\.gov\.br/.test(l.link || '');
+const ehDou = (l) => (l.fontes || []).some((f) => /^do[ue]/.test(f)) || /in\.gov\.br|doe\.sp\.gov\.br/.test(l.link || '');
 const ehPncpUrl = (u) => /pncp\.gov\.br/.test(u || '');
 
 /** Encontra os arquivos da licitação conforme a fonte. Lança erro só quando nada pôde ser consultado. */

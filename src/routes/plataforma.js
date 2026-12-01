@@ -16,6 +16,7 @@ const slugify = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').
 const EXEMPLOS = {
   plataforma: '{\n  "dominios": ["exemplo.com.br"]\n}',
   dou: '{\n  "secao": "do3",\n  "termos": ["aviso de licitação", "pregão eletrônico"]\n}',
+  doe: '{\n  "uf": "SP"\n}',
   web: '{\n  "url": "https://www.exemplo.sp.gov.br/licitacoes/rss",\n  "uf": "SP",\n  "orgao": "Diário Oficial do Estado",\n  "palavras": ["licitação", "pregão", "edital"]\n}',
   pncp: '{}',
   comprasgov: '{}',
@@ -29,6 +30,7 @@ function lerFonte(body) {
   const nome = String(body.nome || '').trim();
   if (!nome || !tipo) return { erro: 'Informe nome e tipo.' };
   if (tipo === 'web' && !/^https?:\/\//.test(cfg.url || '')) return { erro: 'Para o tipo "web", informe "url" (http/https) na configuração.' };
+  if (tipo === 'doe' && !require('../sources/doe').ESTADOS[String(cfg.uf || '').toUpperCase()]) return { erro: `Para o tipo "doe", informe "uf" na configuração. Estados disponíveis: ${Object.keys(require('../sources/doe').ESTADOS).join(', ')}.` };
   if (tipo === 'plataforma' && !(Array.isArray(cfg.dominios) && cfg.dominios.length)) return { erro: 'Para o tipo "plataforma", informe "dominios" na configuração.' };
   return { nome, tipo, cfg, site: String(body.site || '').trim() || null };
 }
