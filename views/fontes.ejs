@@ -2,6 +2,20 @@
 <h1>Plataforma</h1>
 <%- include('partials/plataforma-nav') %>
 <p class="muted">Fontes de onde o robô coleta licitações. Valem para todas as empresas.</p>
+<% if (problemas.length) { %>
+<section class="card fonte-problemas">
+  <h2><span class="badge alerta">!</span> <%= problemas.length === 1 ? 'Uma fonte está com problema' : problemas.length + ' fontes estão com problema' %></h2>
+  <ul>
+  <% for (const p of problemas) { %>
+    <li><strong><%= p.nome %></strong>: <span class="<%= p.nivel === 'erro' ? 'perigo' : 'atencao' %>"><%= p.titulo %></span><% if (p.desde) { %> <small class="muted">(desde <%= dataHora(p.desde) %>)</small><% } %>
+      <br><small><%= resumo(p.detalhe, 240) %></small>
+      <br><small><strong>O que fazer:</strong> <%= p.dica %></small></li>
+  <% } %>
+  </ul>
+</section>
+<% } else { %>
+<p class="fonte-ok"><span class="tag ok">Todas as fontes ativas estão coletando normalmente</span></p>
+<% } %>
 <% if (previa) { %>
 <section class="card">
   <h2>Teste: <%= previa.fonte %></h2>
@@ -21,7 +35,7 @@
       <td><small><%= f.tipo === 'plataforma' ? 'via PNCP' : dataHora(f.ult_fim) %>
         <% if (f.ult_status) { %><br><span class="<%= f.ult_status === 'ok' ? 'ok' : 'perigo' %>"><%= f.ult_status %></span> · <%= f.ult_recebidos %> receb. / <%= f.ult_novos %> novos<% } %>
         <% if (f.ult_msg) { %><br><span class="perigo"><%= resumo(f.ult_msg, 120) %></span><% } %></small></td>
-      <td><%= f.ativo ? 'Ativa' : 'Desativada' %></td>
+      <td><%= f.ativo ? 'Ativa' : 'Desativada' %><% if (porSlug[f.slug]) { %><br><span class="tag <%= porSlug[f.slug].nivel === 'erro' ? 'danger' : 'warn' %>" title="<%= porSlug[f.slug].detalhe %>"><%= porSlug[f.slug].titulo %></span><% } %></td>
       <td class="acoes-tab">
         <a class="link" href="/plataforma/fontes/<%= f.id %>">Editar</a>
         <% if (f.tipo !== 'plataforma') { %><form method="post" action="/plataforma/fontes/<%= f.id %>/testar"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="link">Testar</button></form><% } %>

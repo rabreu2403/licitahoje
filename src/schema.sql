@@ -103,6 +103,8 @@ CREATE TABLE IF NOT EXISTS sync_runs (
   novos        INTEGER NOT NULL DEFAULT 0,
   mensagem     TEXT
 );
+-- Usado pelo aviso de fonte com problema (src/saude-fontes.js), que lê as últimas coletas de cada fonte.
+CREATE INDEX IF NOT EXISTS sync_runs_fonte_idx ON sync_runs (fonte, id DESC);
 
 -- Sessões (connect-pg-simple)
 CREATE TABLE IF NOT EXISTS "session" (

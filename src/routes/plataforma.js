@@ -43,7 +43,9 @@ router.get('/plataforma/fontes', async (req, res, next) => {
         FROM fontes f
         LEFT JOIN LATERAL (SELECT * FROM sync_runs s WHERE s.fonte = f.slug ORDER BY s.id DESC LIMIT 1) r ON true
        ORDER BY f.id`);
-    res.render('fontes', { fontes, TIPOS, EXEMPLOS, editar: null, previa: req.session.previa || null });
+    const problemas = await require('../saude-fontes').problemas({ fresco: true });
+    const porSlug = Object.fromEntries(problemas.map((p) => [p.slug, p]));
+    res.render('fontes', { fontes, TIPOS, EXEMPLOS, editar: null, previa: req.session.previa || null, problemas, porSlug });
     delete req.session.previa;
   } catch (e) { next(e); }
 });
