@@ -116,3 +116,24 @@ test('DOC-SP: normaliza um aviso de abertura', () => {
   assert.strictEqual(n.data_publicacao.toISOString().slice(0, 10), '2026-12-01');
   assert.strictEqual(require('../src/plataformas').detectar(n), 'Compras.gov.br');
 });
+
+test('DOC-SP: dia sem edição (HTTP 500 vazio) não derruba a coleta', async () => {
+  const http = require('../src/sources/http');
+  const orig = http.getText;
+  const chamadas = [];
+  http.getText = async (url) => {
+    chamadas.push(url);
+    if (url.includes('30%2F11')) return '{"edicao":[{"veiculo":"Neg&oacute;cios","serie":"Abertura (NP)","documento":"1","conteudo":"<strong>Objeto:</strong>Teste"}]};';
+    throw new Error('HTTP 500');
+  };
+  delete require.cache[require.resolve('../src/sources/municipios/sao-paulo')];
+  const sp = require('../src/sources/municipios/sao-paulo');
+  const logs = [];
+  const lotes = [];
+  for await (const l of sp.publicacoes({ de: new Date('2026-11-29T12:00:00'), ate: new Date('2026-12-02T12:00:00'), log: (m) => logs.push(m) })) lotes.push(l);
+  http.getText = orig;
+  delete require.cache[require.resolve('../src/sources/municipios/sao-paulo')];
+  assert.equal(chamadas.length, 4);
+  assert.ok(logs.some((m) => /sem edição/.test(m)));
+  assert.ok(!logs.some((m) => /falhou/.test(m)));
+});

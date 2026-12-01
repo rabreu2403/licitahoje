@@ -67,15 +67,31 @@ function paraItem(m) {
 
 async function* publicacoes({ de, ate, cfg = {}, log = () => {} }) {
   const site = cfg.site || SITE;
+  let lidos = 0;
+  let falhas = 0;
   for (let dia = new Date(de); dia <= ate; dia = addDays(dia, 1)) {
     const url = `${site}/md_epubli_controlador.php?acao=edicao_download&dta=${encodeURIComponent(dataBr(dia))}&formato=json`;
-    const materias = parseEdicao(await getText(url, { timeoutMs: 180000, retries: 2 }));
+    let texto;
+    try {
+      texto = await getText(url, { timeoutMs: 180000, retries: 2 });
+    } catch (e) {
+      // Dia sem edição (domingo, sábado, feriado ou o dia seguinte ainda não publicado): o site responde
+      // HTTP 500 com corpo vazio (conferido no navegador em 01/12/2026). Não é falha da fonte.
+      if (/^HTTP 500\b/.test(e.message)) { log(`  ${dataBr(dia)}: sem edição`); continue; }
+      falhas++;
+      log(`  ${dataBr(dia)}: falhou (${e.message})`);
+      continue;
+    }
+    lidos++;
+    const materias = parseEdicao(texto);
     if (!materias.length) continue; // sem edição (fim de semana/feriado)
     const avisos = materias.filter(ehAbertura).map(paraItem);
     log(`  ${dataBr(dia)}: ${materias.length} matérias, ${avisos.length} avisos de abertura`);
     if (avisos.length) yield avisos;
     await sleep(500);
   }
+  // Só é erro da fonte se nenhum dia pôde ser lido por falha de acesso.
+  if (falhas && !lidos) throw new Error(`nenhuma edição pôde ser baixada (${falhas} dia(s) com falha)`);
 }
 
 module.exports = {
