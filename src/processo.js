@@ -59,6 +59,15 @@ const CHECKLIST_PADRAO = {
 };
 
 const numero = (etapa) => Number(etapa) + 1;
+
+// Etapa a destacar no card do acompanhamento: a primeira em andamento; se nenhuma, a próxima não iniciada.
+// Fluxo nunca aberto (sem etapas gravadas) = Análise Inicial não iniciada; tudo resolvido = null.
+function etapaAtual({ etapa_andamento: andamento, etapa_pendente: pendente, total_etapas: total }) {
+  const fazendo = andamento !== null && andamento !== undefined;
+  const e = fazendo ? Number(andamento) : (pendente !== null && pendente !== undefined ? Number(pendente) : (total ? null : 0));
+  if (e === null || !ETAPAS[e]) return null;
+  return { etapa: e, numero: numero(e), nome: ETAPAS[e].curto, status: fazendo ? 'andamento' : 'pendente', texto: fazendo ? 'em andamento' : 'próxima, não iniciada' };
+}
 const PRIMEIRA = 0;
 const ULTIMA = 6;
 // Lê o número da etapa da URL/formulário; inválido = primeira etapa.
@@ -116,4 +125,4 @@ function progresso(etapas) {
 }
 
 module.exports = { ETAPAS, STATUS_ETAPA, SITUACAO_ITEM, STATUS_QUEST, STATUS_CONT, TIPOS_CONT, CHECKLIST_PADRAO, garantirFluxo, progresso,
-  numero, etapaValida, sincronizarAnalise, PRIMEIRA, ULTIMA };
+  numero, etapaAtual, etapaValida, sincronizarAnalise, PRIMEIRA, ULTIMA };
