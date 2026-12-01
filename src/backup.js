@@ -6,7 +6,7 @@
  */
 const fs = require('fs');
 const path = require('path');
-const { spawnSync } = require('child_process');
+const { spawnSync, execFile } = require('child_process');
 
 const PASTA = path.join(__dirname, '..', 'backups');
 
@@ -47,4 +47,31 @@ function fazer({ motivo = 'manual', databaseUrl = process.env.DATABASE_URL, mant
   return { ok: true, arquivo, bytes: fs.statSync(arquivo).size };
 }
 
-module.exports = { fazer, listar, PASTA };
+/**
+ * Igual a fazer(), mas sem travar o Node: usado ao iniciar o app, para o servidor continuar respondendo
+ * (o healthcheck do Replit derruba o app se a porta não responder em alguns minutos).
+ */
+function fazerAsync({ motivo = 'manual', databaseUrl = process.env.DATABASE_URL, manter } = {}) {
+  manter = Number(manter || process.env.BACKUPS_MANTER) || 5;
+  if (!databaseUrl) return Promise.resolve({ ok: false, erro: 'DATABASE_URL não definido' });
+  try { fs.mkdirSync(PASTA, { recursive: true }); } catch (e) { return Promise.resolve({ ok: false, erro: e.message }); }
+  const nome = `licitaok-${carimbo()}-${String(motivo).replace(/[^a-z0-9-]+/gi, '-').slice(0, 40)}.dump`;
+  const arquivo = path.join(PASTA, nome);
+  return new Promise((resolve) => {
+    execFile('pg_dump', ['--format=custom', '--no-owner', '--no-privileges', `--file=${arquivo}`, `--dbname=${databaseUrl}`],
+      { encoding: 'utf8', timeout: 15 * 60 * 1000, maxBuffer: 10 * 1024 * 1024 }, (err, _out, stderr) => {
+        if (err) {
+          try { fs.unlinkSync(arquivo); } catch (_) { /* ignora */ }
+          const erro = err.code === 'ENOENT' ? 'pg_dump não encontrado' : (String(stderr || '').trim().split('\n').pop() || err.message);
+          return resolve({ ok: false, erro });
+        }
+        try {
+          const bytes = fs.statSync(arquivo).size;
+          limparAntigos(manter);
+          resolve({ ok: true, arquivo, bytes });
+        } catch (e) { resolve({ ok: false, erro: e.message }); }
+      });
+  });
+}
+
+module.exports = { fazer, fazerAsync, listar, PASTA };
