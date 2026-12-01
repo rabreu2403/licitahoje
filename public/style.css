@@ -519,3 +519,6 @@ body.tela-dividida { display: grid; grid-template-columns: 1fr 1fr; min-height: 
 .vai-para-lista input { width: auto; margin-top: .2rem; }
 .vai-para-novo { display: grid; grid-template-columns: 1fr 1.3fr; gap: .5rem; margin-bottom: .4rem; }
 @media (max-width: 600px) { .vai-para-novo { grid-template-columns: 1fr; } }
+.etapa-atual { margin: .5rem 0 0; }
+.etapa-atual a.tag { text-decoration: none; }
+.etapa-atual a.tag:hover { filter: brightness(.96); }

@@ -317,3 +317,13 @@ test('Compras.gov.br: modalidade gravada com o código do PNCP (Dispensa não vi
   assert.equal(normalize({ idCompra: 3, codigoModalidade: 5, modalidadeNome: 'Pregão - Eletrônico' }).modalidade_id, 6);
   assert.equal(normalize({ idCompra: 4, codigoModalidade: 6 }).modalidade_id, null);
 });
+
+test('etapaAtual: em andamento tem prioridade, depois a próxima pendente', () => {
+  const { etapaAtual } = require('../src/processo');
+  assert.deepStrictEqual(etapaAtual({ etapa_andamento: 2, etapa_pendente: 0, total_etapas: 7 }).numero, 3);
+  assert.strictEqual(etapaAtual({ etapa_andamento: 2, etapa_pendente: 0, total_etapas: 7 }).status, 'andamento');
+  const p = etapaAtual({ etapa_andamento: null, etapa_pendente: 0, total_etapas: 7 });
+  assert.strictEqual(p.nome, 'Análise Inicial'); assert.strictEqual(p.status, 'pendente');
+  assert.strictEqual(etapaAtual({ etapa_andamento: null, etapa_pendente: null, total_etapas: null }).numero, 1);
+  assert.strictEqual(etapaAtual({ etapa_andamento: null, etapa_pendente: null, total_etapas: 7 }), null);
+});

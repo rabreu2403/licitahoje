@@ -244,15 +244,16 @@ router.get('/favoritos', requireLogin, async (req, res, next) => {
               l.valor_estimado, l.data_encerramento, l.modalidade,
               (SELECT count(*) FILTER (WHERE e.status = 'concluida') FROM processo_etapas e WHERE e.company_id = f.company_id AND e.licitacao_id = l.id)::int AS feitas,
               (SELECT nullif(count(*) FILTER (WHERE e.status <> 'nao_aplica'), 0) FROM processo_etapas e WHERE e.company_id = f.company_id AND e.licitacao_id = l.id)::int AS total_etapas,
-              (SELECT min(e.etapa) FILTER (WHERE e.status IN ('pendente', 'andamento')) FROM processo_etapas e WHERE e.company_id = f.company_id AND e.licitacao_id = l.id) AS prox_etapa
+              (SELECT min(e.etapa) FILTER (WHERE e.status = 'andamento') FROM processo_etapas e WHERE e.company_id = f.company_id AND e.licitacao_id = l.id) AS etapa_andamento,
+              (SELECT min(e.etapa) FILTER (WHERE e.status = 'pendente') FROM processo_etapas e WHERE e.company_id = f.company_id AND e.licitacao_id = l.id) AS etapa_pendente
          FROM favoritos f JOIN licitacoes l ON l.id = f.licitacao_id LEFT JOIN users u ON u.id = f.created_by
          LEFT JOIN empresa_cnpjs ec ON ec.id = f.cnpj_id
         WHERE f.company_id = $1 ${status ? 'AND f.status = $2' : ''}
         ORDER BY l.data_encerramento ASC NULLS LAST`, values);
-    const { ETAPAS } = require('../processo');
+    const { etapaAtual } = require('../processo');
     for (const r of rows) {
       r.pct = r.total_etapas ? Math.round((r.feitas / r.total_etapas) * 100) : 0;
-      r.proxima = r.prox_etapa ? ETAPAS[r.prox_etapa].nome : null;
+      r.atual = etapaAtual(r);
     }
     res.render('favoritos', { itens: rows, STATUS, status, formatarCnpj: perfil.formatarCnpj });
   } catch (e) { next(e); }
