@@ -324,7 +324,8 @@ router.post('/filtros/:id/excluir', requireLogin, async (req, res, next) => {
 });
 
 // ---------------------------------------------------------------------------------------------
-// "A ser verificado": palavra especial localizada, mas sem produto/serviço confirmado.
+// "A ser verificado": palavra especial ou item sugerido do Catálogo Inteligente localizado, mas sem
+// produto/serviço confirmado.
 // ---------------------------------------------------------------------------------------------
 router.get('/a-verificar', requireLogin, async (req, res, next) => {
   try {
@@ -332,10 +333,12 @@ router.get('/a-verificar', requireLogin, async (req, res, next) => {
     const { rows: itens } = await db.query(
       `SELECT l.id, l.objeto, l.modalidade, l.orgao_nome, l.unidade_nome, l.uf, l.municipio, l.valor_estimado,
               l.data_publicacao, l.data_encerramento,
-              array_agg(DISTINCT p.esp) AS palavras, array_agg(DISTINCT coalesce(e.razao_social, e.cnpj)) AS cnpjs,
+              array_remove(array_agg(DISTINCT p.esp), NULL) AS palavras, array_agg(DISTINCT coalesce(e.razao_social, e.cnpj)) AS cnpjs,
+              array_remove(array_agg(DISTINCT k.item), NULL) AS catalogo,
               max(f.status) AS fav_status
          FROM aderencias a JOIN licitacoes l ON l.id = a.licitacao_id JOIN empresa_cnpjs e ON e.id = a.cnpj_id
-         CROSS JOIN LATERAL unnest(a.especiais) AS p(esp)
+         LEFT JOIN LATERAL unnest(a.especiais) AS p(esp) ON true
+         LEFT JOIN LATERAL unnest(a.catalogo) AS k(item) ON true
          LEFT JOIN favoritos f ON f.licitacao_id = l.id AND f.company_id = a.company_id
         WHERE a.company_id = $1 AND a.verificar AND ${modalidadesDoPerfilSql('$1')}
           AND NOT EXISTS (SELECT 1 FROM aderencias b WHERE b.licitacao_id = l.id AND b.company_id = a.company_id AND b.nota >= 3)

@@ -624,3 +624,30 @@ INSERT INTO processo_etapas (company_id, licitacao_id, etapa, status)
               THEN 'andamento' ELSE 'pendente' END
     FROM processo_etapas e
   ON CONFLICT DO NOTHING;
+
+-- Catálogo Inteligente (etapa 1): itens concretos de produtos/serviços de cada CNPJ, gerados pela IA
+-- a partir dos CNAEs, do perfil e do site da empresa. Item "sugerido" só manda o edital para "A verificar";
+-- item "confirmado" conta como produto/serviço confirmado (nota 4/5); "recusado" não volta a ser sugerido.
+CREATE TABLE IF NOT EXISTS catalogo_itens (
+  id            SERIAL PRIMARY KEY,
+  company_id    INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  cnpj_id       INTEGER NOT NULL REFERENCES empresa_cnpjs(id) ON DELETE CASCADE,
+  nome          TEXT NOT NULL,
+  tipo          TEXT NOT NULL DEFAULT 'servico' CHECK (tipo IN ('produto', 'servico')),
+  sinonimos     TEXT[] NOT NULL DEFAULT '{}',
+  categorias    JSONB NOT NULL DEFAULT '[]',
+  origem        TEXT NOT NULL DEFAULT 'cnae',   -- cnae | site | manual
+  evidencia     TEXT,
+  status        TEXT NOT NULL DEFAULT 'sugerido' CHECK (status IN ('sugerido', 'confirmado', 'recusado')),
+  criado_em     TIMESTAMPTZ NOT NULL DEFAULT now(),
+  decidido_por  INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  decidido_em   TIMESTAMPTZ
+);
+CREATE UNIQUE INDEX IF NOT EXISTS catalogo_itens_nome ON catalogo_itens (cnpj_id, lower(nome));
+CREATE INDEX IF NOT EXISTS catalogo_itens_company ON catalogo_itens (company_id, status);
+ALTER TABLE empresa_cnpjs ADD COLUMN IF NOT EXISTS catalogo_gerado_em TIMESTAMPTZ;
+ALTER TABLE empresa_cnpjs ADD COLUMN IF NOT EXISTS catalogo_gerando_desde TIMESTAMPTZ;
+ALTER TABLE empresa_cnpjs ADD COLUMN IF NOT EXISTS catalogo_erro TEXT;
+ALTER TABLE empresa_cnpjs ADD COLUMN IF NOT EXISTS catalogo_resumo TEXT;
+-- Itens sugeridos do catálogo encontrados no edital (motivo do "A verificar").
+ALTER TABLE aderencias ADD COLUMN IF NOT EXISTS catalogo TEXT[] NOT NULL DEFAULT '{}';
