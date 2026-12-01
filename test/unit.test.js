@@ -294,3 +294,13 @@ test('compatíveis e alertas respeitam as modalidades do perfil do licitante', (
   assert.match(sql, /cardinality\(cm\.licitante_modalidades\) > 0/); // perfil vazio = todas
   assert.match(sql, /l\.modalidade_id IS NULL OR/); // sem modalidade identificada continua
 });
+
+test('assinatura do perfil muda quando a lista de palavras genéricas ou o perfil mudam (força recálculo)', () => {
+  const { assinatura } = require('../src/aderencia');
+  const base = { palavras: ['suporte técnico', 'tecnologia da informação'], excluir: [], ufs: ['SP'], genericas: new Set(), rejeitados: [], especiais: [], combinacoes: [], licitante: { classificacoes: [], esferas: [], administracoes: [] } };
+  const a = assinatura(base);
+  assert.strictEqual(a, assinatura({ ...base, palavras: ['tecnologia da informação', 'suporte técnico'] }));
+  assert.notStrictEqual(a, assinatura({ ...base, genericas: new Set(['tecnologia']) }));
+  assert.notStrictEqual(a, assinatura({ ...base, ufs: ['SP', 'RJ'] }));
+  assert.notStrictEqual(a, assinatura({ ...base, licitante: { classificacoes: ['Autarquia'], esferas: [], administracoes: [] } }));
+});
