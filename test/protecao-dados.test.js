@@ -40,7 +40,12 @@ test('"npm run atualizar" faz backup antes e só mexe no código (não toca banc
   const { scripts } = JSON.parse(ler('package.json'));
   const a = scripts.atualizar;
   assert.match(a, /^node scripts\/backup\.js\b/, 'o backup deve ser o primeiro passo');
-  assert.doesNotMatch(a, /git\s+clean|\brm\s|psql|seed|migrate|dropdb|DROP|TRUNCATE|DELETE|\.env/i);
+  assert.doesNotMatch(a, /git\s+clean|\brm\s|psql|seed|dropdb|DROP|TRUNCATE|DELETE|\.env/i);
+  // No fim, só a migração do próprio app (que apenas cria o que falta, checada por exigirSeguro), para o banco
+  // de desenvolvimento não ficar atrás da produção: senão o Publish do Replit propõe DROP das tabelas novas.
+  assert.match(a, /&& npm run migrate$/, 'o último passo deve ser a migração segura do app');
+  assert.equal((a.match(/migrate/g) || []).length, 1);
+  assert.equal(scripts.migrate, 'node scripts/migrate.js');
   // Nenhum script do npm pode rodar o seed de demonstração ou apagar coisas sem ser chamado de propósito.
   for (const [nome, cmd] of Object.entries(scripts)) {
     if (nome === 'seed:demo') continue;
