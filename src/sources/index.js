@@ -15,14 +15,16 @@ const pncp = require('./pncp');
 const comprasgov = require('./comprasgov');
 const dou = require('./dou');
 const web = require('./web');
+const doe = require('./doe');
 
-const CONECTORES = { pncp, comprasgov, dou, web };
+const CONECTORES = { pncp, comprasgov, dou, doe, web };
 
 const TIPOS = {
   pncp: 'API do PNCP',
   comprasgov: 'API Compras.gov.br',
   plataforma: 'Plataforma (identificada pelo link de origem no PNCP)',
   dou: 'Diário Oficial da União (busca)',
+  doe: 'Diário Oficial do Estado (SP; outros estados em breve)',
   web: 'Página web ou feed RSS (ex.: diário estadual)',
 };
 
