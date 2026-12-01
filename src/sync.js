@@ -6,6 +6,7 @@ const aderencia = require('./aderencia');
 const alertas = require('./alertas');
 const plataformas = require('./plataformas');
 const saude = require('./saude-fontes');
+const diarios = require('./diarios');
 
 const COLS = [
   'numero_controle_pncp', 'numero', 'processo', 'objeto', 'informacao_complementar', 'modalidade_id', 'modalidade',
@@ -87,7 +88,9 @@ async function runSync({ sources, log = console.log } = {}) {
         for await (const batch of it) {
           const itens = batch.map((x) => tag({ ...x, fontes: [fonte.slug] }));
           recebidos += itens.length;
-          novos += await upsertBatch(itens);
+          // Diário Oficial: o aviso não vira licitação própria (duplicaria o edital da fonte original, que tem os
+          // documentos); fica em avisos_diario para localizar o edital e apontar plataformas não mapeadas.
+          novos += diarios.ehDiario(fonte) ? await diarios.guardar(itens, fonte.slug) : await upsertBatch(itens);
           await db.query('UPDATE sync_runs SET recebidos=$2, novos=$3 WHERE id=$1', [run.id, recebidos, novos]);
         }
         await db.query("UPDATE sync_runs SET status='ok', finished_at=now(), recebidos=$2, novos=$3, mensagem=$4 WHERE id=$1",
@@ -101,6 +104,8 @@ async function runSync({ sources, log = console.log } = {}) {
       resumo[fonte.slug] = { recebidos, novos };
     }
     saude.limpar();
+    // Liga os avisos dos diários às licitações das fontes mapeadas (e completa a plataforma da disputa).
+    resumo.diarios = await diarios.casarPendentes({ log }).catch((e) => { log(`[diarios] ${e.message}`); return null; });
     // Depois da coleta: calcula a aderência dos editais novos para cada CNPJ e envia os alertas de WhatsApp.
     try {
       resumo.licitantes = await require('./licitante').enriquecer({ log }).catch((e) => { log(`[licitante] ${e.message}`); return null; });

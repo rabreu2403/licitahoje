@@ -1,0 +1,220 @@
+'use strict';
+/**
+ * Avisos de licitação publicados nos Diários Oficiais (DOU, DOE-SP, Diário da Cidade de SP...).
+ *
+ * Regra do Roberto (2026-12-01): o aviso do diário NÃO vira licitação própria. Ele duplica o edital que
+ * já vem das fontes mapeadas (PNCP, Compras.gov.br...) e não traz os documentos (termo de referência etc.).
+ * Por isso os avisos ficam na tabela avisos_diario e servem para:
+ *  1. localizar o edital na fonte original (licitacao_id) e completar a plataforma da disputa;
+ *  2. quando nenhuma fonte mapeada tem o edital, apontar ao administrador da plataforma
+ *     (Plataforma > Fontes) a plataforma/fonte que ainda não coletamos.
+ */
+const db = require('./db');
+const { sem } = require('./sources/text');
+const { raiz, prefixQuery } = require('./aderencia');
+const plataformas = require('./plataformas');
+
+// Tipos de fonte que são Diários Oficiais.
+const TIPOS = ['dou', 'doe'];
+const ehDiario = (fonte) => TIPOS.includes(fonte && fonte.tipo);
+
+const COLS = ['fonte', 'numero', 'processo', 'objeto', 'modalidade', 'orgao_nome', 'unidade_nome', 'esfera', 'uf', 'municipio',
+  'valor_estimado', 'data_publicacao', 'link', 'link_origem', 'plataforma', 'raw'];
+
+const UPSERT_SQL = `
+  INSERT INTO avisos_diario (chave, ${COLS.join(', ')})
+  VALUES ($1, ${COLS.map((_, i) => `$${i + 2}`).join(', ')})
+  ON CONFLICT (chave) DO UPDATE SET
+    ${COLS.map((c) => `${c} = COALESCE(EXCLUDED.${c}, avisos_diario.${c})`).join(',\n    ')},
+    updated_at = now()
+  RETURNING (xmax = 0) AS inserted`;
+
+/** Grava os avisos de um lote do diário. Devolve quantos são novos. */
+async function guardar(items, fonteSlug) {
+  let novos = 0;
+  await db.tx(async (client) => {
+    for (const it of items) {
+      if (!it || !it.chave) continue;
+      const aviso = { ...it, fonte: fonteSlug, plataforma: it.plataforma || plataformas.detectar(it) };
+      const vals = COLS.map((c) => (c === 'raw' ? JSON.stringify(aviso.raw ?? null) : aviso[c] ?? null));
+      const { rows } = await client.query(UPSERT_SQL, [aviso.chave, ...vals]);
+      if (rows[0] && rows[0].inserted) novos++;
+    }
+  });
+  return novos;
+}
+
+// ------------------------------------------------------------------------------------------------
+// Casamento aviso -> licitação de fonte mapeada
+// ------------------------------------------------------------------------------------------------
+
+// Palavras que aparecem em quase todo aviso e não ajudam a distinguir um edital de outro.
+const GENERICAS = new Set(['aviso', 'licitacao', 'pregao', 'eletronico', 'presencial', 'abertura', 'objeto', 'edital', 'contratacao',
+  'empresa', 'servico', 'prestacao', 'especializada', 'especializado', 'fornecimento', 'aquisicao', 'processo', 'numero', 'concorrencia',
+  'dispensa', 'publica', 'publico', 'sessao', 'data', 'hora', 'horas', 'local', 'endereco', 'site', 'www', 'http', 'https', 'gov',
+  'disponivel', 'retirada', 'propostas', 'proposta', 'recebimento', 'uasg', 'registro', 'preco', 'precos', 'eventual', 'futura',
+  'conforme', 'especificacoes', 'termo', 'referencia', 'anexo', 'demais', 'informacoes', 'portal', 'compras', 'governo', 'federal',
+  'estado', 'municipio', 'paulo', 'sao', 'secretaria', 'ministerio', 'departamento', 'diretoria', 'coordenadoria', 'nacional']);
+
+function palavras(texto) {
+  return new Set(sem(texto).split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !/^\d+$/.test(w)).map(raiz).filter((w) => !GENERICAS.has(w)));
+}
+
+// Proporção das palavras do texto menor que aparecem no maior (0..1).
+function sobreposicao(a, b) {
+  const [p, g] = a.size <= b.size ? [a, b] : [b, a];
+  if (p.size < 3) return 0;
+  let n = 0;
+  for (const x of p) if (g.has(x)) n++;
+  return n / p.size;
+}
+
+const digitos = (s) => String(s || '').replace(/\D/g, '');
+
+/** "Pregão Eletrônico nº 090012/2026" -> { n: '90012', ano: '2026' } */
+function numeroAno(s) {
+  const m = String(s || '').match(/(\d{1,7})\s*\/\s*(20\d{2})(?!\d)/);
+  return m ? { n: m[1].replace(/^0+(?=\d)/, ''), ano: m[2] } : null;
+}
+
+/**
+ * Nota de 0 a 1 de que o aviso e a licitação candidata são o mesmo edital.
+ * - mesmo número de processo (8+ dígitos): certeza;
+ * - mesmo número/ano do edital + órgão ou objeto parecidos;
+ * - objeto e órgão bem parecidos.
+ */
+function comparar(aviso, l) {
+  const pa = digitos(aviso.processo);
+  if (pa.length >= 8 && pa === digitos(l.processo)) return 1;
+  const orgA = palavras(`${aviso.orgao_nome || ''} ${aviso.unidade_nome || ''}`);
+  const orgL = palavras(`${l.orgao_nome || ''} ${l.unidade_nome || ''}`);
+  const org = orgA.size && orgL.size ? Math.max(sobreposicao(orgA, orgL), [...orgA].some((w) => orgL.has(w)) ? 0.34 : 0) : 0;
+  const obj = sobreposicao(palavras(aviso.objeto), palavras(l.objeto));
+  const na = numeroAno(aviso.numero) || numeroAno(aviso.objeto);
+  const nl = numeroAno(l.numero);
+  if (na && nl && na.n === nl.n && na.ano === nl.ano) {
+    if (org >= 0.3 || obj >= 0.3) return 0.95;
+    return 0.5; // mesmo número, mas nada mais bate: pode ser outro órgão
+  }
+  if (obj >= 0.6 && org >= 0.3) return 0.6 + obj * 0.3;
+  return Math.min(0.5, obj * 0.5 + org * 0.2);
+}
+const LIMITE = 0.75;
+
+// Fontes que não são editais "de verdade": diários e marcações de plataforma.
+async function slugsAuxiliares() {
+  const { rows } = await db.query("SELECT slug FROM fontes WHERE tipo IN ('dou', 'doe', 'plataforma')");
+  return rows.map((r) => r.slug);
+}
+
+/** Procura a licitação de uma fonte mapeada que corresponde ao aviso. Devolve { id, nota } ou null. */
+async function procurar(aviso, auxiliares) {
+  const values = [auxiliares];
+  const add = (v) => { values.push(v); return `$${values.length}`; };
+  const conds = [];
+  const proc = digitos(aviso.processo);
+  if (proc.length >= 8) conds.push(`regexp_replace(coalesce(l.processo, ''), '\\D', '', 'g') = ${add(proc)}`);
+  const na = numeroAno(aviso.numero) || numeroAno(aviso.objeto);
+  if (na) conds.push(`l.numero ~ ${add(`(^|[^0-9])0*${na.n}\\s*/\\s*${na.ano}([^0-9]|$)`)}`);
+  const termos = [...palavras(aviso.objeto)].filter((w) => w.length >= 4).sort((a, b) => b.length - a.length).slice(0, 4);
+  const q = termos.length >= 3 ? prefixQuery(termos, '&') : '';
+  if (q) conds.push(`l.busca_simples @@ to_tsquery('simple', ${add(q)})`);
+  if (!conds.length) return null;
+  const extra = [];
+  if (aviso.uf) extra.push(`(l.uf IS NULL OR l.uf = ${add(aviso.uf)})`);
+  if (aviso.data_publicacao) {
+    const d = add(aviso.data_publicacao);
+    extra.push(`(l.data_publicacao IS NULL OR l.data_publicacao BETWEEN ${d}::timestamptz - interval '60 days' AND ${d}::timestamptz + interval '30 days')`);
+  }
+  const { rows } = await db.query(
+    `SELECT l.id, l.numero, l.processo, l.objeto, l.orgao_nome, l.unidade_nome, l.uf
+       FROM licitacoes l
+      WHERE NOT l.oculta AND EXISTS (SELECT 1 FROM unnest(l.fontes) s WHERE NOT (s = ANY($1::text[])))
+        ${extra.map((c) => `AND ${c}`).join(' ')}
+        AND (${conds.join(' OR ')})
+      ORDER BY l.data_publicacao DESC NULLS LAST LIMIT 200`, values);
+  let melhor = null;
+  for (const l of rows) {
+    const nota = comparar(aviso, l);
+    if (nota >= LIMITE && (!melhor || nota > melhor.nota)) melhor = { id: l.id, nota };
+  }
+  return melhor;
+}
+
+/**
+ * Tenta casar os avisos ainda sem licitação: os nunca tentados e, de 12 em 12 horas, os dos últimos `dias`
+ * (o edital pode chegar ao PNCP depois do diário). Ao casar, completa a plataforma da licitação.
+ */
+async function casarPendentes({ dias = 30, limite = 3000, log = () => {} } = {}) {
+  const auxiliares = await slugsAuxiliares();
+  const { rows } = await db.query(
+    `SELECT * FROM avisos_diario
+      WHERE licitacao_id IS NULL
+        AND (tentativa_em IS NULL OR (tentativa_em < now() - interval '12 hours'
+             AND coalesce(data_publicacao, created_at) > now() - make_interval(days => $1)))
+      ORDER BY id DESC LIMIT $2`, [dias, limite]);
+  let casados = 0;
+  for (const a of rows) {
+    let achou = null;
+    try { achou = await procurar(a, auxiliares); } catch (e) { log(`[diarios] aviso ${a.id}: ${e.message}`); }
+    if (achou) {
+      casados++;
+      await db.query('UPDATE avisos_diario SET licitacao_id = $2, casado_em = now(), tentativa_em = now() WHERE id = $1', [a.id, achou.id]);
+      if (a.plataforma) await db.query('UPDATE licitacoes SET plataforma = $2 WHERE id = $1 AND plataforma IS NULL', [achou.id, a.plataforma]);
+    } else {
+      await db.query('UPDATE avisos_diario SET tentativa_em = now() WHERE id = $1', [a.id]);
+    }
+  }
+  if (rows.length) log(`[diarios] ${rows.length} aviso(s) conferido(s), ${casados} localizado(s) nas fontes mapeadas`);
+  return { conferidos: rows.length, casados };
+}
+
+// ------------------------------------------------------------------------------------------------
+// Para o administrador: plataformas dos avisos sem edital nas fontes mapeadas
+// ------------------------------------------------------------------------------------------------
+
+// A plataforma já tem fonte cadastrada? Compras.gov.br vem pelo PNCP/Compras.gov.br; as demais, por uma fonte
+// do tipo 'plataforma' ou 'web' com o nome dela.
+function fonteDaPlataforma(nome, fontes) {
+  const n = sem(nome || '');
+  if (!n) return null;
+  const ativas = fontes.filter((f) => f.ativo && !TIPOS.includes(f.tipo));
+  if (/compras\.gov/.test(n)) return ativas.find((f) => ['comprasgov', 'pncp'].includes(f.tipo)) || null;
+  const chave = n.replace(/\(.*?\)/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+  return ativas.find((f) => {
+    const fn = sem(f.nome || '').replace(/[^a-z0-9]+/g, ' ');
+    return fn.includes(chave) || chave.includes(fn.trim());
+  }) || null;
+}
+
+/** Avisos (publicados há 2+ dias, últimos `dias`) que nenhuma fonte mapeada trouxe, agrupados por plataforma. */
+async function naoLocalizados({ dias = 60 } = {}) {
+  const { rows } = await db.query(
+    `SELECT coalesce(a.plataforma, '') AS plataforma, count(*)::int AS avisos, max(a.data_publicacao) AS ultimo,
+            (array_agg(json_build_object('objeto', left(a.objeto, 220), 'orgao', a.orgao_nome, 'uf', a.uf, 'link', coalesce(a.link, a.link_origem),
+                                         'fonte', a.fonte, 'data', a.data_publicacao) ORDER BY a.data_publicacao DESC NULLS LAST))[1:3] AS exemplos
+       FROM avisos_diario a
+      WHERE a.licitacao_id IS NULL
+        AND coalesce(a.data_publicacao, a.created_at) BETWEEN now() - make_interval(days => $1) AND now() - interval '2 days'
+      GROUP BY 1 ORDER BY 2 DESC`, [dias]);
+  const { rows: fontes } = await db.query('SELECT slug, nome, tipo, ativo FROM fontes');
+  const { rows: [tot] } = await db.query(
+    `SELECT count(*)::int AS total, count(licitacao_id)::int AS localizados FROM avisos_diario
+      WHERE coalesce(data_publicacao, created_at) > now() - make_interval(days => $1)`, [dias]);
+  const grupos = rows.map((r) => {
+    const f = r.plataforma ? fonteDaPlataforma(r.plataforma, fontes) : null;
+    return { ...r, fonte: f ? f.nome : null };
+  });
+  return { dias, total: tot.total, localizados: tot.localizados, grupos };
+}
+
+/** Avisos de diário ligados a uma licitação (para a página do edital). */
+async function daLicitacao(licitacaoId) {
+  const { rows } = await db.query(
+    `SELECT a.fonte, coalesce(f.nome, a.fonte) AS nome, coalesce(a.link, a.link_origem) AS link, a.data_publicacao
+       FROM avisos_diario a LEFT JOIN fontes f ON f.slug = a.fonte
+      WHERE a.licitacao_id = $1 ORDER BY a.data_publicacao`, [licitacaoId]);
+  return rows;
+}
+
+module.exports = { TIPOS, ehDiario, guardar, comparar, numeroAno, palavras, procurar, casarPendentes, fonteDaPlataforma, naoLocalizados, daLicitacao };

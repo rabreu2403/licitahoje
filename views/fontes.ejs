@@ -24,6 +24,28 @@
   <ol><% for (const i of previa.itens) { %><li><%= i.objeto %> <small class="muted"><%= i.orgao || '' %> <%= i.uf || '' %></small> <% if (i.link) { %><a href="<%= i.link %>" target="_blank" rel="noopener">link</a><% } %></li><% } %></ol>
 </section>
 <% } %>
+<% if (naoLocalizados && naoLocalizados.total) { %>
+<section class="card">
+  <h2>Editais dos Diários Oficiais fora das fontes mapeadas</h2>
+  <p class="muted">Nos últimos <%= naoLocalizados.dias %> dias, <%= naoLocalizados.localizados.toLocaleString('pt-BR') %> de <%= naoLocalizados.total.toLocaleString('pt-BR') %> avisos de licitação dos diários foram localizados nas fontes mapeadas.
+    Abaixo, os publicados há mais de 2 dias que nenhuma fonte trouxe, pela plataforma indicada no aviso: são candidatos a fonte nova.</p>
+  <% if (!naoLocalizados.grupos.length) { %><p><span class="tag ok">Todos os avisos foram localizados</span></p><% } else { %>
+  <table class="tabela">
+    <thead><tr><th>Plataforma no aviso</th><th>Avisos</th><th>Fonte cadastrada?</th><th>Exemplos</th></tr></thead>
+    <tbody>
+    <% for (const g of naoLocalizados.grupos) { %>
+      <tr>
+        <td><strong><%= g.plataforma || 'Não identificada' %></strong></td>
+        <td><%= g.avisos %></td>
+        <td><% if (g.fonte) { %><span class="tag ok"><%= g.fonte %></span><br><small class="muted">já coletada; o edital ainda não chegou ou não casou</small><% } else if (g.plataforma) { %><span class="tag warn">não mapeada</span><% } else { %><small class="muted">aviso não diz a plataforma</small><% } %></td>
+        <td><small><% for (const e of (g.exemplos || [])) { %><% if (e.link) { %><a href="<%= e.link %>" target="_blank" rel="noopener"><%= resumo(e.objeto, 90) %></a><% } else { %><%= resumo(e.objeto, 90) %><% } %> <span class="muted"><%= e.orgao || '' %> <%= e.uf || '' %></span><br><% } %></small></td>
+      </tr>
+    <% } %>
+    </tbody>
+  </table>
+  <% } %>
+</section>
+<% } %>
 <%
   // Diários Oficiais (DOU, estaduais, municipais) ficam juntos numa pasta.
   const ehDiario = (f) => ['dou', 'doe', 'dom'].includes(f.tipo) || /di[aá]rio oficial/i.test(f.nome || '');
@@ -37,7 +59,7 @@
   <summary>
     <span class="pasta">📁</span>
     <strong>Diários Oficiais</strong>
-    <small class="muted"><%= diarios.length %> fonte<%= diarios.length > 1 ? 's' : '' %> · <%= diarios.reduce((n, f) => n + f.total, 0).toLocaleString('pt-BR') %> licitações</small>
+    <small class="muted"><%= diarios.length %> fonte<%= diarios.length > 1 ? 's' : '' %> · <%= diarios.reduce((n, f) => n + f.total, 0).toLocaleString('pt-BR') %> avisos (não viram licitação: servem para localizar o edital na fonte)</small>
     <% if (diariosProblema.length) { %><span class="badge alerta" title="<%= diariosProblema.map((f) => f.nome).join(', ') %>">!</span> <small class="perigo"><%= diariosProblema.length === 1 ? '1 com problema' : diariosProblema.length + ' com problema' %></small><% } else { %><span class="tag ok">todas coletando</span><% } %>
   </summary>
   <table class="tabela">

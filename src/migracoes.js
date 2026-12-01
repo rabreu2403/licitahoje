@@ -99,6 +99,36 @@ MIGRACOES['2026-12-01-modalidade-id-pelo-nome'] = async () => {
   return `${n} edital(is) com o código de modalidade corrigido`;
 };
 
+// Regra do Roberto: aviso de Diário Oficial não é licitação própria (duplicava o edital da fonte original, ex.: o
+// pregão de TI da ANS). As licitações que vieram só de diário são copiadas para avisos_diario e ficam ocultas
+// (nada é apagado; as que alguma empresa acompanha continuam visíveis). Depois, cada aviso procura o edital nas fontes mapeadas.
+MIGRACOES['2026-12-01-diarios-so-localizam-edital'] = async () => {
+  const { rows } = await db.query("SELECT slug, tipo FROM fontes WHERE tipo IN ('dou', 'doe', 'plataforma')");
+  const diarios = rows.filter((r) => r.tipo !== 'plataforma').map((r) => r.slug);
+  const auxiliares = rows.map((r) => r.slug);
+  if (!diarios.length) return 'nenhuma fonte de diário';
+  const soDiario = `l.fontes && $1::text[] AND NOT EXISTS (SELECT 1 FROM unnest(l.fontes) s WHERE NOT (s = ANY($2::text[])))`;
+  const ins = await db.query(
+    `INSERT INTO avisos_diario (chave, fonte, numero, processo, objeto, modalidade, orgao_nome, unidade_nome, esfera, uf, municipio,
+                                valor_estimado, data_publicacao, link, link_origem, plataforma, raw)
+     SELECT l.chave, (SELECT s FROM unnest(l.fontes) s WHERE s = ANY($1::text[]) LIMIT 1), l.numero, l.processo, l.objeto, l.modalidade,
+            l.orgao_nome, l.unidade_nome, l.esfera, l.uf, l.municipio, l.valor_estimado, l.data_publicacao, l.link, l.link_origem, l.plataforma, l.raw
+       FROM licitacoes l WHERE ${soDiario}
+     ON CONFLICT (chave) DO NOTHING`, [diarios, auxiliares]);
+  const upd = await db.query(
+    `UPDATE licitacoes l SET oculta = true
+      WHERE ${soDiario} AND NOT EXISTS (SELECT 1 FROM favoritos f WHERE f.licitacao_id = l.id)`, [diarios, auxiliares]);
+  // Plataforma da disputa dos avisos gravados antes da coluna existir.
+  const plataformas = require('./plataformas');
+  const { rows: semPlat } = await db.query('SELECT id, objeto, link_origem, raw FROM avisos_diario WHERE plataforma IS NULL');
+  for (const a of semPlat) {
+    const p = plataformas.detectar({ ...a, fontes: [] });
+    if (p) await db.query('UPDATE avisos_diario SET plataforma = $2 WHERE id = $1', [a.id, p]);
+  }
+  const r = await require('./diarios').casarPendentes({ dias: 3650, limite: 100000 });
+  return `${ins.rowCount} aviso(s) de diário separados; ${upd.rowCount} licitação(ões) só de diário ocultadas; ${r.casados} localizada(s) nas fontes mapeadas`;
+};
+
 async function rodar() {
   await db.query('CREATE TABLE IF NOT EXISTS migracoes_dados (nome TEXT PRIMARY KEY, executada_em TIMESTAMPTZ NOT NULL DEFAULT now(), resultado TEXT)');
   let backupFeito = false;

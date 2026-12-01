@@ -38,14 +38,17 @@ function lerFonte(body) {
 router.get('/plataforma/fontes', async (req, res, next) => {
   try {
     const { rows: fontes } = await db.query(`
-      SELECT f.*, (SELECT count(*)::int FROM licitacoes l WHERE f.slug = ANY(l.fontes)) AS total,
+      SELECT f.*, CASE WHEN f.tipo IN ('dou', 'doe') THEN (SELECT count(*)::int FROM avisos_diario a WHERE a.fonte = f.slug)
+                       ELSE (SELECT count(*)::int FROM licitacoes l WHERE f.slug = ANY(l.fontes) AND NOT l.oculta) END AS total,
              r.status AS ult_status, r.finished_at AS ult_fim, r.recebidos AS ult_recebidos, r.novos AS ult_novos, r.mensagem AS ult_msg
         FROM fontes f
         LEFT JOIN LATERAL (SELECT * FROM sync_runs s WHERE s.fonte = f.slug ORDER BY s.id DESC LIMIT 1) r ON true
        ORDER BY f.id`);
     const problemas = await require('../saude-fontes').problemas({ fresco: true });
     const porSlug = Object.fromEntries(problemas.map((p) => [p.slug, p]));
-    res.render('fontes', { fontes, TIPOS, EXEMPLOS, editar: null, previa: req.session.previa || null, problemas, porSlug });
+    // Avisos dos Diários Oficiais cujo edital nenhuma fonte mapeada trouxe: indicam plataformas a cadastrar.
+    const naoLocalizados = await require('../diarios').naoLocalizados();
+    res.render('fontes', { fontes, TIPOS, EXEMPLOS, editar: null, previa: req.session.previa || null, problemas, porSlug, naoLocalizados });
     delete req.session.previa;
   } catch (e) { next(e); }
 });

@@ -123,6 +123,7 @@ router.get('/licitacoes/:id', requireLogin, async (req, res, next) => {
     const { rows: [l] } = await db.query('SELECT * FROM licitacoes WHERE id=$1', [id]);
     if (!l) return res.status(404).render('erro', { titulo: 'Não encontrada', mensagem: 'Licitação não encontrada.' });
     if (!l.plataforma) l.plataforma = plataformas.detectar(l); // licitações gravadas antes da coluna existir
+    l.diarios = await require('../diarios').daLicitacao(id); // avisos do mesmo edital nos Diários Oficiais
     const { rows: [fav] } = await db.query(
       `SELECT f.*, u.name AS autor, e.cnpj AS cnpj_numero, e.razao_social AS cnpj_razao
          FROM favoritos f LEFT JOIN users u ON u.id = f.created_by LEFT JOIN empresa_cnpjs e ON e.id = f.cnpj_id
@@ -344,7 +345,7 @@ router.get('/a-verificar', requireLogin, async (req, res, next) => {
          LEFT JOIN LATERAL unnest(a.especiais) AS p(esp) ON true
          LEFT JOIN LATERAL unnest(a.catalogo) AS k(item) ON true
          LEFT JOIN favoritos f ON f.licitacao_id = l.id AND f.company_id = a.company_id
-        WHERE a.company_id = $1 AND a.verificar AND ${modalidadesDoPerfilSql('$1')}
+        WHERE a.company_id = $1 AND a.verificar AND NOT l.oculta AND ${modalidadesDoPerfilSql('$1')}
           AND NOT EXISTS (SELECT 1 FROM aderencias b WHERE b.licitacao_id = l.id AND b.company_id = a.company_id AND b.nota >= 3)
           ${abertas ? 'AND (l.data_encerramento IS NULL OR l.data_encerramento >= now())' : ''}
         GROUP BY l.id ORDER BY l.data_publicacao DESC NULLS LAST, l.id DESC LIMIT 200`, [req.user.company_id]);
