@@ -9,6 +9,10 @@
   <a class="btn" href="/empresa/assistente">Abrir o assistente</a>
 </div>
 <% } %>
+<div class="card linha ass-chamada">
+  <div><strong>◆ Catálogo Inteligente</strong> <span class="muted">A IA monta, para cada CNPJ, os produtos e serviços concretos a partir das atividades (CNAE) e do site. Itens ainda não revisados mandam editais para "A verificar" em vez de deixá-los sumir.</span></div>
+  <a class="btn" href="/empresa/catalogo">Abrir o catálogo</a>
+</div>
 <section class="card" id="cnpjs">
   <h2>CNPJs participantes</h2>
   <% if (pendentes) { %><div class="flash aviso">Consultando CNPJs na Receita Federal… atualize a página em alguns segundos.</div><% } %>
@@ -29,7 +33,7 @@
         </div>
         <% } %>
       </div>
-      <p><a class="btn sec" href="/empresa/cnpjs/<%= c.id %>">Produtos e serviços (<%= (c.palavras_chave || []).length %>) · categorias CATMAT/CATSER</a></p>
+      <p><a class="btn sec" href="/empresa/cnpjs/<%= c.id %>">Produtos e serviços (<%= (c.palavras_chave || []).length %>) · categorias CATMAT/CATSER</a> <a class="btn sec" href="/empresa/catalogo#cnpj-<%= c.id %>">◆ Catálogo Inteligente</a></p>
       <% if ((c.cnaes || []).length) { %>
       <details><summary class="muted"><%= c.cnaes.length %> atividade(s) econômica(s) (CNAE)</summary>
         <ul class="cnaes"><% for (const a of c.cnaes) { %><li><%= a.principal ? '★ ' : '' %><code><%= a.codigo %></code> <%= a.descricao %></li><% } %></ul>

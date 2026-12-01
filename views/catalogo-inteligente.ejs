@@ -1,0 +1,114 @@
+<%- include('partials/header', { titulo: 'Catálogo Inteligente' }) %>
+<p><a href="/empresa/perfil" class="muted">« Perfil da empresa</a></p>
+<h1>Catálogo Inteligente</h1>
+<p class="muted">A IA lê as atividades (CNAE) de cada CNPJ, o perfil da empresa e o site, e monta uma lista de produtos e serviços concretos, escritos como aparecem nos editais. O catálogo <strong>pontua, não corta</strong>:</p>
+<ul class="muted cat-legenda">
+  <li><span class="tag catalogo-ia">Sugerido</span> ainda não revisado: o edital que cita o item vai para <a href="/a-verificar">A verificar</a>, em vez de sumir. A nota não sobe.</li>
+  <li><span class="tag ok">Confirmado</span> conta como produto/serviço do CNPJ (nome e sinônimos): nota 4 ou 5 quando aparece no objeto.</li>
+  <li><span class="tag claro">Recusado</span> não conta e não volta a ser sugerido.</li>
+</ul>
+<% if (!ligado) { %><div class="flash aviso">A IA ainda não está configurada nesta instalação. O administrador da plataforma precisa incluir a chave <code>ANTHROPIC_API_KEY</code> nos Secrets do Replit.</div><% } %>
+<% if (!porCnpj.length) { %><section class="card"><p class="muted">Nenhum CNPJ cadastrado. Inclua os CNPJs no <a href="/empresa/perfil">Perfil</a>.</p></section><% } %>
+
+<% for (const x of porCnpj) { const c = x.c; %>
+<section class="card" id="cnpj-<%= c.id %>">
+  <div class="linha">
+    <div>
+      <h2 style="margin:0"><%= c.razao_social || formatarCnpj(c.cnpj) %></h2>
+      <small class="muted">CNPJ <%= formatarCnpj(c.cnpj) %> · <%= (c.cnaes || []).length %> atividade(s) CNAE
+        <% if (c.catalogo_gerado_em) { %> · catálogo montado em <%= dataHora(c.catalogo_gerado_em) %><% } %></small>
+    </div>
+    <span class="cat-contas"><b><%= x.confirmados.length %></b> confirmado(s) · <b><%= x.sugeridos.length %></b> para revisar</span>
+  </div>
+  <% if (c.catalogo_resumo) { %><p class="cat-resumo">“<%= c.catalogo_resumo %>”</p><% } %>
+
+  <form method="post" action="/empresa/catalogo/<%= c.id %>/gerar" class="form inline">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <input name="site" value="<%= c.site || '' %>" placeholder="Site da empresa (ex.: www.suaempresa.com.br)" style="flex:1;min-width:220px">
+    <button class="btn" <%= (!ligado || x.gerando) ? 'disabled' : '' %>><%= c.catalogo_gerado_em ? 'Atualizar catálogo com IA' : 'Montar catálogo com IA' %></button>
+  </form>
+  <% if (x.gerando) { %><p class="flash aviso" data-gerando>⏳ A IA está lendo as atividades<%= c.site ? ' e o site' : '' %> e montando o catálogo. Esta página se atualiza sozinha.</p><% } %>
+  <% if (c.catalogo_erro && !x.gerando) { %><p class="flash aviso"><%= c.catalogo_erro %></p><% } %>
+
+  <% if (x.sugeridos.length) { %>
+  <h3>Para revisar (<%= x.sugeridos.length %>)</h3>
+  <form method="post" action="/empresa/catalogo/decidir">
+    <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="cnpj" value="<%= c.id %>">
+    <label class="chip" style="margin-bottom:.4rem"><input type="checkbox" data-marcar-todos> Marcar todos</label>
+    <div class="cats">
+    <% for (const i of x.sugeridos) { %>
+      <label class="cat cat-item">
+        <input type="checkbox" name="item" value="<%= i.id %>">
+        <span class="cat-corpo">
+          <strong><%= i.nome %></strong>
+          <span class="tag claro"><%= i.tipo === 'produto' ? 'Produto' : 'Serviço' %></span>
+          <span class="tag <%= i.origem === 'site' ? 'fav' : '' %>"><%= i.origem === 'site' ? 'do site' : i.origem === 'manual' ? 'manual' : 'do CNAE' %></span>
+          <% if (i.editais) { %><a class="tag verificar" href="/a-verificar?todas=1"><%= i.editais %> edital(is) em A verificar</a><% } %>
+          <% if (i.sinonimos.length) { %><br><small class="muted">Também: <%= i.sinonimos.join(', ') %></small><% } %>
+          <% if (i.evidencia) { %><br><small class="muted cat-evid"><%= i.evidencia %></small><% } %>
+          <% if ((i.categorias || []).length) { %><br><small class="muted"><% for (const k of i.categorias) { %><%= k.tipo === 'material' ? 'CATMAT' : 'CATSER' %> <%= k.codigo %> <%= k.nome %>; <% } %></small><% } %>
+        </span>
+      </label>
+    <% } %>
+    </div>
+    <button class="btn" name="acao" value="confirmar">Confirmar selecionados</button>
+    <button class="btn sec" name="acao" value="recusar">Recusar selecionados</button>
+  </form>
+  <% } else if (c.catalogo_gerado_em && !x.gerando) { %><p class="muted">Nada para revisar.</p><% } %>
+
+  <h3>Confirmados (<%= x.confirmados.length %>)</h3>
+  <% if (!x.confirmados.length) { %><p class="muted">Nenhum item confirmado ainda.</p><% } %>
+  <div class="cats">
+  <% for (const i of x.confirmados) { %>
+    <div class="cat linha">
+      <span class="cat-corpo">
+        <strong><%= i.nome %></strong>
+        <span class="tag <%= i.origem === 'site' ? 'fav' : '' %>"><%= i.origem === 'site' ? 'do site' : i.origem === 'manual' ? 'manual' : 'do CNAE' %></span>
+        <% if (i.sinonimos.length) { %><small class="muted"> · também: <%= i.sinonimos.join(', ') %></small><% } %>
+        <% if (i.decidido_nome) { %><br><small class="muted">Confirmado por <%= i.decidido_nome %> em <%= data(i.decidido_em) %></small><% } %>
+        <details><summary class="muted"><small>Editar sinônimos</small></summary>
+          <form method="post" action="/empresa/catalogo/itens/<%= i.id %>/sinonimos" class="form inline">
+            <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="cnpj" value="<%= c.id %>">
+            <input name="sinonimos" value="<%= i.sinonimos.join(', ') %>" placeholder="separados por vírgula" style="flex:1;min-width:200px">
+            <button class="btn sec">Salvar</button>
+          </form>
+        </details>
+      </span>
+      <form method="post" action="/empresa/catalogo/decidir">
+        <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="cnpj" value="<%= c.id %>"><input type="hidden" name="item" value="<%= i.id %>">
+        <button class="link perigo" name="acao" value="recusar">Recusar</button>
+      </form>
+    </div>
+  <% } %>
+  </div>
+
+  <details>
+    <summary class="muted">Incluir um item manualmente</summary>
+    <form method="post" action="/empresa/catalogo/<%= c.id %>/incluir" class="form inline">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <input name="nome" placeholder="Item (ex.: manutenção de ar condicionado)" required style="flex:2;min-width:220px">
+      <input name="sinonimos" placeholder="Sinônimos, separados por vírgula" style="flex:2;min-width:200px">
+      <select name="tipo" style="max-width:130px"><option value="servico">Serviço</option><option value="produto">Produto</option></select>
+      <button class="btn sec">Incluir</button>
+    </form>
+  </details>
+
+  <% if (x.recusados.length) { %>
+  <details>
+    <summary class="muted">Recusados (<%= x.recusados.length %>)</summary>
+    <div class="cats">
+    <% for (const i of x.recusados) { %>
+      <div class="cat linha"><span><%= i.nome %><% if (i.decidido_nome) { %> <small class="muted">· recusado por <%= i.decidido_nome %></small><% } %></span>
+        <form method="post" action="/empresa/catalogo/decidir">
+          <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="cnpj" value="<%= c.id %>"><input type="hidden" name="item" value="<%= i.id %>">
+          <button class="link" name="acao" value="reabrir">Voltar para revisão</button>
+        </form>
+      </div>
+    <% } %>
+    </div>
+  </details>
+  <% } %>
+</section>
+<% } %>
+<script src="/static/catalogo-ia.js" defer></script>
+<%- include('partials/footer') %>

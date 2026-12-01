@@ -100,6 +100,8 @@ async function verPerfil(companyId) {
   const { rows: [c] } = await db.query('SELECT * FROM companies WHERE id = $1', [companyId]);
   const { rows: cnpjs } = await db.query('SELECT * FROM empresa_cnpjs WHERE company_id = $1 ORDER BY id', [companyId]);
   const { rows: cats } = await db.query('SELECT cnpj_id, tipo, codigo, nome FROM cnpj_categorias WHERE cnpj_id = ANY($1)', [cnpjs.map((x) => x.id)]);
+  const { rows: itensCat } = await db.query('SELECT cnpj_id, nome, sinonimos, status FROM catalogo_itens WHERE company_id = $1 ORDER BY nome', [companyId]);
+  const doCatalogo = (id, st) => itensCat.filter((i) => i.cnpj_id === id && i.status === st).map((i) => (i.sinonimos.length ? `${i.nome} (${i.sinonimos.join(', ')})` : i.nome));
   const { rows: sug } = await db.query(
     `SELECT id, status, descricao, motivo, criado_em FROM perfil_sugestoes
       WHERE company_id = $1 AND (status = 'pendente' OR (status = 'recusada' AND decidido_em > now() - interval '90 days'))
@@ -114,6 +116,11 @@ async function verPerfil(companyId) {
       sugestoes_das_atividades_nao_confirmadas: perfil.sugerirPalavras(x.cnaes || []).slice(0, 25),
       produtos_servicos: x.palavras_chave, termos_fracos: x.termos_fracos,
       categorias: cats.filter((k) => k.cnpj_id === x.id).map((k) => `${k.tipo} ${k.codigo} ${k.nome}`),
+      catalogo_inteligente: {
+        confirmados: doCatalogo(x.id, 'confirmado'),
+        sugeridos_nao_revisados: doCatalogo(x.id, 'sugerido'),
+        recusados: doCatalogo(x.id, 'recusado'),
+      },
     })),
     produtos_servicos_empresa: c.palavras_chave,
     palavras_especiais: c.palavras_especiais,

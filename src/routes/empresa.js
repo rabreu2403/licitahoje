@@ -532,4 +532,77 @@ router.post('/empresa/cnpjs/:id/irrelevantes/:lic/remover', async (req, res, nex
   } catch (e) { next(e); }
 });
 
+// ---------- Catálogo Inteligente (IA): itens concretos de produtos/serviços por CNPJ ----------
+const catIA = require('../catalogo-inteligente');
+const idNum = (v) => { const n = Number(v); return Number.isSafeInteger(n) && n > 0 ? n : 0; };
+
+router.get('/empresa/catalogo', async (req, res, next) => {
+  try {
+    const { rows: cnpjs } = await db.query('SELECT * FROM empresa_cnpjs WHERE company_id = $1 ORDER BY id', [req.user.company_id]);
+    const { rows: itens } = await db.query(
+      `SELECT i.*, u.name AS decidido_nome FROM catalogo_itens i LEFT JOIN users u ON u.id = i.decidido_por
+        WHERE i.company_id = $1 ORDER BY i.cnpj_id, i.origem DESC, i.nome`, [req.user.company_id]);
+    // Quantos editais (abertos ou não) cada item sugerido mandou para "A verificar".
+    const { rows: usos } = await db.query(
+      `SELECT a.cnpj_id, x AS nome, count(*)::int AS n FROM aderencias a, unnest(a.catalogo) x
+        WHERE a.company_id = $1 GROUP BY 1, 2`, [req.user.company_id]);
+    const qtd = new Map(usos.map((u) => [`${u.cnpj_id}|${u.nome}`, u.n]));
+    const porCnpj = cnpjs.map((c) => {
+      const meus = itens.filter((i) => i.cnpj_id === c.id).map((i) => ({ ...i, editais: qtd.get(`${c.id}|${i.nome}`) || 0 }));
+      return { c, gerando: catIA.gerando(c), sugeridos: meus.filter((i) => i.status === 'sugerido'),
+        confirmados: meus.filter((i) => i.status === 'confirmado'), recusados: meus.filter((i) => i.status === 'recusado') };
+    });
+    res.render('catalogo-inteligente', { porCnpj, ligado: catIA.configurado(), formatarCnpj: perfil.formatarCnpj,
+      algumGerando: porCnpj.some((x) => x.gerando) });
+  } catch (e) { next(e); }
+});
+
+router.post('/empresa/catalogo/:id/gerar', async (req, res, next) => {
+  try {
+    const c = await cnpjDaEmpresa(req);
+    if (!c) return res.redirect('/empresa/catalogo');
+    if (!catIA.configurado()) { flash(req, 'erro', 'A IA não está configurada (falta a chave ANTHROPIC_API_KEY nos Secrets do Replit).'); return res.redirect('/empresa/catalogo'); }
+    if (req.body.site !== undefined) {
+      let site = String(req.body.site || '').trim();
+      if (site && !/^https?:\/\//i.test(site)) site = `https://${site}`;
+      try { if (site) new URL(site); } catch { flash(req, 'erro', 'Endereço do site inválido.'); return res.redirect(`/empresa/catalogo#cnpj-${c.id}`); }
+      if ((site || null) !== (c.site || null)) {
+        await db.query('UPDATE empresa_cnpjs SET site = $2 WHERE id = $1', [c.id, site || null]);
+        await registrar(req, 'cnpjs', [{ acao: 'modificado', item: nomeCnpj(c), detalhe: `site: ${site || '(removido)'}` }]);
+      }
+    }
+    const ok = await catIA.gerarEmSegundoPlano(c.id);
+    flash(req, ok ? 'ok' : 'aviso', ok ? 'Montando o catálogo com a IA (atividades + site). Leva cerca de 1 minuto; esta página se atualiza sozinha.'
+      : 'O catálogo deste CNPJ já está sendo montado. Aguarde.');
+    res.redirect(`/empresa/catalogo#cnpj-${c.id}`);
+  } catch (e) { next(e); }
+});
+
+router.post('/empresa/catalogo/decidir', async (req, res, next) => {
+  try {
+    const status = { confirmar: 'confirmado', recusar: 'recusado', reabrir: 'sugerido' }[req.body.acao];
+    if (!status) return res.redirect('/empresa/catalogo');
+    const n = await catIA.decidir(req.user, [].concat(req.body.item || []), status);
+    const txt = { confirmado: 'confirmado(s): passam a contar como produto/serviço do CNPJ', recusado: 'recusado(s): não contam e não serão sugeridos de novo', sugerido: 'de volta para revisão' }[status];
+    flash(req, n ? 'ok' : 'aviso', n ? `${n} item(ns) ${txt}. As notas estão sendo recalculadas.` : 'Nenhum item selecionado.');
+    res.redirect(`/empresa/catalogo${req.body.cnpj ? `#cnpj-${idNum(req.body.cnpj)}` : ''}`);
+  } catch (e) { next(e); }
+});
+
+router.post('/empresa/catalogo/:id/incluir', async (req, res, next) => {
+  try {
+    const r = await catIA.incluir(req.user, idNum(req.params.id), { nome: req.body.nome, sinonimos: req.body.sinonimos, tipo: req.body.tipo });
+    flash(req, r.ok ? 'ok' : 'erro', r.mensagem);
+    res.redirect(`/empresa/catalogo#cnpj-${idNum(req.params.id)}`);
+  } catch (e) { next(e); }
+});
+
+router.post('/empresa/catalogo/itens/:id/sinonimos', async (req, res, next) => {
+  try {
+    const ok = await catIA.editarSinonimos(req.user, idNum(req.params.id), req.body.sinonimos);
+    flash(req, ok ? 'ok' : 'erro', ok ? 'Sinônimos atualizados.' : 'Item não encontrado.');
+    res.redirect(`/empresa/catalogo${req.body.cnpj ? `#cnpj-${idNum(req.body.cnpj)}` : ''}`);
+  } catch (e) { next(e); }
+});
+
 module.exports = router;

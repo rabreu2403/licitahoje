@@ -535,3 +535,14 @@ body.tela-dividida { display: grid; grid-template-columns: 1fr 1fr; min-height: 
 tr.inpi-novo td { background: #fffbe6; }
 tr.inpi-acao td { background: #fdecea; }
 .inpi-dica { color: var(--muted); font-size: .85rem; margin-top: .25rem; }
+/* Catálogo Inteligente */
+.tag.catalogo-ia { background: #fff4d6; color: #7a4b00; }
+.cat-legenda { margin: 0 0 1rem; padding-left: 1.1rem; }
+.cat-legenda li { margin-bottom: .2rem; }
+.cat-contas { font-size: .85rem; color: var(--muted); }
+.cat-contas b { color: var(--pri); }
+.cat-resumo { font-family: var(--serif); font-size: 1.15rem; color: var(--pri); margin: .6rem 0 .2rem; }
+.cat-item { align-items: flex-start; }
+.cat-item input { margin-top: .25rem; }
+.cat-corpo { flex: 1; min-width: 0; }
+.cat-evid { font-style: italic; }
