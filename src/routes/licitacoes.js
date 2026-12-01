@@ -62,10 +62,15 @@ router.get('/licitacoes', requireLogin, async (req, res, next) => {
     const pagina = Math.max(1, parseInt(req.query.pagina, 10) || 1);
     const ordem = ORDENS[p.ordem] ? p.ordem : 'recentes';
 
+    // Duas abas sobre o mesmo resultado: "A avaliar" (ainda não acompanhados) e "Em análise" (já em acompanhamento).
+    const lista = req.query.lista === 'analise' ? 'analise' : 'avaliar';
     const { where, values } = whereCompleto(p, req.user.company_id);
-    const total = (await db.query(`SELECT count(*)::int AS n FROM licitacoes l ${where}`, values)).rows[0].n;
     values.push(req.user.company_id);
     const ci = values.length;
+    const { rows: [cont] } = await db.query(
+      `SELECT count(*) FILTER (WHERE NOT ${ACOMPANHADO_SQL})::int AS avaliar, count(*) FILTER (WHERE ${ACOMPANHADO_SQL})::int AS analise
+         FROM licitacoes l LEFT JOIN favoritos f ON f.licitacao_id = l.id AND f.company_id = $${ci} ${where}`, values);
+    const total = cont[lista];
     const { rows } = await db.query(
       `SELECT * FROM (
          SELECT l.id, l.objeto, l.modalidade, l.situacao, l.orgao_nome, l.unidade_nome, l.uf, l.municipio, l.valor_estimado,
@@ -76,6 +81,7 @@ router.get('/licitacoes', requireLogin, async (req, res, next) => {
            LEFT JOIN favoritos f ON f.licitacao_id = l.id AND f.company_id = $${ci}
            LEFT JOIN orgaos o ON o.cnpj = l.orgao_cnpj
            ${where}) l
+        WHERE ${lista === 'analise' ? '' : 'NOT '}l.acompanhado
          ORDER BY ${ordemComAcompanhados(ordem)}
          LIMIT ${POR_PAGINA} OFFSET ${(pagina - 1) * POR_PAGINA}`,
       values,
@@ -96,8 +102,8 @@ router.get('/licitacoes', requireLogin, async (req, res, next) => {
     };
     res.render('licitacoes', {
       limitar,
-      itens: rows, total, pagina, paginas: Math.max(1, Math.ceil(total / POR_PAGINA)), p: { ...p, ordem },
-      qs: (extra) => toQuery({ ...p, ordem }, extra), MODALIDADES, UFS, fontes: await listaFontes(), ultimaSync, temPerfil: perfilOk, STATUS,
+      itens: rows, total, contagem: cont, lista, pagina, paginas: Math.max(1, Math.ceil(total / POR_PAGINA)), p: { ...p, ordem },
+      qs: (extra) => toQuery({ ...p, ordem, lista: lista === 'analise' ? 'analise' : '' }, extra), MODALIDADES, UFS, fontes: await listaFontes(), ultimaSync, temPerfil: perfilOk, STATUS,
     });
   } catch (e) { next(e); }
 });
@@ -463,4 +469,16 @@ router.post('/licitacoes/:id/irrelevante/desfazer', requireLogin, async (req, re
   } catch (e) { next(e); }
 });
 
+// Quantos editais a empresa está acompanhando (número ao lado de "Acompanhamento" no menu). Descartados não contam.
+async function contador(req, res, next) {
+  res.locals.emAcompanhamento = 0;
+  if (!req.user || req.method !== 'GET') return next();
+  try {
+    const { rows: [r] } = await db.query("SELECT count(*)::int AS n FROM favoritos WHERE company_id = $1 AND status <> 'descartada'", [req.user.company_id]);
+    res.locals.emAcompanhamento = r.n;
+    next();
+  } catch (e) { next(e); }
+}
+
 module.exports = router;
+module.exports.contador = contador;

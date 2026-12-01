@@ -297,6 +297,7 @@ h2 { letter-spacing: -.01em; }
 .menu a { color: #bfd3cb; padding: .45rem .85rem; border-radius: 999px; }
 .menu a.on, .menu a:hover { background: rgba(255,255,255,.1); }
 .menu .badge { background: var(--lima); color: var(--pri); }
+.menu .qtd { font-weight: 800; color: #fff; }
 .quem { gap: .7rem; }
 .quem .nome { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.25; }
 .quem small { color: #9fb9ae; }

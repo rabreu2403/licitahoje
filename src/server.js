@@ -38,11 +38,13 @@ const ajuda = require('./routes/ajuda');
 app.use(ajuda.contadores);
 const assistenteRotas = require('./routes/assistente');
 app.use(assistenteRotas.contador);
+const licitacoesRotas = require('./routes/licitacoes');
+app.use(licitacoesRotas.contador);
 
 app.get('/saude', (req, res) => res.json({ ok: true }));
 app.use(require('./routes/auth'));
 app.use(require('./routes/senha'));
-app.use(require('./routes/licitacoes'));
+app.use(licitacoesRotas);
 app.use(require('./routes/empresa'));
 app.use(require('./routes/plataforma'));
 app.use(require('./routes/processo'));
