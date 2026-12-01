@@ -7,6 +7,13 @@ async function getJson(url, opts) {
   return text ? JSON.parse(text) : null;
 }
 
+// "This operation was aborted" não diz nada: troca pelo motivo real (o site demorou mais que o limite).
+function tempoEsgotado(url, ms) {
+  let host = url;
+  try { host = new URL(url).hostname; } catch { /* mantém a URL */ }
+  return new Error(`tempo esgotado: ${host} não respondeu em ${Math.round(ms / 1000)} s (timeout)`);
+}
+
 async function getText(url, { retries = 3, timeoutMs = 45000, accept = '*/*' } = {}) {
   let lastErr;
   for (let attempt = 0; attempt <= retries; attempt++) {
@@ -27,7 +34,7 @@ async function getText(url, { retries = 3, timeoutMs = 45000, accept = '*/*' } =
       }
       return await res.text();
     } catch (e) {
-      lastErr = e;
+      lastErr = e.name === 'AbortError' ? tempoEsgotado(url, timeoutMs) : e;
       if (e.fatal || attempt === retries) break;
       await sleep(1500 * 2 ** attempt);
     } finally {
@@ -82,4 +89,4 @@ function pick(obj, ...paths) {
   return null;
 }
 
-module.exports = { getBuffer, getJson, getText, sleep, ymd, addDays, toDate, toNum, pick };
+module.exports = { tempoEsgotado, getBuffer, getJson, getText, sleep, ymd, addDays, toDate, toNum, pick };

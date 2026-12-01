@@ -48,15 +48,41 @@ function normalize(it) {
   };
 }
 
-async function* paginate(path, params, maxPages, log) {
-  for (let pagina = 1; pagina <= maxPages; pagina++) {
+// O PNCP às vezes leva mais de um minuto por página (dez/2026: 20 a 80 s). Limite folgado por página,
+// e uma página que não vem é pulada em vez de derrubar a coleta inteira.
+const TIMEOUT_MS = 150_000;
+const RETRIES = 2;
+const FALHAS_SEGUIDAS = 3; // desiste da consulta depois de 3 páginas seguidas sem resposta
+
+async function* paginate(path, params, maxPages, log, estado, getPagina = getJson) {
+  let total = maxPages;
+  let seguidas = 0;
+  let soube = false; // já sabe o total de páginas
+  for (let pagina = 1; pagina <= Math.min(maxPages, total); pagina++) {
     const qs = new URLSearchParams({ ...params, pagina: String(pagina), tamanhoPagina: String(PAGE_SIZE) });
-    const data = await getJson(`${BASE}${path}?${qs}`);
+    let data;
+    try {
+      data = await getPagina(`${BASE}${path}?${qs}`, { timeoutMs: TIMEOUT_MS, retries: RETRIES });
+      seguidas = 0;
+    } catch (e) {
+      estado.falhas++;
+      estado.ultimoErro = e;
+      log(`  [pncp] ${path} página ${pagina} falhou: ${e.message}`);
+      if (++seguidas >= FALHAS_SEGUIDAS) {
+        log(`  [pncp] ${path}: ${seguidas} páginas seguidas falharam; seguindo para a próxima consulta`);
+        return;
+      }
+      continue;
+    }
     const items = (data && data.data) || [];
     if (!items.length) return;
+    estado.itens += items.length;
     yield items.map(normalize);
-    const total = data.totalPaginas || 0;
-    if (log && pagina === 1) log(`  ${path} ${JSON.stringify(params)}: ${data.totalRegistros ?? '?'} registros, ${total} páginas`);
+    if (!soube) {
+      soube = true;
+      total = data.totalPaginas || 0;
+      log(`  ${path} ${JSON.stringify(params)}: ${data.totalRegistros ?? '?'} registros, ${total} páginas`);
+    }
     if (pagina >= total) return;
     await sleep(250);
   }
@@ -66,24 +92,27 @@ async function* paginate(path, params, maxPages, log) {
  * Coleta:
  *  1) Contratações com recebimento de propostas em aberto (/contratacoes/proposta);
  *  2) Publicações dos últimos N dias, por modalidade (/contratacoes/publicacao).
+ * Falhas de páginas ou modalidades ficam no log (aviso parcial); a coleta só termina em erro
+ * se o PNCP não devolveu nada.
  */
-async function* fetchAll({ daysBack = 3, maxPages = 100, log = console.log } = {}) {
+async function* fetchAll({ daysBack = 3, maxPages = 100, log = console.log, getPagina } = {}) {
   const hoje = new Date();
+  const estado = { itens: 0, falhas: 0, ultimoErro: null };
 
-  yield* paginate('/contratacoes/proposta', { dataFinal: ymd(addDays(hoje, 60)) }, maxPages, log);
+  yield* paginate('/contratacoes/proposta', { dataFinal: ymd(addDays(hoje, 60)) }, maxPages, log, estado, getPagina);
 
   for (const mod of Object.keys(MODALIDADES)) {
-    try {
-      yield* paginate(
-        '/contratacoes/publicacao',
-        { dataInicial: ymd(addDays(hoje, -daysBack)), dataFinal: ymd(hoje), codigoModalidadeContratacao: mod },
-        maxPages,
-        log,
-      );
-    } catch (e) {
-      log(`  [pncp] modalidade ${mod} falhou: ${e.message}`);
-    }
+    yield* paginate(
+      '/contratacoes/publicacao',
+      { dataInicial: ymd(addDays(hoje, -daysBack)), dataFinal: ymd(hoje), codigoModalidadeContratacao: mod },
+      maxPages,
+      log,
+      estado,
+      getPagina,
+    );
   }
+
+  if (!estado.itens && estado.falhas) throw estado.ultimoErro;
 }
 
 module.exports = { tipo: 'pncp', nome: 'PNCP', fetchAll, normalize };
