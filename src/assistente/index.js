@@ -44,6 +44,7 @@ Como a nota funciona (use isso para decidir o que sugerir):
 - Combinações com & (ex.: "locação & veículos"): o edital precisa conter todas as partes; prevalecem sobre palavras excluídas. Boas para termos ambíguos.
 - Palavras excluídas: edital com a palavra recebe nota 1 (empresa toda). Cuidado: uma exclusão ampla pode esconder boas oportunidades; teste antes com testar_palavra.
 - Termos fracos (por CNPJ): palavras que sozinhas não bastam para nota alta.
+- Catálogo Inteligente (por CNPJ, montado pela IA a partir dos CNAEs e do site): itens confirmados contam como produtos/serviços confirmados; itens sugeridos ainda não revisados só mandam o edital para "A verificar"; recusados não contam. Os itens são revisados pelo usuário na tela Perfil → Catálogo Inteligente; não repita como sugestão de palavras o que já está no catálogo.
 - Fora das UFs de interesse a nota cai 1 ponto. Licitante fora do perfil do licitante (classificação jurídica, esfera, administração direta/indireta) ou modalidade fora das escolhidas recebe nota 1.
 
 Regras:
@@ -154,7 +155,7 @@ async function conversar(conversaId, { texto = '', user = null, companyId, orige
 
 let semFallback = false;
 async function chamarModelo(messages) {
-  const pedido = {
+  return criarMensagem({
     model: MODELO,
     max_tokens: 16000,
     system: SISTEMA,
@@ -162,21 +163,37 @@ async function chamarModelo(messages) {
     messages,
     output_config: { effort: ESFORCO },
     cache_control: { type: 'ephemeral' },
-    // Se o modelo principal recusar por engano, a própria API tenta de novo com um modelo alternativo.
-    ...(semFallback ? {} : { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' }),
-  };
+  });
+}
+
+/**
+ * Chamada à API de mensagens da Anthropic, usada pelo assistente e pelo Catálogo Inteligente.
+ * Se o modelo principal recusar por engano, a própria API tenta de novo com um modelo alternativo.
+ */
+async function criarMensagem(pedido) {
+  const completo = { ...pedido, ...(semFallback ? {} : { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' }) };
   try {
-    return await api().beta.messages.create(pedido);
+    return await api().beta.messages.create(completo);
   } catch (e) {
     // Conta/plataforma sem o recurso de modelo alternativo: segue sem ele.
     const Anthropic = require('@anthropic-ai/sdk');
     if (!semFallback && e instanceof Anthropic.BadRequestError && /fallback/i.test(e.message)) {
       semFallback = true;
       console.warn('[assistente] seguindo sem modelo alternativo:', e.message);
-      return chamarModelo(messages);
+      return criarMensagem(pedido);
     }
     throw e;
   }
+}
+
+/** Mensagem de erro da API em português, para mostrar ao usuário. */
+function mensagemDeErro(e) {
+  const Anthropic = require('@anthropic-ai/sdk');
+  if (e instanceof Anthropic.AuthenticationError) return 'A chave ANTHROPIC_API_KEY é inválida. O administrador da plataforma precisa corrigi-la nos Secrets do Replit.';
+  if (e instanceof Anthropic.PermissionDeniedError) return 'A chave da Anthropic não tem permissão para este modelo, ou acabou o crédito da conta.';
+  if (e instanceof Anthropic.RateLimitError) return 'Muitos pedidos à IA ao mesmo tempo. Aguarde um minuto e tente de novo.';
+  if (e instanceof Anthropic.BadRequestError && /credit|billing|saldo/i.test(e.message)) return 'A conta da Anthropic está sem crédito. O administrador da plataforma precisa adicionar crédito em console.anthropic.com.';
+  return null;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -225,4 +242,4 @@ function formatar(texto) {
 // Testes: troca o cliente da API por um falso.
 const _definirCliente = (c) => { cliente = c; };
 
-module.exports = { _definirCliente, configurado, criarConversa, conversar, paraTela, formatar, abertura, pedidoRevisao, pendente, emAndamento, SISTEMA, MODELO, OCULTA };
+module.exports = { criarMensagem, mensagemDeErro, ESFORCO, _definirCliente, configurado, criarConversa, conversar, paraTela, formatar, abertura, pedidoRevisao, pendente, emAndamento, SISTEMA, MODELO, OCULTA };

@@ -199,6 +199,16 @@ O comando baixa a versão mais recente do GitHub, descartando alterações locai
 - **Revisão periódica (padrão: semanal):** o assistente analisa os editais marcados como "sem relevância" e os acompanhados e deixa sugestões de ajuste. O menu Assistente e o ícone **?** mostram quantas aguardam decisão, e o administrador recebe um e-mail com o resumo. Empresas sem atividade na semana não são revisadas (não gasta crédito). Também há o botão **Revisar meu perfil agora**.
 - Conversas e sugestões ficam nas tabelas `assistente_conversas` e `perfil_sugestoes`. Código em `src/assistente/`.
 
+### Catálogo Inteligente (Perfil → Catálogo Inteligente)
+
+Etapa 1 de 3 (CNAE + site). A IA (Claude) lê as atividades (CNAE) de cada CNPJ, o perfil da empresa (UFs, modalidades, perfil do licitante, produtos já confirmados) e o site, e monta uma lista de **itens concretos** de produtos/serviços, escritos como aparecem no objeto dos editais, com sinônimos, origem (site ou CNAE), evidência e as categorias CATMAT/CATSER mais próximas.
+
+- **O catálogo pontua, não corta.** Item **sugerido** (ainda não revisado): o edital que cita o item vai para **A verificar**, com o motivo ("o objeto cita 'nobreak', sugerido pelo Catálogo Inteligente a partir do site…"), em vez de sumir. A nota não sobe.
+- Item **confirmado** conta como produto/serviço confirmado do CNPJ (nome e sinônimos): nota 4 ou 5. Item **recusado** não conta e não volta a ser sugerido.
+- **Atualizar catálogo com IA** completa a lista sem repetir o que já existe. Também dá para incluir itens à mão e editar sinônimos. Confirmações e recusas entram no Histórico de modificação dos CNPJs.
+- Leva cerca de 1 minuto por CNPJ (roda em segundo plano; a tela se atualiza sozinha). Usa a mesma `ANTHROPIC_API_KEY`. Tabela `catalogo_itens`, código em `src/catalogo-inteligente.js`.
+- Próximas etapas: apresentações institucionais e casos de sucesso (upload/link); ajuste semanal a partir de "Não tem relevância", editais acompanhados e pareceres, como sugestões para aprovar.
+
 ### Documentos do edital e aderência na licitação acompanhada
 
 - **Ao clicar em Acompanhar**, o app baixa os arquivos da licitação na fonte dela (abrindo ZIPs) e **guarda o Edital e o Termo de Referência** no banco (tabela `licitacao_arquivos`). Eles abrem pelo app mesmo se o PNCP sair do ar; o botão **Baixar de novo** atualiza.
