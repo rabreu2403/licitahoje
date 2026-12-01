@@ -30,9 +30,10 @@ const moeda = (s) => {
   return Number.isFinite(n) ? n : null;
 };
 
-function montarWhere(p, values = []) {
+function montarWhere(p, values = [], { semOculta = false } = {}) {
   // Licitações que vieram só de Diário Oficial (antes da regra dos avisos) ficam fora das listas.
-  const w = ['NOT l.oculta'];
+  // `semOculta`: quem chama aplica essa regra por conta própria (ex.: a busca, que libera os acompanhados).
+  const w = semOculta ? [] : ['NOT l.oculta'];
   const add = (v) => { values.push(v); return `$${values.length}`; };
   if (p.q) {
     const a = add(p.q);
@@ -57,7 +58,7 @@ function montarWhere(p, values = []) {
   if (p.valor_max && moeda(p.valor_max) !== null) w.push(`l.valor_estimado <= ${add(moeda(p.valor_max))}`);
   if (p.abertas) w.push('(l.data_encerramento IS NULL OR l.data_encerramento >= now())');
   if (p.publicado_desde && /^\d{4}-\d{2}-\d{2}$/.test(p.publicado_desde)) w.push(`l.data_publicacao >= ${add(p.publicado_desde)}::date`);
-  return { where: `WHERE ${w.join(' AND ')}`, values };
+  return { where: w.length ? `WHERE ${w.join(' AND ')}` : '', values };
 }
 
 const ORDENS = {

@@ -31,22 +31,30 @@ async function listaFontes() {
 /**
  * WHERE completo: filtros da tela + (opcional) "compatíveis" = aderência mínima para algum CNPJ da empresa.
  * Também devolve o índice do parâmetro company_id (usado nos JOINs de nota e favoritos).
+ *
+ * `acompanhados`: a consulta tem o JOIN `favoritos f` da empresa. Aí os filtros automáticos (aderência mínima,
+ * modalidades do perfil e licitação oculta de Diário Oficial) não tiram da lista um edital que a empresa
+ * acompanha: o que está em análise aparece sempre na aba "Em análise". Os filtros escolhidos na tela
+ * (texto, UF, modalidade, valor, propostas abertas, data) continuam valendo para todos.
  */
-function whereCompleto(p, companyId, values = []) {
-  const { where, values: v } = montarWhere(p, values);
+function whereCompleto(p, companyId, values = [], { acompanhados = false } = {}) {
+  const { where, values: v } = montarWhere(p, values, { semOculta: true });
   v.push(companyId);
   const ci = v.length;
-  const conds = [];
+  const conds = ['NOT l.oculta'];
+  let usaCi = false;
   // Sem modalidade escolhida na tela, só aparecem as modalidades marcadas no perfil do licitante,
   // em qualquer busca (não só nos "compatíveis"): Dispensa desmarcada no perfil = nenhuma Dispensa na lista.
-  if (!p.modalidade) conds.push(modalidadesDoPerfilSql(`$${ci}`));
+  if (!p.modalidade) { conds.push(modalidadesDoPerfilSql(`$${ci}`)); usaCi = true; }
   if (p.compat) {
     const min = Math.min(5, Math.max(2, parseInt(p.aderencia_min, 10) || 3));
     v.push(min);
     conds.push(`EXISTS (SELECT 1 FROM aderencias a WHERE a.licitacao_id = l.id AND a.company_id = $${ci} AND a.nota >= $${v.length})`);
+    usaCi = true;
   }
-  if (!conds.length) { v.pop(); return { where, values: v }; }
-  const extra = conds.join(' AND ');
+  if (!usaCi) v.pop();
+  const auto = conds.join(' AND ');
+  const extra = acompanhados ? `(${ACOMPANHADO_SQL} OR (${auto}))` : auto;
   return { where: where ? `${where} AND ${extra}` : `WHERE ${extra}`, values: v };
 }
 
@@ -70,7 +78,7 @@ router.get('/licitacoes', requireLogin, async (req, res, next) => {
 
     // Duas abas sobre o mesmo resultado: "A avaliar" (ainda não acompanhados) e "Em análise" (já em acompanhamento).
     const lista = req.query.lista === 'analise' ? 'analise' : 'avaliar';
-    const { where, values } = whereCompleto(p, req.user.company_id);
+    const { where, values } = whereCompleto(p, req.user.company_id, [], { acompanhados: true });
     values.push(req.user.company_id);
     const ci = values.length;
     const { rows: [cont] } = await db.query(
@@ -504,3 +512,4 @@ async function contador(req, res, next) {
 
 module.exports = router;
 module.exports.contador = contador;
+module.exports.whereCompleto = whereCompleto;
