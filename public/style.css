@@ -347,6 +347,8 @@ details.multi[open] summary { border-color: var(--verde); }
 .pagina-topo { display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem; flex-wrap: wrap; margin-bottom: 1.2rem; }
 .pagina-topo h1 { margin: .1rem 0 0; }
 .pagina-topo .abas { margin: 0; }
+.abas .qtd { font-weight: 800; margin-left: .25rem; color: var(--muted); }
+.abas a.on .qtd { color: var(--pri); }
 .filtros .busca { border-radius: 999px; padding: .8rem 1.2rem; }
 .resultado-topo p strong { font-size: 1.05rem; }
 

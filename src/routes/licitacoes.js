@@ -255,7 +255,12 @@ router.get('/favoritos', requireLogin, async (req, res, next) => {
       r.pct = r.total_etapas ? Math.round((r.feitas / r.total_etapas) * 100) : 0;
       r.atual = etapaAtual(r);
     }
-    res.render('favoritos', { itens: rows, STATUS, status, formatarCnpj: perfil.formatarCnpj });
+    // Quantidade em cada aba (todas as abas, não só a aberta). "Todas" soma tudo, como a lista dela.
+    const { rows: grupos } = await db.query('SELECT status, count(*)::int AS n FROM favoritos WHERE company_id = $1 GROUP BY status', [req.user.company_id]);
+    const qtdPorStatus = Object.fromEntries(Object.keys(STATUS).map((k) => [k, 0]));
+    let qtdTodas = 0;
+    for (const g of grupos) { qtdTodas += g.n; if (g.status in qtdPorStatus) qtdPorStatus[g.status] = g.n; }
+    res.render('favoritos', { itens: rows, STATUS, status, qtdPorStatus, qtdTodas, formatarCnpj: perfil.formatarCnpj });
   } catch (e) { next(e); }
 });
 
