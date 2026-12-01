@@ -360,7 +360,7 @@ const JANELA_DIAS = 60; // ao (re)calcular do zero, considera editais atualizado
 async function carregarPerfis(companyId) {
   const { rows } = await db.query(
     `SELECT e.id, e.company_id, e.cnpj, e.razao_social, e.cnaes, e.palavras_chave AS p_cnpj, e.pontuado_ate,
-            e.termos_fracos, e.palavras_excluir AS excluir_cnpj,
+            e.termos_fracos, e.palavras_excluir AS excluir_cnpj, e.pontuado_assinatura,
             c.palavras_chave AS p_emp, c.palavras_excluir, c.ufs_interesse, c.palavras_especiais, c.palavras_combinadas,
             c.licitante_classificacoes, c.licitante_esferas, c.licitante_administracoes,
             (SELECT coalesce(array_agg(i.objeto), '{}') FROM irrelevantes i WHERE i.cnpj_id = e.id) AS rejeitados
@@ -372,7 +372,7 @@ async function carregarPerfis(companyId) {
     const mapa = new Map();
     for (const p of [...(r.p_cnpj || []), ...(r.p_emp || [])]) mapa.set(sem(p), p);
     return {
-      cnpjId: r.id, companyId: r.company_id, pontuadoAte: r.pontuado_ate,
+      cnpjId: r.id, companyId: r.company_id, pontuadoAte: r.pontuado_ate, assinatura: r.pontuado_assinatura,
       perfil: {
         palavras: [...mapa.values()], excluir: [...(r.palavras_excluir || []), ...(r.excluir_cnpj || [])], ufs: r.ufs_interesse || [],
         cnaes: (r.cnaes || []).map((c) => c.descricao),
@@ -420,17 +420,45 @@ async function marcarGenericas(perfis) {
   }
 }
 
+// Mude este número sempre que a regra de cálculo da nota mudar: todas as notas são recalculadas.
+const VERSAO_REGRA = 2;
+
+// Assinatura de tudo que entra na nota de um CNPJ (perfil, palavras genéricas da base, versão da regra).
+// Se mudar, as notas antigas deixam de valer e o CNPJ é recalculado do zero. Antes só os editais novos
+// eram calculados, e uma nota antiga (ex.: 3, de quando "tecnologia" ainda não era genérica) ficava na
+// lista mesmo sem o edital ter mais relação com o perfil.
+function assinatura(perfil) {
+  const ord = (a) => [...(a || [])].map(String).sort();
+  const dados = {
+    v: VERSAO_REGRA,
+    palavras: ord(perfil.palavras), excluir: ord(perfil.excluir), ufs: ord(perfil.ufs),
+    genericas: ord(perfil.genericas), rejeitados: ord((perfil.rejeitados || []).map((r) => r.objeto)),
+    especiais: ord(perfil.especiais), combinacoes: ord(perfil.combinacoes),
+    licitante: perfil.licitante ? [ord(perfil.licitante.classificacoes), ord(perfil.licitante.esferas), ord(perfil.licitante.administracoes)] : null,
+  };
+  return require('crypto').createHash('sha1').update(JSON.stringify(dados)).digest('hex');
+}
+
 async function pontuarAgora({ companyId = null, recalcular = false, log = () => {} } = {}) {
   if (recalcular && companyId) await db.query('UPDATE empresa_cnpjs SET pontuado_ate = NULL WHERE company_id = $1', [companyId]);
   const perfis = await carregarPerfis(companyId);
   await marcarGenericas(perfis);
   let total = 0;
   for (const p of perfis) {
+    const ass = assinatura(p.perfil);
+    if (p.pontuadoAte && p.assinatura !== ass) {
+      log(`[aderencia] perfil/regra mudou para o CNPJ ${p.cnpjId}: recalculando todas as notas`);
+      p.pontuadoAte = null;
+    }
     // Palavras candidatas: produtos/serviços confirmados + palavras especiais (a nota é calculada em JS).
     // Sem limite de palavras: antes só as 300 primeiras entravam na busca, e editais com produtos/serviços
     // do fim da lista ficavam sem nota (apareciam com 1 na tela, mas com a explicação de nota 5).
     const palavras = [...new Set([...p.perfil.palavras.flatMap(tokens), ...p.perfil.especiais.flatMap(tokens), ...p.perfil.combinacoes.flatMap(tokens)])];
-    if (!palavras.length) continue;
+    if (!palavras.length) {
+      // Perfil sem palavras: nenhuma nota antiga pode continuar valendo.
+      await db.query('DELETE FROM aderencias WHERE cnpj_id = $1', [p.cnpjId]);
+      continue;
+    }
     const desde = p.pontuadoAte || new Date(Date.now() - JANELA_DIAS * 86400000);
     if (!p.pontuadoAte) await db.query('DELETE FROM aderencias WHERE cnpj_id = $1', [p.cnpjId]);
     const query = prefixQuery(palavras);
@@ -459,7 +487,7 @@ async function pontuarAgora({ companyId = null, recalcular = false, log = () => 
     }
     // Registra até onde já calculou (também quando não havia nada novo).
     const { rows: [m] } = await db.query('SELECT greatest($1::timestamptz, (SELECT max(updated_at) FROM licitacoes)) AS t', [maxVisto]);
-    await db.query('UPDATE empresa_cnpjs SET pontuado_ate = $2 WHERE id = $1', [p.cnpjId, m.t || maxVisto]);
+    await db.query('UPDATE empresa_cnpjs SET pontuado_ate = $2, pontuado_assinatura = $3 WHERE id = $1', [p.cnpjId, m.t || maxVisto, ass]);
   }
   log(`[aderencia] ${total} notas calculadas`);
   return total;
@@ -505,4 +533,4 @@ async function sincronizar(companyId, licitacaoId, atuais = [], ignorarCnpjs = n
   return ex;
 }
 
-module.exports = { sincronizar, semLinks, radicaisDelimitados, formas, contem, explicar, calcularNota, parseCombinacoes, combinacoesNoTexto, pontuar, tokens, radicais, raiz, prefixQuery, generica, semelhanca, carregarPerfis, marcarGenericas, GENERICAS };
+module.exports = { assinatura, VERSAO_REGRA, sincronizar, semLinks, radicaisDelimitados, formas, contem, explicar, calcularNota, parseCombinacoes, combinacoesNoTexto, pontuar, tokens, radicais, raiz, prefixQuery, generica, semelhanca, carregarPerfis, marcarGenericas, GENERICAS };

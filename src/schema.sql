@@ -170,6 +170,8 @@ ALTER TABLE companies ADD COLUMN IF NOT EXISTS ufs_interesse TEXT[] NOT NULL DEF
 ALTER TABLE empresa_cnpjs ADD COLUMN IF NOT EXISTS palavras_chave TEXT[] NOT NULL DEFAULT '{}';
 -- Até quando (created/updated_at da licitação) a aderência deste CNPJ já foi calculada.
 ALTER TABLE empresa_cnpjs ADD COLUMN IF NOT EXISTS pontuado_ate TIMESTAMPTZ;
+-- Assinatura do perfil + palavras genéricas + versão da regra usada no último cálculo (src/aderencia.js).
+ALTER TABLE empresa_cnpjs ADD COLUMN IF NOT EXISTS pontuado_assinatura TEXT;
 
 -- Nota de aderência (1 = mínima, 5 = máxima) de cada edital para cada CNPJ participante.
 -- Só são gravadas notas >= 2 (ausência de registro = nota 1).

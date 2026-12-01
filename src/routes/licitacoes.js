@@ -33,14 +33,19 @@ async function listaFontes() {
  */
 function whereCompleto(p, companyId, values = []) {
   const { where, values: v } = montarWhere(p, values);
-  if (!p.compat) return { where, values: v };
   v.push(companyId);
   const ci = v.length;
-  const min = Math.min(5, Math.max(2, parseInt(p.aderencia_min, 10) || 3));
-  v.push(min);
-  let extra = `EXISTS (SELECT 1 FROM aderencias a WHERE a.licitacao_id = l.id AND a.company_id = $${ci} AND a.nota >= $${v.length})`;
-  // Sem modalidade escolhida na tela, valem as modalidades do perfil do licitante.
-  if (!p.modalidade) extra += ` AND ${modalidadesDoPerfilSql(`$${ci}`)}`;
+  const conds = [];
+  // Sem modalidade escolhida na tela, só aparecem as modalidades marcadas no perfil do licitante,
+  // em qualquer busca (não só nos "compatíveis"): Dispensa desmarcada no perfil = nenhuma Dispensa na lista.
+  if (!p.modalidade) conds.push(modalidadesDoPerfilSql(`$${ci}`));
+  if (p.compat) {
+    const min = Math.min(5, Math.max(2, parseInt(p.aderencia_min, 10) || 3));
+    v.push(min);
+    conds.push(`EXISTS (SELECT 1 FROM aderencias a WHERE a.licitacao_id = l.id AND a.company_id = $${ci} AND a.nota >= $${v.length})`);
+  }
+  if (!conds.length) { v.pop(); return { where, values: v }; }
+  const extra = conds.join(' AND ');
   return { where: where ? `${where} AND ${extra}` : `WHERE ${extra}`, values: v };
 }
 
