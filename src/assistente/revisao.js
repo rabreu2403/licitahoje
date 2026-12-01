@@ -25,8 +25,16 @@ async function revisarEmpresa(companyId, { userId = null, forcar = false } = {})
   }
   const conv = await assistente.criarConversa({ companyId, userId, tipo: 'revisao', primeira: assistente.pedidoRevisao(dias) });
   const r = await assistente.conversar(conv.id, { companyId, origem: 'revisao' });
-  if (r.sugestoes.length && !forcar) await avisar(companyId, conv.id, r.sugestoes).catch((e) => console.error('[assistente] aviso:', e.message));
-  return { conversaId: conv.id, sugestoes: r.sugestoes, erro: r.erro };
+  // Catálogo Inteligente (etapa 3): ajustes do catálogo a partir dos motivos de "Não tem relevância",
+  // acompanhados e pareceres. Também viram sugestões para aceitar ou recusar.
+  let cat = { sugestoes: [] };
+  if (!forcar) {
+    cat = await require('../catalogo-inteligente').revisarCatalogo(companyId, { dias })
+      .catch((e) => { console.error('[catalogo-ia] revisão:', e.message); return { sugestoes: [] }; });
+  }
+  const todas = [...r.sugestoes, ...cat.sugestoes];
+  if (todas.length && !forcar) await avisar(companyId, conv.id, todas).catch((e) => console.error('[assistente] aviso:', e.message));
+  return { conversaId: conv.id, sugestoes: r.sugestoes, catalogo: cat.sugestoes, erro: r.erro };
 }
 
 // E-mail para o administrador da empresa com o resumo das sugestões.
@@ -46,7 +54,7 @@ async function avisar(companyId, conversaId, sugestoes) {
       titulo: 'Sugestões de ajuste do perfil',
       paragrafos: [
         `Olá, ${esc(adm.name)}!`,
-        'O assistente analisou os editais que a sua equipe marcou como sem relevância e os que passou a acompanhar, e sugere estes ajustes no perfil:',
+        'O assistente analisou os editais que a sua equipe marcou como sem relevância (com os motivos) e os que passou a acompanhar, e sugere estes ajustes no perfil e no Catálogo Inteligente:',
         `<ul style="padding-left:18px;margin:0">${sugestoes.map((s) => `<li style="margin-bottom:6px">${esc(s.descricao)}</li>`).join('')}</ul>`,
         'Nada muda sem a sua confirmação: abra o assistente para aceitar ou recusar cada sugestão.',
       ],

@@ -29,6 +29,9 @@
  *   - item SUGERIDO (ainda não revisado): se o objeto cita o item e não há produto/serviço confirmado
  *     (nota base 1 ou 2), o edital vai para "A verificar" em vez de sumir. A nota não sobe.
  *
+ * Casos de sucesso (catalogo_casos, lidos dos documentos da empresa): edital parecido com um caso ganha +1
+ *   (máximo 5) quando já tem produto/serviço confirmado, ou vai para "A verificar" quando não tem.
+ *
  * Aprendizado: quando um usuário marca um edital como "sem relevância" para um CNPJ, o sistema
  *   - passa a dar nota 1 a editais parecidos com ele (mesmas palavras no objeto);
  *   - trata como genéricos os termos que o usuário apontou como insuficientes (termos_fracos);
@@ -259,30 +262,68 @@ function calcularNota(edital0, perfil) {
   const conjEsp = new Set([...radicaisDelimitados(edital.objeto), ...radicaisDelimitados(edital.informacao_complementar)]);
   const palavrasEsp = especiaisNoTexto(conjEsp, perfil);
   const listaEsp = palavrasEsp.map((e) => `"${e}"`).join(', ');
+  // Casos de sucesso parecidos com o edital (Catálogo Inteligente, etapa 2).
+  const casos = casosNoObjeto(edital, perfil);
+  const txtCasos = casos.length ? `parecido com o caso de sucesso ${casos.map(rotuloCaso).join('; ')}` : '';
+  const motivoCasos = casos.length ? ` Também ${txtCasos}.` : '';
+  const nomesCasos = casos.map((k) => `Caso: ${k.titulo}`);
   // Palavra especial + produto confirmado: 5+ com estrela (vale mais que a combinação).
   if (palavrasEsp.length && r.notaBase >= 3) {
     return { nota: 5, termos: r.termos, especiais: palavrasEsp, catalogo: [], verificar: false,
-      motivo: `⭐ 5+: palavra especial ${listaEsp} com produto/serviço confirmado. ${r.motivoBase}${ondeAchou(edital, palavrasEsp, true)}${sobrepos}` };
+      motivo: `⭐ 5+: palavra especial ${listaEsp} com produto/serviço confirmado. ${r.motivoBase}${ondeAchou(edital, palavrasEsp, true)}${sobrepos}${motivoCasos}` };
   }
   // Combinação de palavras (Perfil): quando a linha bate, nota 5 direto (pedido do Roberto).
   if (combos.length) {
     return { nota: 5, termos: r.termos, especiais: [], catalogo: [], verificar: false,
-      motivo: `Nota 5: combinação ${combos.map((e) => `"${e}"`).join(', ')} encontrada no texto do edital.${ondeAchou(edital, [...new Set(combos.flatMap((c) => partesCombinacao(c).filter((p) => tokens(p).length)))])}${sobrepos}` };
+      motivo: `Nota 5: combinação ${combos.map((e) => `"${e}"`).join(', ')} encontrada no texto do edital.${ondeAchou(edital, [...new Set(combos.flatMap((c) => partesCombinacao(c).filter((p) => tokens(p).length)))])}${sobrepos}${motivoCasos}` };
   }
   // Item sugerido do Catálogo Inteligente no objeto, sem produto/serviço confirmado: "A verificar".
   const cat = r.notaBase <= 2 ? catalogoNoObjeto(edital, perfil) : [];
   const motivoCat = cat.length
-    ? ` O objeto cita ${cat.map((x) => `"${x.termo}"${sem(x.termo) !== sem(x.nome) ? ` (item "${x.nome}")` : ''}`).join(', ')}, sugerido pelo Catálogo Inteligente a partir ${cat[0].origem === 'site' ? 'do site da empresa' : 'das atividades (CNAE)'} e ainda não confirmado. Confirme ou recuse o item no Catálogo.${ondeAchou(edital, cat.map((x) => x.termo))}`
+    ? ` O objeto cita ${cat.map((x) => `"${x.termo}"${sem(x.termo) !== sem(x.nome) ? ` (item "${x.nome}")` : ''}`).join(', ')}, sugerido pelo Catálogo Inteligente a partir ${{ site: 'do site da empresa', documento: 'de um documento da empresa' }[cat[0].origem] || 'das atividades (CNAE)'} e ainda não confirmado. Confirme ou recuse o item no Catálogo.${ondeAchou(edital, cat.map((x) => x.termo))}`
     : '';
   if (palavrasEsp.length) {
-    return { nota: r.nota, termos: r.termos, especiais: palavrasEsp, catalogo: cat.map((x) => x.nome), verificar: true,
-      motivo: `A ser verificado: palavra de interesse ${listaEsp} localizada, sem produto/serviço confirmado.${ondeAchou(edital, palavrasEsp, true)}${motivoCat}` };
+    return { nota: r.nota, termos: r.termos, especiais: palavrasEsp, catalogo: [...cat.map((x) => x.nome), ...nomesCasos], verificar: true,
+      motivo: `A ser verificado: palavra de interesse ${listaEsp} localizada, sem produto/serviço confirmado.${ondeAchou(edital, palavrasEsp, true)}${motivoCat}${motivoCasos}` };
   }
   if (cat.length) {
-    return { nota: r.nota, termos: r.termos, especiais: [], catalogo: cat.map((x) => x.nome), verificar: true,
-      motivo: `A ser verificado.${motivoCat}` };
+    return { nota: r.nota, termos: r.termos, especiais: [], catalogo: [...cat.map((x) => x.nome), ...nomesCasos], verificar: true,
+      motivo: `A ser verificado.${motivoCat}${motivoCasos}` };
+  }
+  if (casos.length && r.notaBase <= 2) {
+    return { nota: r.nota, termos: r.termos, especiais: [], catalogo: nomesCasos, verificar: true,
+      motivo: `A ser verificado: ${txtCasos}, mas sem produto/serviço confirmado do CNPJ.${ondeAchou(edital, casos.flatMap((k) => k.achados))}` };
+  }
+  if (casos.length) {
+    const nota = Math.min(5, r.nota + 1);
+    return { nota, termos: r.termos, especiais: [], catalogo: [], verificar: false,
+      motivo: `${r.motivo}${nota > r.nota ? ' Nota +1:' : ' Também'} ${txtCasos}.` };
   }
   return { nota: r.nota, termos: r.termos, motivo: r.motivo, especiais: [], catalogo: [], verificar: false };
+}
+
+const rotuloCaso = (k) => `"${k.titulo}"${[k.orgao, k.ano].filter(Boolean).length ? ` (${[k.orgao, k.ano].filter(Boolean).join(', ')})` : ''}`;
+
+// Casos de sucesso parecidos com o edital: o objeto cita uma das expressões do caso (palavra inteira, com
+// palavra específica) ou divide com o objeto do caso 3+ palavras específicas que são a maior parte dele.
+// Retorna [{ titulo, orgao, ano, achados }].
+const MIN_COMUNS_CASO = 3;
+function casosNoObjeto(edital, perfil) {
+  const casos = perfil.casos || [];
+  if (!casos.length) return [];
+  const obj = radicais(edital.objeto);
+  const out = [];
+  for (const k of casos) {
+    const achados = (k.termos || []).filter((t) => { const ws = tokens(t); return ws.length && ws.every((w) => contem(obj, w)) && ws.some((w) => !generica(w, perfil)); });
+    let parecido = achados.length > 0;
+    if (!parecido) {
+      const esp = [...(k.radicais || [])].filter((x) => x.length > 3 && !GENERICAS.has(x) && !(perfil.genericas && perfil.genericas.has(x)));
+      const comuns = esp.filter((x) => obj.has(x));
+      parecido = comuns.length >= MIN_COMUNS_CASO && comuns.length / esp.length >= 0.6;
+    }
+    if (parecido) out.push({ titulo: k.titulo, orgao: k.orgao, ano: k.ano, achados });
+  }
+  return out.slice(0, 3);
 }
 
 // Itens sugeridos do catálogo cujo nome ou sinônimo aparece inteiro no objeto, com pelo menos uma palavra
@@ -399,7 +440,9 @@ async function carregarPerfis(companyId) {
             c.licitante_classificacoes, c.licitante_esferas, c.licitante_administracoes,
             (SELECT coalesce(array_agg(i.objeto), '{}') FROM irrelevantes i WHERE i.cnpj_id = e.id) AS rejeitados,
             (SELECT coalesce(json_agg(json_build_object('nome', ci.nome, 'sinonimos', ci.sinonimos, 'status', ci.status, 'origem', ci.origem) ORDER BY ci.id), '[]')
-               FROM catalogo_itens ci WHERE ci.cnpj_id = e.id AND ci.status <> 'recusado') AS catalogo
+               FROM catalogo_itens ci WHERE ci.cnpj_id = e.id AND ci.status <> 'recusado') AS catalogo,
+            (SELECT coalesce(json_agg(json_build_object('titulo', k.titulo, 'orgao', k.orgao, 'ano', k.ano, 'objeto', k.objeto, 'termos', k.termos) ORDER BY k.id), '[]')
+               FROM catalogo_casos k WHERE k.cnpj_id = e.id AND k.ativo) AS casos
        FROM empresa_cnpjs e JOIN companies c ON c.id = e.company_id
       ${companyId ? 'WHERE e.company_id = $1' : ''}`,
     companyId ? [companyId] : [],
@@ -419,6 +462,8 @@ async function carregarPerfis(companyId) {
         rejeitados: (r.rejeitados || []).filter(Boolean).map((o) => ({ objeto: o, radicais: radicais(o) })),
         especiais: r.palavras_especiais || [],
         combinacoes: r.palavras_combinadas || [],
+        // Casos de sucesso (etapa 2): edital parecido ganha +1 ou vai para "A verificar".
+        casos: (r.casos || []).map((k) => ({ ...k, termos: k.termos || [], radicais: radicais(k.objeto) })),
         // Itens sugeridos (não revisados) que ainda não são produto/serviço confirmado.
         catalogoSugerido: cat.filter((i) => i.status === 'sugerido' && !jaConta.has(sem(i.nome)))
           .map((i) => ({ nome: i.nome, sinonimos: i.sinonimos || [], origem: i.origem })),
@@ -463,7 +508,7 @@ async function marcarGenericas(perfis) {
 }
 
 // Mude este número sempre que a regra de cálculo da nota mudar: todas as notas são recalculadas.
-const VERSAO_REGRA = 3;
+const VERSAO_REGRA = 4;
 
 // Assinatura de tudo que entra na nota de um CNPJ (perfil, palavras genéricas da base, versão da regra).
 // Se mudar, as notas antigas deixam de valer e o CNPJ é recalculado do zero. Antes só os editais novos
@@ -477,6 +522,7 @@ function assinatura(perfil) {
     genericas: ord(perfil.genericas), rejeitados: ord((perfil.rejeitados || []).map((r) => r.objeto)),
     especiais: ord(perfil.especiais), combinacoes: ord(perfil.combinacoes),
     catalogo: ord((perfil.catalogoSugerido || []).map((i) => [i.nome, ...i.sinonimos].join('|'))),
+    casos: ord((perfil.casos || []).map((k) => [k.titulo, k.objeto, ...k.termos].join('|'))),
     licitante: perfil.licitante ? [ord(perfil.licitante.classificacoes), ord(perfil.licitante.esferas), ord(perfil.licitante.administracoes)] : null,
   };
   return require('crypto').createHash('sha1').update(JSON.stringify(dados)).digest('hex');
@@ -497,7 +543,9 @@ async function pontuarAgora({ companyId = null, recalcular = false, log = () => 
     // Sem limite de palavras: antes só as 300 primeiras entravam na busca, e editais com produtos/serviços
     // do fim da lista ficavam sem nota (apareciam com 1 na tela, mas com a explicação de nota 5).
     const palavras = [...new Set([...p.perfil.palavras.flatMap(tokens), ...p.perfil.especiais.flatMap(tokens), ...p.perfil.combinacoes.flatMap(tokens),
-      ...(p.perfil.catalogoSugerido || []).flatMap((i) => [i.nome, ...i.sinonimos]).flatMap(tokens)])];
+      ...(p.perfil.catalogoSugerido || []).flatMap((i) => [i.nome, ...i.sinonimos]).flatMap(tokens),
+      // Casos de sucesso: expressões e palavras específicas do objeto do caso.
+      ...(p.perfil.casos || []).flatMap((k) => [...k.termos.flatMap(tokens), ...tokens(k.objeto).filter((w) => w.length > 3 && !GENERICAS.has(w))])])];
     if (!palavras.length) {
       // Perfil sem palavras: nenhuma nota antiga pode continuar valendo.
       await db.query('DELETE FROM aderencias WHERE cnpj_id = $1', [p.cnpjId]);
@@ -577,4 +625,4 @@ async function sincronizar(companyId, licitacaoId, atuais = [], ignorarCnpjs = n
   return ex;
 }
 
-module.exports = { catalogoNoObjeto, assinatura, VERSAO_REGRA, sincronizar, semLinks, radicaisDelimitados, formas, contem, explicar, calcularNota, parseCombinacoes, combinacoesNoTexto, pontuar, tokens, radicais, raiz, prefixQuery, generica, semelhanca, carregarPerfis, marcarGenericas, GENERICAS };
+module.exports = { casosNoObjeto, catalogoNoObjeto, assinatura, VERSAO_REGRA, sincronizar, semLinks, radicaisDelimitados, formas, contem, explicar, calcularNota, parseCombinacoes, combinacoesNoTexto, pontuar, tokens, radicais, raiz, prefixQuery, generica, semelhanca, carregarPerfis, marcarGenericas, GENERICAS };

@@ -37,6 +37,23 @@ async function getText(url, { retries = 3, timeoutMs = 45000, accept = '*/*' } =
   throw lastErr;
 }
 
+// Baixa um arquivo (PDF, página...) como bytes. Retorna { buf, tipo } (tipo = content-type sem parâmetros).
+async function getBuffer(url, { timeoutMs = 45000, maxBytes = 25 * 1024 * 1024 } = {}) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; licitaok/1.0)' }, signal: ctrl.signal, redirect: 'follow' });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const tam = Number(res.headers.get('content-length') || 0);
+    if (tam > maxBytes) throw new Error(`arquivo maior que ${Math.round(maxBytes / 1048576)} MB`);
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (buf.length > maxBytes) throw new Error(`arquivo maior que ${Math.round(maxBytes / 1048576)} MB`);
+    return { buf, tipo: String(res.headers.get('content-type') || '').split(';')[0].trim().toLowerCase() };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 const pad = (n) => String(n).padStart(2, '0');
 function ymd(d, sep = '') {
   return `${d.getFullYear()}${sep}${pad(d.getMonth() + 1)}${sep}${pad(d.getDate())}`;
@@ -65,4 +82,4 @@ function pick(obj, ...paths) {
   return null;
 }
 
-module.exports = { getJson, getText, sleep, ymd, addDays, toDate, toNum, pick };
+module.exports = { getBuffer, getJson, getText, sleep, ymd, addDays, toDate, toNum, pick };

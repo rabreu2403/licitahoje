@@ -701,3 +701,47 @@ ALTER TABLE empresa_cnpjs ADD COLUMN IF NOT EXISTS catalogo_erro TEXT;
 ALTER TABLE empresa_cnpjs ADD COLUMN IF NOT EXISTS catalogo_resumo TEXT;
 -- Itens sugeridos do catálogo encontrados no edital (motivo do "A verificar").
 ALTER TABLE aderencias ADD COLUMN IF NOT EXISTS catalogo TEXT[] NOT NULL DEFAULT '{}';
+
+-- Catálogo Inteligente, etapa 2: documentos da empresa (apresentações institucionais, portfólio, casos de
+-- sucesso) por upload de PDF ou link. A IA lê cada documento e tira itens do catálogo e casos de sucesso.
+CREATE TABLE IF NOT EXISTS catalogo_documentos (
+  id                 SERIAL PRIMARY KEY,
+  company_id         INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  cnpj_id            INTEGER NOT NULL REFERENCES empresa_cnpjs(id) ON DELETE CASCADE,
+  tipo               TEXT NOT NULL DEFAULT 'apresentacao' CHECK (tipo IN ('apresentacao', 'portfolio', 'caso')),
+  titulo             TEXT NOT NULL,
+  url                TEXT,
+  nome_arquivo       TEXT,
+  mime               TEXT,
+  tamanho            INTEGER,
+  conteudo           BYTEA,
+  status             TEXT NOT NULL DEFAULT 'pendente' CHECK (status IN ('pendente', 'lendo', 'lido', 'erro')),
+  lendo_desde        TIMESTAMPTZ,
+  erro               TEXT,
+  resumo             TEXT,
+  lido_em            TIMESTAMPTZ,
+  enviado_por        INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  criado_em          TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS catalogo_documentos_cnpj ON catalogo_documentos (cnpj_id, criado_em DESC);
+-- Casos de sucesso: o que a empresa já entregou, para quem. Edital parecido ganha +1 na nota (com motivo)
+-- ou vai para "A verificar" quando não há produto/serviço confirmado.
+CREATE TABLE IF NOT EXISTS catalogo_casos (
+  id            SERIAL PRIMARY KEY,
+  company_id    INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  cnpj_id       INTEGER NOT NULL REFERENCES empresa_cnpjs(id) ON DELETE CASCADE,
+  documento_id  INTEGER REFERENCES catalogo_documentos(id) ON DELETE SET NULL,
+  titulo        TEXT NOT NULL,
+  orgao         TEXT,
+  objeto        TEXT NOT NULL,
+  valor         TEXT,
+  ano           INTEGER,
+  termos        TEXT[] NOT NULL DEFAULT '{}',
+  ativo         BOOLEAN NOT NULL DEFAULT true,
+  criado_em     TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS catalogo_casos_cnpj ON catalogo_casos (cnpj_id) WHERE ativo;
+
+-- Catálogo Inteligente, etapa 3: motivo escolhido ao marcar "Não tem relevância" e revisão semanal do catálogo.
+ALTER TABLE irrelevantes ADD COLUMN IF NOT EXISTS motivo_tipo TEXT;
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS catalogo_revisao_em TIMESTAMPTZ;

@@ -141,7 +141,7 @@ async function verPerfil(companyId) {
 async function verHistorico(companyId, dias) {
   dias = Math.min(Math.max(Number(dias) || 30, 1), 180);
   const { rows: irr } = await db.query(
-    `SELECT i.objeto, coalesce(e.razao_social, e.cnpj) AS cnpj, i.nota_anterior, i.motivo_anterior, i.excluir, i.termos_fracos, i.comentario, i.criado_em::date AS data
+    `SELECT i.objeto, coalesce(e.razao_social, e.cnpj) AS cnpj, i.nota_anterior, i.motivo_anterior, i.excluir, i.termos_fracos, i.comentario, i.motivo_tipo, i.criado_em::date AS data
        FROM irrelevantes i JOIN empresa_cnpjs e ON e.id = i.cnpj_id
       WHERE i.company_id = $1 AND i.criado_em > now() - make_interval(days => $2) ORDER BY i.criado_em DESC LIMIT 80`, [companyId, dias]);
   const { rows: fav } = await db.query(
@@ -158,7 +158,7 @@ async function verHistorico(companyId, dias) {
   const corta = (s) => String(s || '').slice(0, 400);
   return {
     periodo_dias: dias,
-    marcados_sem_relevancia: irr.map((r) => ({ ...r, objeto: corta(r.objeto) })),
+    marcados_sem_relevancia: irr.map((r) => ({ ...r, objeto: corta(r.objeto), motivo_tipo: require('../catalogo-inteligente').MOTIVOS_IRRELEVANTE[r.motivo_tipo] || null })),
     acompanhados: fav.map((r) => ({ ...r, objeto: corta(r.objeto) })),
     notas_por_cnpj: notas,
     observacao: 'Notas 1 não são gravadas (ausência = nota 1). "acompanhados" = editais que a empresa decidiu seguir (sinal forte de interesse; status descartada/perdeu também é informativo).',

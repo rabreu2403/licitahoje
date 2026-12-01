@@ -546,3 +546,8 @@ tr.inpi-acao td { background: #fdecea; }
 .cat-item input { margin-top: .25rem; }
 .cat-corpo { flex: 1; min-width: 0; }
 .cat-evid { font-style: italic; }
+.motivos-irr { border: 0; padding: 0; margin: .6rem 0; display: flex; flex-wrap: wrap; gap: .4rem; }
+.motivos-irr legend { margin-bottom: .4rem; padding: 0; }
+.cat-docs { display: grid; gap: .35rem; margin: .4rem 0 .8rem; }
+.cat-caso.off { opacity: .55; }
+#ajustes .ass-cartao { margin: .45rem 0 0; }

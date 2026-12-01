@@ -201,13 +201,14 @@ O comando baixa a versão mais recente do GitHub, descartando alterações locai
 
 ### Catálogo Inteligente (Perfil → Catálogo Inteligente)
 
-Etapa 1 de 3 (CNAE + site). A IA (Claude) lê as atividades (CNAE) de cada CNPJ, o perfil da empresa (UFs, modalidades, perfil do licitante, produtos já confirmados) e o site, e monta uma lista de **itens concretos** de produtos/serviços, escritos como aparecem no objeto dos editais, com sinônimos, origem (site ou CNAE), evidência e as categorias CATMAT/CATSER mais próximas.
+A IA (Claude) lê as atividades (CNAE) de cada CNPJ, o perfil da empresa (UFs, modalidades, perfil do licitante, produtos já confirmados) e o site, e monta uma lista de **itens concretos** de produtos/serviços, escritos como aparecem no objeto dos editais, com sinônimos, origem (site ou CNAE), evidência e as categorias CATMAT/CATSER mais próximas.
 
 - **O catálogo pontua, não corta.** Item **sugerido** (ainda não revisado): o edital que cita o item vai para **A verificar**, com o motivo ("o objeto cita 'nobreak', sugerido pelo Catálogo Inteligente a partir do site…"), em vez de sumir. A nota não sobe.
 - Item **confirmado** conta como produto/serviço confirmado do CNPJ (nome e sinônimos): nota 4 ou 5. Item **recusado** não conta e não volta a ser sugerido.
 - **Atualizar catálogo com IA** completa a lista sem repetir o que já existe. Também dá para incluir itens à mão e editar sinônimos. Confirmações e recusas entram no Histórico de modificação dos CNPJs.
 - Leva cerca de 1 minuto por CNPJ (roda em segundo plano; a tela se atualiza sozinha). Usa a mesma `ANTHROPIC_API_KEY`. Tabela `catalogo_itens`, código em `src/catalogo-inteligente.js`.
-- Próximas etapas: apresentações institucionais e casos de sucesso (upload/link); ajuste semanal a partir de "Não tem relevância", editais acompanhados e pareceres, como sugestões para aprovar.
+- **Documentos da empresa (etapa 2):** em cada CNPJ, envie PDFs (até 15 MB) ou links de apresentações institucionais, portfólio e casos de sucesso. A IA lê cada documento e grava itens novos (para revisar) e **casos de sucesso** (o que foi entregue, para qual órgão, valor, ano e expressões que um edital parecido traria). Edital parecido com um caso ganha **+1** na nota (máximo 5), com o motivo; sem produto confirmado, vai para **A verificar**. Um caso pode ser desligado ("Não contar"). Tabelas `catalogo_documentos` e `catalogo_casos`.
+- **Aprendizado (etapa 3):** ao marcar **Não tem relevância**, o usuário escolhe o motivo (não fornecemos, palavra com outro sentido, região, órgão, porte, exigência, outro) e pode comentar. Na revisão semanal do assistente, a IA também lê esses motivos, os editais acompanhados e os pareceres e propõe ajustes do catálogo: confirmar ou recusar itens, incluir itens, trocar sinônimos, palavras excluídas, combinações e termos fracos. Os ajustes aparecem em **Catálogo Inteligente → Ajustes sugeridos pela IA** (e no Assistente) com Aceitar/Recusar; nada muda sem aceite. O botão **Revisar catálogo agora** roda a revisão dos últimos 30 dias.
 
 ### Documentos do edital e aderência na licitação acompanhada
 

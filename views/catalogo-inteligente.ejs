@@ -6,8 +6,31 @@
   <li><span class="tag catalogo-ia">Sugerido</span> ainda não revisado: o edital que cita o item vai para <a href="/a-verificar">A verificar</a>, em vez de sumir. A nota não sobe.</li>
   <li><span class="tag ok">Confirmado</span> conta como produto/serviço do CNPJ (nome e sinônimos): nota 4 ou 5 quando aparece no objeto.</li>
   <li><span class="tag claro">Recusado</span> não conta e não volta a ser sugerido.</li>
+  <li><span class="tag fav">Caso de sucesso</span> lido dos seus documentos: edital parecido ganha <strong>+1</strong> na nota, ou vai para A verificar se não tiver produto confirmado.</li>
+  <li><strong>Aprendizado:</strong> ao marcar "Não tem relevância", escolha o motivo. Toda semana a IA lê os motivos, os editais acompanhados e os pareceres e sugere ajustes, que você aceita ou recusa.</li>
 </ul>
 <% if (!ligado) { %><div class="flash aviso">A IA ainda não está configurada nesta instalação. O administrador da plataforma precisa incluir a chave <code>ANTHROPIC_API_KEY</code> nos Secrets do Replit.</div><% } %>
+<% if (ligado && porCnpj.some((x) => x.confirmados.length || x.sugeridos.length || x.casos.length)) { %>
+<section class="card" id="ajustes">
+  <div class="linha">
+    <div>
+      <h2 style="margin:0">Ajustes sugeridos pela IA<% if (ajustes.length) { %> <span class="badge"><%= ajustes.length %></span><% } %></h2>
+      <small class="muted">A revisão roda sozinha toda semana com base no que a equipe marcou<%= revisaoEm ? '. Última: ' + dataHora(revisaoEm) : '' %>.</small>
+    </div>
+    <form method="post" action="/empresa/catalogo/revisar"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn sec" data-aguarde>Revisar catálogo agora</button></form>
+  </div>
+  <% if (!ajustes.length) { %><p class="muted">Nenhum ajuste pendente.</p><% } %>
+  <% for (const s of ajustes) { %>
+  <div class="ass-cartao st-pendente">
+    <div class="ass-cartao-txt"><strong><%= s.descricao %></strong><% if (s.motivo) { %><small class="muted"><%= s.motivo %></small><% } %></div>
+    <div class="ass-cartao-acoes">
+      <form method="post" action="/empresa/assistente/sugestoes/<%= s.id %>/aceitar"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn">Aceitar</button></form>
+      <form method="post" action="/empresa/assistente/sugestoes/<%= s.id %>/recusar"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn sec">Recusar</button></form>
+    </div>
+  </div>
+  <% } %>
+</section>
+<% } %>
 <% if (!porCnpj.length) { %><section class="card"><p class="muted">Nenhum CNPJ cadastrado. Inclua os CNPJs no <a href="/empresa/perfil">Perfil</a>.</p></section><% } %>
 
 <% for (const x of porCnpj) { const c = x.c; %>
@@ -42,7 +65,7 @@
         <span class="cat-corpo">
           <strong><%= i.nome %></strong>
           <span class="tag claro"><%= i.tipo === 'produto' ? 'Produto' : 'Serviço' %></span>
-          <span class="tag <%= i.origem === 'site' ? 'fav' : '' %>"><%= i.origem === 'site' ? 'do site' : i.origem === 'manual' ? 'manual' : 'do CNAE' %></span>
+          <span class="tag <%= i.origem === 'site' || i.origem === 'documento' ? 'fav' : '' %>"><%= { site: 'do site', manual: 'manual', documento: 'de documento' }[i.origem] || 'do CNAE' %></span>
           <% if (i.editais) { %><a class="tag verificar" href="/a-verificar?todas=1"><%= i.editais %> edital(is) em A verificar</a><% } %>
           <% if (i.sinonimos.length) { %><br><small class="muted">Também: <%= i.sinonimos.join(', ') %></small><% } %>
           <% if (i.evidencia) { %><br><small class="muted cat-evid"><%= i.evidencia %></small><% } %>
@@ -63,7 +86,7 @@
     <div class="cat linha">
       <span class="cat-corpo">
         <strong><%= i.nome %></strong>
-        <span class="tag <%= i.origem === 'site' ? 'fav' : '' %>"><%= i.origem === 'site' ? 'do site' : i.origem === 'manual' ? 'manual' : 'do CNAE' %></span>
+        <span class="tag <%= i.origem === 'site' || i.origem === 'documento' ? 'fav' : '' %>"><%= { site: 'do site', manual: 'manual', documento: 'de documento' }[i.origem] || 'do CNAE' %></span>
         <% if (i.sinonimos.length) { %><small class="muted"> · também: <%= i.sinonimos.join(', ') %></small><% } %>
         <% if (i.decidido_nome) { %><br><small class="muted">Confirmado por <%= i.decidido_nome %> em <%= data(i.decidido_em) %></small><% } %>
         <details><summary class="muted"><small>Editar sinônimos</small></summary>
@@ -77,6 +100,54 @@
       <form method="post" action="/empresa/catalogo/decidir">
         <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="cnpj" value="<%= c.id %>"><input type="hidden" name="item" value="<%= i.id %>">
         <button class="link perigo" name="acao" value="recusar">Recusar</button>
+      </form>
+    </div>
+  <% } %>
+  </div>
+
+  <h3>Documentos da empresa (<%= x.docs.length %>)</h3>
+  <p class="muted"><small>Apresentações institucionais, portfólio e casos de sucesso. A IA lê cada um e tira itens para revisar e casos de sucesso. PDF até <%= MAX_PDF_MB %> MB, ou um link (página ou PDF).</small></p>
+  <% if (x.docs.length) { %>
+  <div class="cat-docs">
+  <% for (const d of x.docs) { %>
+    <div class="cat linha">
+      <span class="cat-corpo">
+        <span class="tag claro"><%= TIPOS_DOC[d.tipo] %></span>
+        <strong><% if (d.url) { %><a href="<%= d.url %>" target="_blank" rel="noopener"><%= d.titulo %></a><% } else { %><%= d.titulo %><% } %></strong>
+        <% if (d.lendo) { %><span class="tag warn" data-gerando>⏳ lendo…</span><% } else if (d.status === 'lido') { %><span class="tag ok">lido</span><% } else if (d.status === 'erro') { %><span class="tag danger">não lido</span><% } %>
+        <br><small class="muted"><%= d.nome_arquivo ? 'PDF · ' + Math.max(1, Math.round((d.tamanho || 0) / 1024)) + ' KB · ' : '' %>enviado<%= d.autor ? ' por ' + d.autor : '' %> em <%= data(d.criado_em) %><%= d.erro ? ' · ' + d.erro : '' %></small>
+        <% if (d.resumo) { %><br><small class="muted cat-evid"><%= d.resumo %></small><% } %>
+      </span>
+      <span class="acoes-tab">
+        <form method="post" action="/empresa/catalogo/documentos/<%= d.id %>/ler"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="link" <%= (d.lendo || !ligado) ? 'disabled' : '' %>>Ler de novo</button></form>
+        <form method="post" action="/empresa/catalogo/documentos/<%= d.id %>/excluir"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="link perigo">Excluir</button></form>
+      </span>
+    </div>
+  <% } %>
+  </div>
+  <% } %>
+  <form method="post" action="/empresa/catalogo/<%= c.id %>/documentos?_csrf=<%= encodeURIComponent(csrf) %>" enctype="multipart/form-data" class="form inline">
+    <select name="tipo" style="max-width:200px"><% for (const [k, v] of Object.entries(TIPOS_DOC)) { %><option value="<%= k %>"><%= v %></option><% } %></select>
+    <input name="titulo" placeholder="Título (opcional)" style="flex:1;min-width:160px">
+    <input type="file" name="arquivo" accept="application/pdf,.pdf" style="max-width:260px">
+    <input name="url" placeholder="ou cole um link" style="flex:1;min-width:180px">
+    <button class="btn sec" <%= ligado ? '' : 'disabled' %>>Enviar para a IA ler</button>
+  </form>
+
+  <h3>Casos de sucesso (<%= x.casos.filter((k) => k.ativo).length %>)</h3>
+  <% if (!x.casos.length) { %><p class="muted">Nenhum caso ainda. Envie um documento com os contratos que a empresa já executou.</p><% } %>
+  <div class="cats">
+  <% for (const k of x.casos) { %>
+    <div class="cat linha cat-caso <%= k.ativo ? '' : 'off' %>">
+      <span class="cat-corpo">
+        <strong><%= k.titulo %></strong>
+        <% if (k.editais) { %><a class="tag verificar" href="/a-verificar?todas=1"><%= k.editais %> edital(is) em A verificar</a><% } %>
+        <br><small class="muted"><%= [k.orgao, k.ano, k.valor].filter(Boolean).join(' · ') %><%= [k.orgao, k.ano, k.valor].filter(Boolean).length ? ' · ' : '' %><%= k.objeto %></small>
+        <% if (k.termos.length) { %><br><small class="muted">Edital parecido: <%= k.termos.join(', ') %></small><% } %>
+      </span>
+      <form method="post" action="/empresa/catalogo/casos/<%= k.id %>/<%= k.ativo ? 'desativar' : 'ativar' %>">
+        <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="cnpj" value="<%= c.id %>">
+        <button class="link <%= k.ativo ? 'perigo' : '' %>"><%= k.ativo ? 'Não contar' : 'Voltar a contar' %></button>
       </form>
     </div>
   <% } %>

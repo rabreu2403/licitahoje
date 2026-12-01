@@ -392,7 +392,7 @@ router.get('/licitacoes/:id/irrelevante', requireLogin, async (req, res, next) =
     const id = Number(req.params.id);
     const d = Number.isSafeInteger(id) && await dadosIrrelevante(req, id);
     if (!d) return res.status(404).render('erro', { titulo: 'Não encontrada', mensagem: 'Licitação não encontrada.' });
-    res.render('irrelevante', { ...d, formatarCnpj: perfil.formatarCnpj });
+    res.render('irrelevante', { ...d, formatarCnpj: perfil.formatarCnpj, MOTIVOS: require('../catalogo-inteligente').MOTIVOS_IRRELEVANTE });
   } catch (e) { next(e); }
 });
 
@@ -410,17 +410,20 @@ router.post('/licitacoes/:id/irrelevante', requireLogin, async (req, res, next) 
     const excluir = lista(req.body.excluir).concat(perfil.parsePalavras(req.body.excluir_outras)).map((s) => s.toLowerCase().slice(0, 80)).slice(0, 20);
     if (!cnpjs.length && !excluir.length) { flash(req, 'erro', 'Escolha pelo menos um CNPJ ou uma palavra para excluir.'); return res.redirect(`/licitacoes/${id}/irrelevante`); }
     const comentario = String(req.body.comentario || '').slice(0, 1000) || null;
+    // Motivo escolhido (Catálogo Inteligente, etapa 3): a revisão semanal da IA aprende com ele.
+    const MOTIVOS = require('../catalogo-inteligente').MOTIVOS_IRRELEVANTE;
+    const motivoTipo = MOTIVOS[req.body.motivo_tipo] ? req.body.motivo_tipo : null;
     const historico = require('../historico');
     const { rows: [antes] } = await db.query('SELECT palavras_excluir FROM companies WHERE id=$1', [req.user.company_id]);
     const { rows: jaMarcados } = await db.query('SELECT cnpj_id FROM irrelevantes WHERE company_id=$1 AND licitacao_id=$2', [req.user.company_id, id]);
     await db.tx(async (c) => {
       for (const k of cnpjs) {
         await c.query(
-          `INSERT INTO irrelevantes (company_id, cnpj_id, licitacao_id, user_id, objeto, nota_anterior, motivo_anterior, termos_fracos, excluir, comentario)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+          `INSERT INTO irrelevantes (company_id, cnpj_id, licitacao_id, user_id, objeto, nota_anterior, motivo_anterior, termos_fracos, excluir, comentario, motivo_tipo)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
            ON CONFLICT (cnpj_id, licitacao_id) DO UPDATE SET termos_fracos = EXCLUDED.termos_fracos, excluir = EXCLUDED.excluir,
-             comentario = EXCLUDED.comentario, user_id = EXCLUDED.user_id, criado_em = now()`,
-          [req.user.company_id, k.id, id, req.user.id, l.objeto, k.nota || 1, k.motivo || null, fracos, excluir, comentario]);
+             comentario = EXCLUDED.comentario, motivo_tipo = EXCLUDED.motivo_tipo, user_id = EXCLUDED.user_id, criado_em = now()`,
+          [req.user.company_id, k.id, id, req.user.id, l.objeto, k.nota || 1, k.motivo || null, fracos, excluir, comentario, motivoTipo]);
         await c.query(
           'UPDATE empresa_cnpjs SET termos_fracos = ARRAY(SELECT DISTINCT unnest(termos_fracos || $2::text[])) WHERE id = $1',
           [k.id, fracos]);
@@ -445,7 +448,7 @@ router.post('/licitacoes/:id/irrelevante', requireLogin, async (req, res, next) 
       await historico.registrar(db, req.user.company_id, req.user, 'marcados', [{
         acao: novo ? 'incluido' : 'modificado', item: String(l.objeto || `Edital ${id}`).slice(0, 300), licitacaoId: id,
         detalhe: [`CNPJ: ${nomes.map((n) => n.nome).join(', ')}`, excluir.length ? `palavras excluídas: ${[...new Set(excluir)].join(', ')}` : '',
-          fracos.length ? `não bastam sozinhos: ${fracos.join(', ')}` : '', comentario ? `comentário: ${comentario}` : ''].filter(Boolean).join(' · '),
+          fracos.length ? `não bastam sozinhos: ${fracos.join(', ')}` : '', motivoTipo ? `motivo: ${MOTIVOS[motivoTipo]}` : '', comentario ? `comentário: ${comentario}` : ''].filter(Boolean).join(' · '),
       }]);
     }
     const ja = new Set((antes.palavras_excluir || []).map((y) => y.toLowerCase()));
