@@ -756,3 +756,6 @@ CREATE INDEX IF NOT EXISTS catalogo_casos_cnpj ON catalogo_casos (cnpj_id) WHERE
 -- Catálogo Inteligente, etapa 3: motivo escolhido ao marcar "Não tem relevância" e revisão semanal do catálogo.
 ALTER TABLE irrelevantes ADD COLUMN IF NOT EXISTS motivo_tipo TEXT;
 ALTER TABLE companies ADD COLUMN IF NOT EXISTS catalogo_revisao_em TIMESTAMPTZ;
+
+-- Plataforma onde a licitação é disputada (Compras.gov.br, BEC/SP, BLL...), tirada do aviso ou do sistema de origem.
+ALTER TABLE licitacoes ADD COLUMN IF NOT EXISTS plataforma TEXT;

@@ -4,11 +4,12 @@ const config = require('./config');
 const { CONECTORES } = require('./sources');
 const aderencia = require('./aderencia');
 const alertas = require('./alertas');
+const plataformas = require('./plataformas');
 
 const COLS = [
   'numero_controle_pncp', 'numero', 'processo', 'objeto', 'informacao_complementar', 'modalidade_id', 'modalidade',
   'modo_disputa', 'situacao', 'srp', 'orgao_cnpj', 'orgao_nome', 'esfera', 'unidade_nome', 'uf', 'municipio',
-  'codigo_ibge', 'valor_estimado', 'data_publicacao', 'data_abertura', 'data_encerramento', 'link', 'link_origem', 'raw',
+  'codigo_ibge', 'valor_estimado', 'data_publicacao', 'data_abertura', 'data_encerramento', 'link', 'link_origem', 'plataforma', 'raw',
 ];
 
 const UPSERT_SQL = `
@@ -41,6 +42,7 @@ async function upsertBatch(items) {
   await db.tx(async (client) => {
     for (const it of items) {
       if (!it || !it.chave) continue;
+      if (!it.plataforma) it.plataforma = plataformas.detectar(it);
       const vals = COLS.map((c) => (c === 'raw' ? JSON.stringify(it.raw ?? null) : it[c] ?? null));
       const fontes = it.fontes && it.fontes.length ? it.fontes : [it.fonte || 'desconhecida'];
       const { rows } = await client.query(UPSERT_SQL, [it.chave, fontes, ...vals]);

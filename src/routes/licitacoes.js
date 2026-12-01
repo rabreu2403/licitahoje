@@ -4,6 +4,7 @@ const db = require('../db');
 const { requireLogin, flash } = require('../middleware');
 const { limparParams, montarWhere, modalidadesDoPerfilSql, ORDENS, ACOMPANHADO_SQL, ordemComAcompanhados, toQuery } = require('../busca');
 const { MODALIDADES, UFS } = require('../sources/modalidades');
+const plataformas = require('../plataformas');
 const perfil = require('../perfil');
 const aderencia = require('../aderencia');
 const usuarioCnpjs = require('../usuarioCnpjs');
@@ -80,6 +81,7 @@ router.get('/licitacoes', requireLogin, async (req, res, next) => {
       `SELECT * FROM (
          SELECT l.id, l.objeto, l.modalidade, l.situacao, l.orgao_nome, l.unidade_nome, l.uf, l.municipio, l.valor_estimado,
                 l.data_publicacao, l.data_abertura, l.data_encerramento, l.fontes, l.link, l.numero,
+                coalesce(l.plataforma, '') AS plataforma, l.link_origem, l.informacao_complementar,
                 f.status AS fav_status, ${ACOMPANHADO_SQL} AS acompanhado, ${NOTA_SQL(ci)} AS nota, ${ESPECIAL_SQL(ci)} AS especial,
                 o.classificacao AS org_classificacao, coalesce(o.esfera, l.esfera) AS org_esfera, o.administracao AS org_administracao
            FROM licitacoes l
@@ -105,6 +107,7 @@ router.get('/licitacoes', requireLogin, async (req, res, next) => {
       const marcadas = [].concat(p[nome] || []).map(String);
       return opcoes.filter((o) => perfil.includes(String(o.v)) || marcadas.includes(String(o.v)));
     };
+    for (const r of rows) if (!r.plataforma) r.plataforma = plataformas.detectar(r);
     res.render('licitacoes', {
       limitar,
       itens: rows, total, contagem: cont, lista, pagina, paginas: Math.max(1, Math.ceil(total / POR_PAGINA)), p: { ...p, ordem },
@@ -119,6 +122,7 @@ router.get('/licitacoes/:id', requireLogin, async (req, res, next) => {
     if (!Number.isSafeInteger(id)) return res.status(404).render('erro', { titulo: 'Não encontrada', mensagem: 'Licitação não encontrada.' });
     const { rows: [l] } = await db.query('SELECT * FROM licitacoes WHERE id=$1', [id]);
     if (!l) return res.status(404).render('erro', { titulo: 'Não encontrada', mensagem: 'Licitação não encontrada.' });
+    if (!l.plataforma) l.plataforma = plataformas.detectar(l); // licitações gravadas antes da coluna existir
     const { rows: [fav] } = await db.query(
       `SELECT f.*, u.name AS autor, e.cnpj AS cnpj_numero, e.razao_social AS cnpj_razao
          FROM favoritos f LEFT JOIN users u ON u.id = f.created_by LEFT JOIN empresa_cnpjs e ON e.id = f.cnpj_id
