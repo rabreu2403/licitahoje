@@ -5,4 +5,5 @@
   <a href="/plataforma/whatsapp" class="<%= path.startsWith('/plataforma/whatsapp') ? 'on' : '' %>">WhatsApp</a>
   <a href="/plataforma/orgaos" class="<%= path.startsWith('/plataforma/orgaos') ? 'on' : '' %>">Órgãos licitantes</a>
   <a href="/plataforma/empresas" class="<%= path.startsWith('/plataforma/empresas') ? 'on' : '' %>">Empresas</a>
+  <a href="/plataforma/inpi" class="<%= path.startsWith('/plataforma/inpi') ? 'on' : '' %>">Marca no INPI<% if (locals.inpiPendentes) { %> <span class="badge<%= locals.inpiAcao ? ' alerta' : '' %>"><%= inpiPendentes %></span><% } %></a>
 </nav>

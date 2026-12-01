@@ -625,6 +625,56 @@ INSERT INTO processo_etapas (company_id, licitacao_id, etapa, status)
     FROM processo_etapas e
   ON CONFLICT DO NOTHING;
 
+-- Monitor da marca no INPI (Plataforma → Marca no INPI). Lê a RPI semanal (seção V, Marcas, em XML)
+-- e guarda cada despacho publicado para os processos monitorados.
+CREATE TABLE IF NOT EXISTS inpi_processos (
+  numero        TEXT PRIMARY KEY,                 -- número do processo (9 dígitos)
+  marca         TEXT NOT NULL DEFAULT '',
+  classe        TEXT NOT NULL DEFAULT '',
+  depositado_em DATE,
+  rpi_inicial   INTEGER,                          -- primeira RPI a conferir
+  situacao      TEXT,                             -- último despacho publicado
+  situacao_rpi  INTEGER,
+  criado_em     TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS inpi_movimentos (
+  id            SERIAL PRIMARY KEY,
+  processo      TEXT NOT NULL REFERENCES inpi_processos(numero) ON DELETE CASCADE,
+  rpi           INTEGER NOT NULL,
+  data_rpi      DATE,
+  codigo        TEXT NOT NULL DEFAULT '',
+  nome          TEXT NOT NULL DEFAULT '',
+  complemento   TEXT,
+  exige_acao    BOOLEAN NOT NULL DEFAULT false,   -- exigência, oposição, indeferimento, sobrestamento...
+  ciente_em     TIMESTAMPTZ,
+  ciente_por    INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  criado_em     TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (processo, rpi, codigo)
+);
+CREATE INDEX IF NOT EXISTS inpi_movimentos_pendentes ON inpi_movimentos (processo) WHERE ciente_em IS NULL;
+CREATE TABLE IF NOT EXISTS inpi_rpi_lidas (
+  numero        INTEGER PRIMARY KEY,
+  data_rpi      DATE,
+  lida_em       TIMESTAMPTZ NOT NULL DEFAULT now(),
+  achados       INTEGER NOT NULL DEFAULT 0,
+  erro          TEXT
+);
+INSERT INTO inpi_processos (numero, marca, classe, depositado_em, rpi_inicial) VALUES
+  ('946096538', 'licitaok', '35', '2026-11-30', 2917),
+  ('946096619', 'licitaok', '42', '2026-11-30', 2917)
+  ON CONFLICT DO NOTHING;
+-- Documentos do registro da marca (formulários de depósito, petições, guias), guardados no banco.
+CREATE TABLE IF NOT EXISTS inpi_documentos (
+  id           SERIAL PRIMARY KEY,
+  processo     TEXT REFERENCES inpi_processos(numero) ON DELETE SET NULL,
+  nome         TEXT NOT NULL,
+  descricao    TEXT,
+  tipo         TEXT,
+  tamanho      INTEGER,
+  conteudo     BYTEA NOT NULL,
+  enviado_por  INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  criado_em    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
 -- Catálogo Inteligente (etapa 1): itens concretos de produtos/serviços de cada CNPJ, gerados pela IA
 -- a partir dos CNAEs, do perfil e do site da empresa. Item "sugerido" só manda o edital para "A verificar";
 -- item "confirmado" conta como produto/serviço confirmado (nota 4/5); "recusado" não volta a ser sugerido.
