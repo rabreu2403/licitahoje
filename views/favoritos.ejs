@@ -2,8 +2,8 @@
 <h1>Acompanhamento</h1>
 <p class="muted">Licitações que a empresa está acompanhando. Todos os usuários da empresa veem esta lista.</p>
 <nav class="abas">
-  <a href="/favoritos" class="<%= !status ? 'on' : '' %>">Todas</a>
-  <% for (const [k, v] of Object.entries(STATUS)) { %><a href="/favoritos?status=<%= k %>" class="<%= status === k ? 'on' : '' %>"><%= v %></a><% } %>
+  <a href="/favoritos" class="<%= !status ? 'on' : '' %>">Todas <b class="qtd" title="editais no acompanhamento"><%= qtdTodas.toLocaleString('pt-BR') %></b></a>
+  <% for (const [k, v] of Object.entries(STATUS)) { %><a href="/favoritos?status=<%= k %>" class="<%= status === k ? 'on' : '' %>"><%= v %> <b class="qtd" title="editais com este status"><%= (qtdPorStatus[k] || 0).toLocaleString('pt-BR') %></b></a><% } %>
 </nav>
 <% if (!itens.length) { %><div class="card vazio">Nenhuma licitação aqui ainda. Abra uma licitação e clique em "Acompanhar".</div><% } %>
 <% for (const it of itens) { %>
