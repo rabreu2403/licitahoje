@@ -1,6 +1,6 @@
 <%- include('partials/header', { titulo: 'Licitações' }) %>
 <div class="pagina-topo">
-  <h1><%= p.compat ? 'Licitações compatíveis' : 'Todas as licitações' %> <span class="destaque"><%= total.toLocaleString('pt-BR') %></span></h1>
+  <h1><%= p.compat ? 'Licitações compatíveis' : 'Todas as licitações' %> <span class="destaque"><%= (contagem.avaliar + contagem.analise).toLocaleString('pt-BR') %></span></h1>
   <div class="abas">
     <a href="/licitacoes?<%= qs({ compat: '1', pagina: '', ordem: 'aderencia' }) %>" class="<%= p.compat ? 'on' : '' %>">Compatíveis com o perfil</a>
     <a href="/a-verificar">A verificar</a>
@@ -12,6 +12,7 @@
 <% } %>
 <form class="filtros card" method="get" action="/licitacoes">
   <% if (p.compat) { %><input type="hidden" name="compat" value="1"><% } %>
+  <% if (lista === 'analise') { %><input type="hidden" name="lista" value="analise"><% } %>
   <input class="busca" name="q" value="<%= p.q || '' %>" placeholder="Buscar no objeto ou órgão (ex.: merenda escolar, notebook, manutenção predial)">
   <div class="grade">
     <%- include('partials/multi', { nome: 'uf', rotulo: 'UF', sel: p.uf, opcoes: limitar('uf', UFS.map((u) => ({ v: u, t: u }))) }) %>
@@ -43,15 +44,19 @@
   </div>
 </form>
 
+<nav class="abas abas-lista">
+  <a href="/licitacoes?<%= qs({ lista: '', pagina: '' }) %>" class="<%= lista === 'avaliar' ? 'on' : '' %>">A avaliar - <%= contagem.avaliar.toLocaleString('pt-BR') %> Encontradas</a>
+  <a href="/licitacoes?<%= qs({ lista: 'analise', pagina: '' }) %>" class="<%= lista === 'analise' ? 'on' : '' %>">Em Análise - <%= contagem.analise.toLocaleString('pt-BR') %></a>
+</nav>
 <div class="resultado-topo">
-  <p><strong><%= total.toLocaleString('pt-BR') %></strong> licitação(ões) encontrada(s)
+  <p><strong><%= total.toLocaleString('pt-BR') %></strong> licitação(ões) <%= lista === 'analise' ? 'em análise' : 'a avaliar' %>
     <span class="muted">· base atualizada em <%= dataHora(ultimaSync) %></span></p>
   <div class="acoes-busca">
     <details class="salvar">
       <summary class="btn sec">Salvar esta busca</summary>
       <form method="post" action="/filtros" class="form inline">
         <input type="hidden" name="_csrf" value="<%= csrf %>">
-        <input type="hidden" name="query" value="<%= qs({ pagina: '' }) %>">
+        <input type="hidden" name="query" value="<%= qs({ pagina: '', lista: '' }) %>">
         <input name="nome" placeholder="Nome da busca" required>
         <button class="btn">Salvar</button>
       </form>
@@ -61,7 +66,7 @@
 </div>
 
 <% if (!itens.length) { %>
-  <div class="card vazio">Nenhuma licitação encontrada com esses filtros.
+  <div class="card vazio"><%= lista === 'analise' ? 'Nenhuma licitação em análise com esses filtros. Abra uma licitação e clique em "Acompanhar".' : 'Nenhuma licitação a avaliar com esses filtros.' %>
     <% if (!ultimaSync) { %><br>A base ainda está vazia: a primeira sincronização com as fontes roda alguns segundos após o servidor iniciar.<% } %>
   </div>
 <% } %>
