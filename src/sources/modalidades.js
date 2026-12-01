@@ -16,4 +16,15 @@ const MODALIDADES = {
   13: 'Leilão - Presencial',
 };
 const UFS = ['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG','PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO'];
-module.exports = { MODALIDADES, UFS };
+
+// Código do PNCP a partir do nome da modalidade ("Dispensa", "Pregão - Eletrônico", "PREGAO ELETRONICO"...).
+// Só nomes conhecidos; qualquer outro devolve null.
+const chave = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z]+/g, '');
+const POR_NOME = new Map(Object.entries(MODALIDADES).map(([id, nome]) => [chave(nome), Number(id)]));
+for (const [nome, id] of [['Dispensa', 8], ['Dispensa Eletrônica', 8], ['Inexigibilidade de Licitação', 9],
+  ['Pregão Eletrônico', 6], ['Pregão Presencial', 7], ['Concorrência Eletrônica', 4], ['Concorrência Presencial', 5],
+  ['Leilão Eletrônico', 1], ['Leilão Presencial', 13]]) POR_NOME.set(chave(nome), id);
+function modalidadePorNome(nome) {
+  return POR_NOME.get(chave(nome)) || null;
+}
+module.exports = { MODALIDADES, UFS, modalidadePorNome };
