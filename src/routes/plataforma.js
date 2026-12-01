@@ -16,7 +16,7 @@ const slugify = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').
 const EXEMPLOS = {
   plataforma: '{\n  "dominios": ["exemplo.com.br"]\n}',
   dou: '{\n  "secao": "do3",\n  "termos": ["aviso de licitação", "pregão eletrônico"]\n}',
-  doe: '{\n  "uf": "SP",\n  "termos": ["aviso de licitação", "pregão eletrônico", "concorrência"]\n}',
+  doe: '{\n  "uf": "SP"\n}',
   web: '{\n  "url": "https://www.exemplo.sp.gov.br/licitacoes/rss",\n  "uf": "SP",\n  "orgao": "Diário Oficial do Estado",\n  "palavras": ["licitação", "pregão", "edital"]\n}',
   pncp: '{}',
   comprasgov: '{}',
