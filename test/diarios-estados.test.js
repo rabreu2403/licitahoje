@@ -194,3 +194,47 @@ test('CE: pega o nonce da página e baixa cada caderno do dia pelo proxy', async
     assert.match(pdfs[1], /journal_number=2/);
   } finally { volta(); }
 });
+
+test('PB: acha o PDF do dia pelo nome do arquivo', () => {
+  const html = '<a href="https://auniao.pb.gov.br/servicos/doe/2026/dezembro/diario-oficial-02-12-2026-wk0nu6u6m1a-portal.pdf">x</a>'
+    + '<a href="https://auniao.pb.gov.br/servicos/doe/2026/dezembro/diario-oficial-01-12-2026-b68bd9mh3o88-portal.pdf">y</a>';
+  assert.deepStrictEqual(doe.ESTADOS.PB.linksDoDia(html, new Date(2026, 11, 1)), ['https://auniao.pb.gov.br/servicos/doe/2026/dezembro/diario-oficial-01-12-2026-b68bd9mh3o88-portal.pdf']);
+});
+
+test('RN: edição normal e extra; a extra que não existe (404) não é falha', async () => {
+  const urls = [];
+  const volta = trocar({ getBuffer: async (u) => { urls.push(u); if (u.endsWith('E.pdf')) throw new Error('HTTP 404'); return { buf: PDF }; } });
+  try {
+    const logs = [];
+    for await (const l of doe.ESTADOS.RN.publicacoes({ de: new Date(2026, 11, 1), ate: new Date(2026, 11, 1), log: (m) => logs.push(m) })) assert.ok(l.length);
+    assert.deepStrictEqual(urls, ['https://webdisk.diariooficial.rn.gov.br/Jornal/12026-12-01.pdf', 'https://webdisk.diariooficial.rn.gov.br/Jornal/12026-12-01E.pdf']);
+    assert.ok(!logs.some((m) => /falhou/.test(m)));
+  } finally { volta(); }
+});
+
+test('AL: pagina as edições publicadas até passar do dia e pega edição + suplemento', async () => {
+  const urls = [];
+  const paginas = {
+    1: [{ id: 52041, number: 2938, publication_date: '2026-12-02T03:00:00.000000Z' }, { id: 52038, number: 2935, suplement: true, publication_date: '2026-11-27T03:00:00.000000Z' }],
+    2: [{ id: 52036, number: 2935, publication_date: '2026-11-27T03:00:00.000000Z' }, { id: 52030, number: 2934, publication_date: '2026-11-26T03:00:00.000000Z' }],
+  };
+  const volta = trocar({
+    getJson: async (u) => { urls.push(u); return { editions: paginas[u.match(/page=(\d+)/)[1]] || [] }; },
+    getBuffer: async (u) => { urls.push(u); return { buf: PDF }; },
+  });
+  try {
+    for await (const l of doe.ESTADOS.AL.publicacoes({ de: new Date(2026, 10, 27), ate: new Date(2026, 10, 27) })) assert.ok(l.length);
+    assert.deepStrictEqual(urls.filter((u) => u.includes('downloadPdf')), ['https://diario.imprensaoficial.al.gov.br/apinova/api/editions/downloadPdf/52038', 'https://diario.imprensaoficial.al.gov.br/apinova/api/editions/downloadPdf/52036']);
+  } finally { volta(); }
+});
+
+test('MA: Executivo e Extra Executivo; página HTML no lugar do PDF = sem edição', async () => {
+  const urls = [];
+  const volta = trocar({ getBuffer: async (u) => { urls.push(u); return u.includes('EE') ? { buf: Buffer.from('<html>sem</html>') } : { buf: PDF }; } });
+  try {
+    const logs = [];
+    for await (const l of doe.ESTADOS.MA.publicacoes({ de: new Date(2026, 11, 1), ate: new Date(2026, 11, 1), log: (m) => logs.push(m) })) assert.ok(l.length);
+    assert.deepStrictEqual(urls, ['https://www.diariooficial.ma.gov.br/download.php?arq=EX20261201', 'https://www.diariooficial.ma.gov.br/download.php?arq=EE20261201']);
+    assert.ok(!logs.some((m) => /falhou/.test(m)));
+  } finally { volta(); }
+});

@@ -32,6 +32,10 @@ const ESTADOS = {
   PA: require('./estados/pa'),
   PE: require('./estados/pe'),
   CE: require('./estados/ce'),
+  PB: require('./estados/pb'),
+  RN: require('./estados/rn'),
+  AL: require('./estados/al'),
+  MA: require('./estados/ma'),
   'SP-SAO-PAULO': require('./municipios/sao-paulo'), // Diário Oficial da Cidade de São Paulo
   ...require('./municipios/querido-diario').ADAPTADORES, // capitais pelo Querido Diário (RJ-RIO-DE-JANEIRO, PR-CURITIBA...)
 };

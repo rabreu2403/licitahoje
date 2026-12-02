@@ -952,3 +952,15 @@ INSERT INTO fontes (slug, nome, tipo, config, site, ativo) VALUES
   ('doe-pe', 'Diário Oficial do Estado de Pernambuco', 'doe', '{"uf": "PE"}', 'https://diariooficial.cepe.com.br', true),
   ('doe-ce', 'Diário Oficial do Estado do Ceará', 'doe', '{"uf": "CE"}', 'https://www.ce.gov.br/diario-oficial/', true)
 ON CONFLICT (slug) DO NOTHING;
+
+-- Diários Oficiais da PB (A União, PDFs do Plone) e do RN (PDF do dia, normal e extra).
+INSERT INTO fontes (slug, nome, tipo, config, site, ativo) VALUES
+  ('doe-pb', 'Diário Oficial do Estado da Paraíba', 'doe', '{"uf": "PB"}', 'https://auniao.pb.gov.br/doe', true),
+  ('doe-rn', 'Diário Oficial do Estado do Rio Grande do Norte', 'doe', '{"uf": "RN"}', 'https://www.diariooficial.rn.gov.br', true)
+ON CONFLICT (slug) DO NOTHING;
+
+-- Diários Oficiais de AL (API de edições) e MA (cadernos Executivo e Extra Executivo).
+INSERT INTO fontes (slug, nome, tipo, config, site, ativo) VALUES
+  ('doe-al', 'Diário Oficial do Estado de Alagoas', 'doe', '{"uf": "AL"}', 'https://diario.imprensaoficial.al.gov.br', true),
+  ('doe-ma', 'Diário Oficial do Estado do Maranhão', 'doe', '{"uf": "MA"}', 'https://www.diariooficial.ma.gov.br', true)
+ON CONFLICT (slug) DO NOTHING;
