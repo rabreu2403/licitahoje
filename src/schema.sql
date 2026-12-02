@@ -934,3 +934,8 @@ INSERT INTO fontes (slug, nome, tipo, config, site, ativo) VALUES
   ('doe-mt', 'Diário Oficial do Estado de Mato Grosso', 'doe', '{"uf": "MT"}', 'https://www.iomat.mt.gov.br', true),
   ('doe-ac', 'Diário Oficial do Estado do Acre', 'doe', '{"uf": "AC"}', 'https://diario.ac.gov.br', true)
 ON CONFLICT (slug) DO NOTHING;
+
+-- Diário Oficial de Minas Gerais (Jornal Minas Gerais, caderno "Diário do Executivo").
+INSERT INTO fontes (slug, nome, tipo, config, site, ativo) VALUES
+  ('doe-mg', 'Diário Oficial de Minas Gerais', 'doe', '{"uf": "MG"}', 'https://www.jornalminasgerais.mg.gov.br', true)
+ON CONFLICT (slug) DO NOTHING;

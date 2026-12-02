@@ -3,7 +3,7 @@
  * Molde para diários oficiais que só publicam a edição em PDF (a maioria dos estados).
  * O adaptador informa só como achar os PDFs de um dia; aqui se baixa, extrai o texto e separa os avisos.
  *
- *   criarDiarioPdf({ uf, nome, site, esfera?, municipio?, edicoes: async (dia, { cfg, log }) => [{ url, rotulo? }] })
+ *   criarDiarioPdf({ uf, nome, site, esfera?, municipio?, edicoes: async (dia, { cfg, log }) => [{ url, rotulo?, link?, baixar? }] })
  *
  * Dia sem edição: edicoes() devolve []. Falha de um PDF fica no log como "falhou" (o aviso de fonte com
  * problema percebe); se nenhum PDF do período puder ser lido, a coleta dá erro.
@@ -34,7 +34,8 @@ function criarDiarioPdf({ uf, nome, site, esfera = 'Estadual', municipio = null,
         const rotulo = ed.rotulo || 'edição';
         let texto;
         try {
-          const { buf } = await http.getBuffer(ed.url, { timeoutMs: 5 * 60 * 1000, maxBytes });
+          // ed.baixar(): o adaptador baixa sozinho (ex.: PDF assinado dentro de JSON, como no MG)
+          const buf = ed.baixar ? await ed.baixar() : (await http.getBuffer(ed.url, { timeoutMs: 5 * 60 * 1000, maxBytes })).buf;
           texto = await textoDoPdf(buf);
         } catch (e) {
           falhas++;

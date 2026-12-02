@@ -20,7 +20,7 @@ test('PDF de diário: extrai o texto com as quebras de linha e separa o aviso', 
 });
 
 function trocar(fn) {
-  const orig = { getJson: http.getJson, getBuffer: http.getBuffer, postForm: http.postForm };
+  const orig = { getJson: http.getJson, getBuffer: http.getBuffer, postForm: http.postForm, getText: http.getText };
   Object.assign(http, fn);
   return () => Object.assign(http, orig);
 }
@@ -116,4 +116,30 @@ test('AC: pega só os cadernos da tabela de resultados, não o link "Última edi
     + '<tr><td>01/12/2026</td><td><a href="https://diario.ac.gov.br/download.php?arquivo=BBB">Diário Oficial N° 14405 - Caderno Principal</a></td></tr>'
     + '<tr><td><a href="download.php?arquivo=CCC">Diário Oficial N° 14405 - 14405-A</a></td></tr>';
   assert.deepStrictEqual(doe.ESTADOS.AC.linksDaBusca(html).map((l) => l.url), ['https://diario.ac.gov.br/download.php?arquivo=BBB', 'https://diario.ac.gov.br/download.php?arquivo=CCC']);
+});
+
+test('MG: tira o PDF de dentro do .p7s (conteúdo em pedaços) e lê o Diário do Executivo', async () => {
+  const { pdfDoP7s } = doe.ESTADOS.MG;
+  const a = PDF.subarray(0, 300);
+  const b = PDF.subarray(300);
+  const cab = (n) => (n < 128 ? Buffer.from([0x04, n]) : Buffer.from([0x04, 0x83, (n >> 16) & 255, (n >> 8) & 255, n & 255]));
+  const p7s = Buffer.concat([Buffer.from([0x30, 0x80, 0x06, 0x09]), cab(a.length), a, cab(b.length), b, Buffer.from([0, 0, 0xa0, 0x80])]);
+  assert.ok(pdfDoP7s(p7s).equals(PDF));
+
+  const urls = [];
+  const volta = trocar({
+    getText: async (u) => { urls.push(u); return '{"dados":"tok"}'; },
+    getJson: async (u, o) => {
+      urls.push(u);
+      assert.strictEqual(o.headers.Authorization, 'Bearer tok');
+      if (u.includes('ObterEdicaoPorDataPublicacao')) return { dados: { cadernos: [{ id: 331403, descricao: 'Diário do Executivo' }, { id: 331404, descricao: 'Diário dos Municípios Mineiros' }] } };
+      return { dados: { arquivo: p7s.toString('base64') } };
+    },
+  });
+  try {
+    const lotes = [];
+    for await (const l of doe.ESTADOS.MG.publicacoes({ de: new Date(2026, 11, 1), ate: new Date(2026, 11, 1) })) lotes.push(l);
+    assert.strictEqual(lotes.length, 1);
+    assert.ok(!urls.some((u) => u.includes('331404')));
+  } finally { volta(); }
 });
