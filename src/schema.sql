@@ -939,3 +939,10 @@ ON CONFLICT (slug) DO NOTHING;
 INSERT INTO fontes (slug, nome, tipo, config, site, ativo) VALUES
   ('doe-mg', 'Diário Oficial de Minas Gerais', 'doe', '{"uf": "MG"}', 'https://www.jornalminasgerais.mg.gov.br', true)
 ON CONFLICT (slug) DO NOTHING;
+
+-- Diários Oficiais do RJ (IOERJ, Parte I - Poder Executivo), BA (EGBA, IONews) e PA (IOEPA, PDF do dia).
+INSERT INTO fontes (slug, nome, tipo, config, site, ativo) VALUES
+  ('doe-rj', 'Diário Oficial do Estado do Rio de Janeiro', 'doe', '{"uf": "RJ"}', 'https://www.ioerj.com.br', true),
+  ('doe-ba', 'Diário Oficial do Estado da Bahia', 'doe', '{"uf": "BA"}', 'https://dool.egba.ba.gov.br', true),
+  ('doe-pa', 'Diário Oficial do Estado do Pará', 'doe', '{"uf": "PA"}', 'http://www.ioepa.com.br', true)
+ON CONFLICT (slug) DO NOTHING;

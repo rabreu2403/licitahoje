@@ -38,6 +38,7 @@ function criarDiarioPdf({ uf, nome, site, esfera = 'Estadual', municipio = null,
           const buf = ed.baixar ? await ed.baixar() : (await http.getBuffer(ed.url, { timeoutMs: 5 * 60 * 1000, maxBytes })).buf;
           texto = await textoDoPdf(buf);
         } catch (e) {
+          if (e.semEdicao) { log(`  ${dataBr(dia)}: sem edição`); continue; }
           falhas++;
           log(`  ${dataBr(dia)} (${rotulo}): falhou (${e.message})`);
           continue;
