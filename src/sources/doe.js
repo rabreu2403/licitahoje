@@ -18,6 +18,9 @@ const { stripHtml, detectarModalidade, detectarValor, dataBr, hash, sem } = requ
 // Chave = config.diario (ou config.uf para o diário do estado).
 const ESTADOS = {
   SP: require('./estados/sp'),
+  DF: require('./estados/df'), // DODF (vale também para Brasília)
+  RS: require('./estados/rs'),
+  SC: require('./estados/sc'),
   'SP-SAO-PAULO': require('./municipios/sao-paulo'), // Diário Oficial da Cidade de São Paulo
   ...require('./municipios/querido-diario').ADAPTADORES, // capitais pelo Querido Diário (RJ-RIO-DE-JANEIRO, PR-CURITIBA...)
 };
