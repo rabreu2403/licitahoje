@@ -10,11 +10,16 @@
     btn.classList.add('rodando');
     btn.setAttribute('aria-busy', 'true');
     btn.title = 'Em execução…';
+    // data-texto-rodando no botão: troca o texto enquanto roda (ex.: "Mapeamento Solicitado").
+    var novo = btn.getAttribute('data-texto-rodando');
+    if (novo) { btn.setAttribute('data-texto-original', btn.textContent); btn.textContent = novo; }
   });
   // Voltou pelo histórico (cache do navegador): tira o círculo.
   window.addEventListener('pageshow', function () {
     document.querySelectorAll('form[data-em-execucao] button.rodando').forEach(function (b) {
       b.classList.remove('rodando'); b.removeAttribute('aria-busy'); b.removeAttribute('title');
+      var orig = b.getAttribute('data-texto-original');
+      if (orig !== null) { b.textContent = orig; b.removeAttribute('data-texto-original'); }
     });
   });
 })();

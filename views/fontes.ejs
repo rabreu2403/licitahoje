@@ -126,8 +126,8 @@
           <% if (g.fonte) { %><span class="tag ok"><%= g.fonte %></span><% if (mp && mp.status === 'mapeada') { %> <span class="tag ia">criada pela IA</span><% } %><br><small class="muted">já coletada; o edital ainda não chegou ou não casou</small>
           <% } else if (!g.plataforma) { %><small class="muted">aviso não diz a plataforma</small>
           <% } else if (mp && (mp.status === 'solicitado' || mp.status === 'mapeando')) { %>
-            <span class="tag info" data-recarregar><%= mp.status === 'solicitado' ? 'mapeamento solicitado' : 'mapeando com IA…' %></span>
-            <br><small class="muted">desde <%= dataHora(mp.status === 'solicitado' ? mp.solicitado_em : mp.iniciado_em) %><% const ult = (mp.passos || []).slice(-1)[0]; if (ult) { %> · <%= resumo(ult.texto, 90) %><% } %></small>
+            <span data-mapeando="<%= semAcento(g.plataforma) %>"><span class="girando" role="img" aria-label="Em processamento"></span><span class="tag info" data-mapeamento-status><%= mp.status === 'solicitado' ? 'Mapeamento Solicitado' : 'Mapeamento Solicitado · IA mapeando…' %></span>
+            <br><small class="muted" data-mapeamento-passo>desde <%= dataHora(mp.status === 'solicitado' ? mp.solicitado_em : mp.iniciado_em) %><% const ult = (mp.passos || []).slice(-1)[0]; if (ult) { %> · <%= resumo(ult.texto, 90) %><% } %></small></span>
           <% } else { %>
             <% if (mp && mp.status === 'falha') { %>
               <span class="tag danger">Falha no Mapeamento via AI</span>
@@ -136,9 +136,9 @@
               <span class="tag warn">mapeada pela IA, fonte <%= mp.fonte_nome ? 'desativada' : 'excluída' %></span>
             <% } else { %><span class="tag warn">não mapeada</span><% } %>
             <% if (iaLigada) { %>
-            <form method="post" action="/plataforma/mapeamento" class="form-inline">
+            <form method="post" action="/plataforma/mapeamento" class="form-inline" data-em-execucao>
               <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="plataforma" value="<%= g.plataforma %>">
-              <button class="link"><%= mp ? 'Tentar mapear de novo' : 'Solicitar mapeamento' %></button>
+              <button class="link" data-texto-rodando="Mapeamento Solicitado"><%= mp ? 'Tentar mapear de novo' : 'Solicitar mapeamento' %></button>
             </form>
             <% } else { %><br><small class="muted">mapeamento via IA desligado (falta ANTHROPIC_API_KEY)</small><% } %>
           <% } %>
@@ -210,4 +210,5 @@
   </form>
 </section>
 <script src="/static/recarregar.js" defer></script>
+<script src="/static/mapeamento-andamento.js" defer></script>
 <%- include('partials/footer') %>

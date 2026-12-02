@@ -139,6 +139,23 @@ router.post('/plataforma/mapeamento', async (req, res, next) => {
 });
 
 // Andamento da remoção em JSON (a tela consulta a cada 1 segundo enquanto roda). Não marca o resultado como visto.
+// Andamento dos mapeamentos via IA (a tela consulta a cada 1,5 s enquanto houver plataforma sendo mapeada).
+router.get('/plataforma/mapeamento.json', async (req, res, next) => {
+  try {
+    const todos = await require('../mapeamento-ia').porPlataforma();
+    const fmt = require('../format');
+    const r = {};
+    for (const [k, m] of Object.entries(todos)) {
+      const ult = (m.passos || []).slice(-1)[0];
+      const desde = m.status === 'solicitado' ? m.solicitado_em : m.iniciado_em;
+      r[k] = { status: m.status, passos: (m.passos || []).length,
+        texto: (desde ? `desde ${fmt.dataHora(desde)}` : '') + (ult ? ` · ${fmt.resumo(ult.texto, 90)}` : '') };
+    }
+    res.set('Cache-Control', 'no-store');
+    res.json(r);
+  } catch (e) { next(e); }
+});
+
 router.get('/plataforma/diarios/remocao.json', (req, res) => {
   const r = require('../diarios').remocao;
   res.set('Cache-Control', 'no-store');

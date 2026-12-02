@@ -18,8 +18,12 @@ test('tela Plataforma > Fontes renderiza (com plataforma não mapeada e pedido d
   // Avisos de diário sem edital: um de plataforma não mapeada (botão) e um com pedido em falha.
   await db.query(`INSERT INTO avisos_diario (chave, fonte, objeto, orgao_nome, uf, data_publicacao, plataforma)
                   VALUES ('tela-fontes-1', 'dou', 'Aquisição de uniformes escolares', 'Prefeitura Teste', 'BA', now() - interval '5 days', 'Plataforma Tela A'),
-                         ('tela-fontes-2', 'dou', 'Pavimentação asfáltica de ruas', 'Prefeitura Teste', 'SP', now() - interval '5 days', 'Plataforma Tela B')
+                         ('tela-fontes-2', 'dou', 'Pavimentação asfáltica de ruas', 'Prefeitura Teste', 'SP', now() - interval '5 days', 'Plataforma Tela B'),
+                         ('tela-fontes-3', 'dou', 'Merenda escolar', 'Prefeitura Teste', 'MG', now() - interval '5 days', 'Plataforma Tela C')
                   ON CONFLICT (chave) DO NOTHING`);
+  // Plataforma C sendo mapeada agora: círculo girando na linha + andamento em JSON.
+  await db.query(`INSERT INTO mapeamentos_ia (plataforma, status, iniciado_em, passos) VALUES ('Plataforma Tela C', 'mapeando', now(), '[{"texto":"Pesquisou na web a plataforma"}]')
+                  ON CONFLICT (plataforma) DO UPDATE SET status = 'mapeando', iniciado_em = now()`);
   await db.query(`INSERT INTO mapeamentos_ia (plataforma, status, erro, passos) VALUES ('Plataforma Tela B', 'falha', 'Exige login.', '[{"texto":"Consultou https://x"}]')
                   ON CONFLICT (plataforma) DO UPDATE SET status = 'falha', erro = 'Exige login.'`);
 
@@ -66,6 +70,19 @@ test('tela Plataforma > Fontes renderiza (com plataforma não mapeada e pedido d
     assert.match(html, /class="faixa"/);
     assert.match(html, /Nº 99\/26 - Indisponibilidade programada do PNCP de teste/);
     assert.match(html, /programado: /);
+    // Botão "Solicitar mapeamento" gira ao clicar e não aceita clique duplo (data-em-execucao).
+    assert.match(html, /action="\/plataforma\/mapeamento" class="form-inline" data-em-execucao/);
+    // Linha em mapeamento: círculo girando só nela + script que consulta o andamento.
+    assert.match(html, /data-mapeando="plataforma tela c"><span class="girando"/);
+    assert.strictEqual((html.match(/data-mapeando=/g) || []).length, 1);
+    assert.match(html, /mapeamento-andamento\.js/);
+    assert.match(html, /data-texto-rodando="Mapeamento Solicitado"/);
+    assert.match(html, /Mapeamento Solicitado · IA mapeando…/);
+    assert.doesNotMatch(html, /data-recarregar/);
+    const mj = await (await fetch(`http://127.0.0.1:${port}/plataforma/mapeamento.json`)).json();
+    assert.strictEqual(mj['plataforma tela c'].status, 'mapeando');
+    assert.match(mj['plataforma tela c'].texto, /Pesquisou na web a plataforma/);
+    assert.strictEqual(mj['plataforma tela b'].status, 'falha');
 
     // Remoção das duplicatas em andamento: círculo girando + andamento em JSON (atualizado a cada 1 s na tela).
     const remocao = require('../src/diarios').remocao;
@@ -82,8 +99,8 @@ test('tela Plataforma > Fontes renderiza (com plataforma não mapeada e pedido d
     } finally { Object.assign(remocao, antes); }
   } finally {
     servidor.close();
-    await db.query("DELETE FROM avisos_diario WHERE chave IN ('tela-fontes-1', 'tela-fontes-2')");
-    await db.query("DELETE FROM mapeamentos_ia WHERE plataforma = 'Plataforma Tela B'");
+    await db.query("DELETE FROM avisos_diario WHERE chave IN ('tela-fontes-1', 'tela-fontes-2', 'tela-fontes-3')");
+    await db.query("DELETE FROM mapeamentos_ia WHERE plataforma IN ('Plataforma Tela B', 'Plataforma Tela C')");
     await db.pool.end();
   }
 });
