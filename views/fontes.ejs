@@ -53,8 +53,21 @@
 </section>
 <% } %>
 <% if (naoLocalizados && naoLocalizados.total) { %>
-<section class="card" id="mapeamento">
-  <h2>Editais dos Diários Oficiais fora das fontes mapeadas</h2>
+<%
+  // Recolhido como a pasta "Diários Oficiais"; abre sozinho enquanto a IA mapeia alguma plataforma.
+  const foraAvisos = naoLocalizados.grupos.reduce((n, g) => n + Number(g.avisos || 0), 0);
+  const foraNovas = naoLocalizados.grupos.filter((g) => g.plataforma && !g.fonte).length;
+  const foraMapeando = naoLocalizados.grupos.some((g) => { const m = g.plataforma && !g.fonte ? (mapeamentos || {})[semAcento(g.plataforma)] : null; return m && (m.status === 'solicitado' || m.status === 'mapeando'); });
+%>
+<details class="grupo-fontes fora-fontes" id="mapeamento" <%= foraMapeando ? 'open' : '' %>>
+  <summary>
+    <span class="pasta">🔎</span>
+    <strong>Editais dos Diários Oficiais fora das fontes mapeadas</strong>
+    <small class="muted"><%= naoLocalizados.localizados.toLocaleString('pt-BR') %> de <%= naoLocalizados.total.toLocaleString('pt-BR') %> avisos localizados (<%= naoLocalizados.dias %> dias)<% if (foraAvisos) { %> · <%= foraAvisos.toLocaleString('pt-BR') %> fora das fontes<% } %></small>
+    <% if (foraMapeando) { %><span class="tag info">mapeando com IA…</span><% } %>
+    <% if (foraNovas) { %><span class="tag warn"><%= foraNovas === 1 ? '1 candidata a fonte nova' : foraNovas + ' candidatas a fonte nova' %></span><% } else if (!naoLocalizados.grupos.length) { %><span class="tag ok">todos localizados</span><% } %>
+  </summary>
+  <div class="fora-fontes-corpo">
   <p class="muted">Nos últimos <%= naoLocalizados.dias %> dias, <%= naoLocalizados.localizados.toLocaleString('pt-BR') %> de <%= naoLocalizados.total.toLocaleString('pt-BR') %> avisos de licitação dos diários foram localizados nas fontes mapeadas.
     Abaixo, os publicados há mais de 2 dias que nenhuma fonte trouxe, pela plataforma indicada no aviso: são candidatos a fonte nova.</p>
   <% if (!naoLocalizados.grupos.length) { %><p><span class="tag ok">Todos os avisos foram localizados</span></p><% } else { %>
@@ -97,7 +110,8 @@
     </tbody>
   </table>
   <% } %>
-</section>
+  </div>
+</details>
 <% } %>
 <%
   // Diários Oficiais (DOU, estaduais, municipais) ficam juntos numa pasta.
