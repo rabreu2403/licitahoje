@@ -3,7 +3,7 @@
  * Envio de e-mail pela API da Resend (https://resend.com), sem dependências extras.
  * Configure nos Secrets do Replit:
  *   RESEND_API_KEY  chave da API (começa com "re_")
- *   EMAIL_FROM      remetente, ex.: "licitahoje <avisos@seudominio.com.br>" (domínio verificado na Resend)
+ *   EMAIL_FROM      remetente, ex.: "LicitaOK <avisos@seudominio.com.br>" (domínio verificado na Resend)
  * Sem configuração, o e-mail não sai: fica registrado em emails_enviados como "nao_configurado"
  * e o conteúdo aparece no console (útil para testes).
  */

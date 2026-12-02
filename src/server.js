@@ -40,7 +40,7 @@ app.use(session({
   secret: config.sessionSecret,
   resave: false,
   saveUninitialized: false,
-  name: 'licitahoje.sid',
+  name: 'licitaok.sid',
   cookie: { httpOnly: true, sameSite: 'lax', secure: config.isProd, maxAge: 1000 * 60 * 60 * 24 * 7 },
 }));
 const licitante = require('./licitante');
