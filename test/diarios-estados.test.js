@@ -107,7 +107,7 @@ test('IONews (PR, ES, AM, MT): lê os cadernos do dia e prefere o Executivo', as
     for await (const l of doe.ESTADOS.PR.publicacoes({ de: new Date(2026, 10, 30), ate: new Date(2026, 10, 30) })) lotes.push(l);
     assert.deepStrictEqual(urls, ['https://www.dioe.pr.gov.br/apifront/portal/edicoes/edicoes_from_data/2026-11-30.json?subtheme=false', 'https://www.dioe.pr.gov.br/portal/edicoes/download/17517']);
     assert.strictEqual(lotes[0][0].link, 'https://www.dioe.pr.gov.br/portal/visualizacoes/pdf/17517/#e:17517');
-    for (const uf of ['ES', 'AM', 'MT']) assert.ok(doe.ESTADOS[uf].publicacoes, uf);
+    for (const uf of ['ES', 'AM', 'MT', 'BA']) assert.ok(doe.ESTADOS[uf].publicacoes, uf);
   } finally { volta(); }
 });
 
@@ -153,4 +153,17 @@ test('RJ: lê a lista de cadernos e monta a chave do PDF como o visualizador do 
   const guid = rj.guidDaSessao(c[0].session);
   assert.strictEqual(guid, '3D32CDD0-4191-4725-9106-30E84751AA7D');
   assert.strictEqual(rj.chaveDoPdf(guid), '3D32CDD0-419P1-4725-9106-30E84751AA7D');
+});
+
+test('PA: PDF do dia em endereço fixo; 404 é dia sem edição', async () => {
+  const urls = [];
+  const volta = trocar({ getBuffer: async (u) => { urls.push(u); if (u.includes('11.29')) throw new Error('HTTP 404'); return { buf: PDF }; } });
+  try {
+    const logs = [];
+    const lotes = [];
+    for await (const l of doe.ESTADOS.PA.publicacoes({ de: new Date(2026, 10, 29), ate: new Date(2026, 10, 30), log: (m) => logs.push(m) })) lotes.push(l);
+    assert.deepStrictEqual(urls, ['http://www.ioepa.com.br/pages/2026/2026.11.29.DOE.pdf', 'http://www.ioepa.com.br/pages/2026/2026.11.30.DOE.pdf']);
+    assert.strictEqual(lotes.length, 1);
+    assert.ok(!logs.some((m) => /falhou/.test(m)));
+  } finally { volta(); }
 });

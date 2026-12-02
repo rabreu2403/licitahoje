@@ -28,6 +28,8 @@ const ESTADOS = {
   AC: require('./estados/ac'),
   MG: require('./estados/mg'),
   RJ: require('./estados/rj'),
+  BA: require('./estados/ba'),
+  PA: require('./estados/pa'),
   'SP-SAO-PAULO': require('./municipios/sao-paulo'), // Diário Oficial da Cidade de São Paulo
   ...require('./municipios/querido-diario').ADAPTADORES, // capitais pelo Querido Diário (RJ-RIO-DE-JANEIRO, PR-CURITIBA...)
 };
