@@ -9,7 +9,7 @@
     <a class="marca" href="/"><i>✓</i>Licita<span>OK</span></a>
     <% if (user) { %>
     <nav class="menu">
-      <a href="/licitacoes" class="<%= (path.startsWith('/licitacoes') || path.startsWith('/filtros') || path.startsWith('/a-verificar')) ? 'on' : '' %>">Licitações</a>
+      <a href="/licitacoes" class="<%= (path.startsWith('/licitacoes') || path.startsWith('/filtros') || path.startsWith('/a-verificar')) ? 'on' : '' %>"<% if (locals.licitacoesNovas) { %> title="<%= licitacoesNovas === 1 ? 'uma licitação nova a avaliar' : licitacoesNovas.toLocaleString('pt-BR') + ' licitações novas a avaliar' %>"<% } %>>Licitações<% if (locals.licitacoesNovas) { %> <b class="qtd"><%= licitacoesNovas.toLocaleString('pt-BR') %></b><% } %></a>
       <a href="/favoritos" class="<%= path.startsWith('/favoritos') ? 'on' : '' %>">Acompanhamento<% if (locals.emAcompanhamento) { %> <b class="qtd" title="editais em acompanhamento"><%= emAcompanhamento.toLocaleString('pt-BR') %></b><% } %></a>
       <a href="/empresa/perfil" class="<%= (path.startsWith('/empresa/perfil') || path.startsWith('/empresa/catalogo') || path.startsWith('/empresa/cnpjs')) ? 'on' : '' %>">Perfil</a>
       <% if (locals.assistenteLigado) { %><a href="/empresa/assistente" class="<%= path.startsWith('/empresa/assistente') ? 'on' : '' %>">Assistente<% if (locals.sugestoesPendentes) { %> <span class="badge" title="sugestões de ajuste do perfil aguardando decisão"><%= sugestoesPendentes %></span><% } %></a><% } %>
