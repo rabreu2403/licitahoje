@@ -92,3 +92,28 @@ test('DF: lê as páginas de matérias do DODF e normaliza', async () => {
     assert.strictEqual(n.link, 'https://dodf.df.gov.br/dodf/materia/visualizar?co_data=646687&p=aviso-de-licitacao');
   } finally { volta(); }
 });
+
+test('IONews (PR, ES, AM, MT): lê os cadernos do dia e prefere o Executivo', async () => {
+  const urls = [];
+  const volta = trocar({
+    getJson: async (u) => { urls.push(u); return { erro: false, itens: [
+      { id: 17517, numero: 12279, tipo_edicao_nome: 'Diário Oficial Executivo' },
+      { id: 17520, numero: 999, tipo_edicao_nome: 'Diário Oficial Comércio, Indústria e Serviços' },
+    ] }; },
+    getBuffer: async (u) => { urls.push(u); return { buf: PDF }; },
+  });
+  try {
+    const lotes = [];
+    for await (const l of doe.ESTADOS.PR.publicacoes({ de: new Date(2026, 10, 30), ate: new Date(2026, 10, 30) })) lotes.push(l);
+    assert.deepStrictEqual(urls, ['https://www.dioe.pr.gov.br/apifront/portal/edicoes/edicoes_from_data/2026-11-30.json?subtheme=false', 'https://www.dioe.pr.gov.br/portal/edicoes/download/17517']);
+    assert.strictEqual(lotes[0][0].link, 'https://www.dioe.pr.gov.br/portal/visualizacoes/pdf/17517/#e:17517');
+    for (const uf of ['ES', 'AM', 'MT']) assert.ok(doe.ESTADOS[uf].publicacoes, uf);
+  } finally { volta(); }
+});
+
+test('AC: pega só os cadernos da tabela de resultados, não o link "Última edição"', () => {
+  const html = '<a href="https://diario.ac.gov.br/download.php?arquivo=AAA">Última edição Diario Oficial nº 14406</a>'
+    + '<tr><td>01/12/2026</td><td><a href="https://diario.ac.gov.br/download.php?arquivo=BBB">Diário Oficial N° 14405 - Caderno Principal</a></td></tr>'
+    + '<tr><td><a href="download.php?arquivo=CCC">Diário Oficial N° 14405 - 14405-A</a></td></tr>';
+  assert.deepStrictEqual(doe.ESTADOS.AC.linksDaBusca(html).map((l) => l.url), ['https://diario.ac.gov.br/download.php?arquivo=BBB', 'https://diario.ac.gov.br/download.php?arquivo=CCC']);
+});

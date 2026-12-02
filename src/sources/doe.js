@@ -21,6 +21,11 @@ const ESTADOS = {
   DF: require('./estados/df'), // DODF (vale também para Brasília)
   RS: require('./estados/rs'),
   SC: require('./estados/sc'),
+  PR: require('./estados/pr'),
+  ES: require('./estados/es'),
+  AM: require('./estados/am'),
+  MT: require('./estados/mt'),
+  AC: require('./estados/ac'),
   'SP-SAO-PAULO': require('./municipios/sao-paulo'), // Diário Oficial da Cidade de São Paulo
   ...require('./municipios/querido-diario').ADAPTADORES, // capitais pelo Querido Diário (RJ-RIO-DE-JANEIRO, PR-CURITIBA...)
 };
