@@ -129,6 +129,17 @@ MIGRACOES['2026-12-01-diarios-so-localizam-edital'] = async () => {
   return `${ins.rowCount} aviso(s) de diário separados; ${upd.rowCount} licitação(ões) só de diário ocultadas; ${r.casados} localizada(s) nas fontes mapeadas`;
 };
 
+// Avisos de diário eram ligados por engano a licitações de outro órgão só pelo número ("2/2026") e por
+// palavras comuns do órgão ("Fundo Municipal de Saúde"). Na remoção de duplicatas, a nota da duplicata
+// (calculada com o texto do aviso) era passada para a licitação errada: na lista aparecia nota 5, no
+// detalhe nota 1. Desfaz as ligações erradas e recalcula todas as notas do zero.
+MIGRACOES['2026-12-02-desfaz-casamentos-errados-e-recalcula'] = async () => {
+  const r = await require('./diarios').revisarCasamentos({ log: console.log });
+  await db.query('UPDATE empresa_cnpjs SET pontuado_ate = NULL');
+  require('./aderencia').pontuar({ log: console.log }).catch((e) => console.error('[aderencia]', e.message));
+  return `${r.desfeitos} de ${r.conferidos} ligação(ões) de aviso desfeita(s); recálculo das notas iniciado`;
+};
+
 async function rodar() {
   await db.query('CREATE TABLE IF NOT EXISTS migracoes_dados (nome TEXT PRIMARY KEY, executada_em TIMESTAMPTZ NOT NULL DEFAULT now(), resultado TEXT)');
   let backupFeito = false;
