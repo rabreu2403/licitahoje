@@ -1,7 +1,7 @@
 'use strict';
 const express = require('express');
 const db = require('../db');
-const { requireLogin, flash } = require('../middleware');
+const { requireLogin, flash, ehPagina } = require('../middleware');
 const { limparParams, montarWhere, modalidadesDoPerfilSql, ORDENS, ACOMPANHADO_SQL, ordemComAcompanhados, toQuery } = require('../busca');
 const { MODALIDADES, UFS } = require('../sources/modalidades');
 const plataformas = require('../plataformas');
@@ -540,6 +540,7 @@ async function contador(req, res, next) {
   if (!req.user) return next();
   // Qualquer alteração feita pela empresa (acompanhar, descartar, mudar o perfil...) pode mudar a contagem.
   if (req.method !== 'GET') { novas.limpar(req.user.company_id); return next(); }
+  if (!ehPagina(req)) return next();
   try {
     const { rows: [r] } = await db.query("SELECT count(*)::int AS n FROM favoritos WHERE company_id = $1 AND status <> 'descartada'", [req.user.company_id]);
     res.locals.emAcompanhamento = r.n;

@@ -1,0 +1,89 @@
+'use strict';
+/**
+ * Medição contínua do desempenho do próprio servidor (dez/2026, "app travando"), vista em GET /diag/processo.
+ *
+ *  - Atraso do servidor (event loop): quanto tempo o Node ficou ocupado sem poder atender ninguém. Acima de
+ *    ~200 ms o site já parece lento; segundos = "travado". Causas típicas: ler PDF, cálculos longos em JS.
+ *  - Memória do processo e conexões do banco (em uso, livres, pedidos esperando conexão).
+ *  - Páginas lentas: as requisições mais demoradas da última hora (sem dados de usuário: só método, caminho e tempo).
+ *
+ * Guarda uma amostra por minuto das últimas 3 horas, só em memória (some ao reiniciar).
+ */
+const { monitorEventLoopDelay } = require('perf_hooks');
+
+const MINUTOS_GUARDADOS = 180;
+const LENTA_MS = 1500;
+const LENTAS_GUARDADAS = 40;
+
+const atraso = monitorEventLoopDelay({ resolution: 20 });
+let ligado = false;
+const amostras = []; // [{ em, atraso_ms: { p50, p99, max }, memoria_mb: {...}, banco: {...}, requisicoes, lentas }]
+let lentas = []; // [{ em, metodo, caminho, ms, status }]
+let minuto = { requisicoes: 0, lentas: 0 };
+
+const mb = (b) => Math.round(b / 1048576);
+const ms = (ns) => Math.round(ns / 1e6);
+
+function estadoBanco() {
+  try {
+    const { pool } = require('./db');
+    return { conexoes: pool.totalCount, livres: pool.idleCount, esperando: pool.waitingCount, maximo: pool.options.max };
+  } catch { return null; }
+}
+
+function memoria() {
+  const m = process.memoryUsage();
+  return { rss: mb(m.rss), heap_usado: mb(m.heapUsed), heap_total: mb(m.heapTotal), externa: mb(m.external), buffers: mb(m.arrayBuffers) };
+}
+
+function amostrar() {
+  amostras.push({
+    em: new Date().toISOString(),
+    atraso_ms: { p50: ms(atraso.percentile(50)), p99: ms(atraso.percentile(99)), max: ms(atraso.max) },
+    memoria_mb: memoria(),
+    banco: estadoBanco(),
+    ...minuto,
+  });
+  if (amostras.length > MINUTOS_GUARDADOS) amostras.shift();
+  atraso.reset();
+  minuto = { requisicoes: 0, lentas: 0 };
+  const corte = Date.now() - 3600_000;
+  lentas = lentas.filter((l) => l.t > corte);
+}
+
+function iniciar() {
+  if (ligado) return;
+  ligado = true;
+  atraso.enable();
+  setInterval(amostrar, 60_000).unref();
+}
+
+/** Middleware: mede cada requisição e guarda as lentas (só o caminho, sem a query string). */
+function medir(req, res, next) {
+  const t0 = process.hrtime.bigint();
+  res.on('finish', () => {
+    const d = Number(process.hrtime.bigint() - t0) / 1e6;
+    minuto.requisicoes++;
+    if (d < LENTA_MS) return;
+    minuto.lentas++;
+    lentas.push({ t: Date.now(), em: new Date().toISOString(), metodo: req.method, caminho: String(req.originalUrl || req.url).split('?')[0].slice(0, 200), ms: Math.round(d), status: res.statusCode });
+    if (lentas.length > LENTAS_GUARDADAS * 3) lentas = lentas.sort((a, b) => b.ms - a.ms).slice(0, LENTAS_GUARDADAS);
+  });
+  next();
+}
+
+function situacao() {
+  return {
+    sobre: 'Atraso do servidor = tempo em que o Node ficou ocupado sem atender ninguém (acima de 200 ms já parece lento). Uma amostra por minuto, últimas 3 horas, só em memória.',
+    no_ar_desde: new Date(Date.now() - process.uptime() * 1000).toISOString(),
+    agora: {
+      atraso_ms: { p50: ms(atraso.percentile(50)), p99: ms(atraso.percentile(99)), max: ms(atraso.max) },
+      memoria_mb: memoria(),
+      banco: estadoBanco(),
+    },
+    paginas_lentas_ultima_hora: [...lentas].sort((a, b) => b.ms - a.ms).slice(0, LENTAS_GUARDADAS).map(({ t, ...l }) => l),
+    por_minuto: [...amostras].reverse(),
+  };
+}
+
+module.exports = { iniciar, medir, situacao, amostrar };

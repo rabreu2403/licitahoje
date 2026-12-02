@@ -1,4 +1,5 @@
 'use strict';
+const { Client } = require('pg');
 const db = require('./db');
 const config = require('./config');
 const { CONECTORES } = require('./sources');
@@ -19,6 +20,9 @@ const COLS = [
 const RAW_SET = `raw = CASE WHEN EXCLUDED.raw ? '_origem' AND jsonb_typeof(licitacoes.raw) = 'object'
                     THEN licitacoes.raw || EXCLUDED.raw ELSE COALESCE(EXCLUDED.raw, licitacoes.raw) END`;
 
+// Só regrava o edital quando algo mudou. Antes, toda coleta regravava todos os editais recebidos (PNCP, Compras.gov,
+// DOU... ~9 mil por hora em dez/2026): o banco recalculava os índices de busca de cada um e a aderência recalculava
+// as notas de todos (o updated_at mudava). Edital igual ao gravado: nada acontece e o RETURNING não devolve linha.
 const UPSERT_SQL = `
   INSERT INTO licitacoes (chave, fontes, ${COLS.join(', ')})
   VALUES ($1, $2::text[], ${COLS.map((_, i) => `$${i + 3}`).join(', ')})
@@ -26,6 +30,8 @@ const UPSERT_SQL = `
     fontes = ARRAY(SELECT DISTINCT unnest(licitacoes.fontes || EXCLUDED.fontes)),
     ${COLS.map((c) => (c === 'raw' ? RAW_SET : `${c} = COALESCE(EXCLUDED.${c}, licitacoes.${c})`)).join(',\n    ')},
     updated_at = now()
+  WHERE NOT (EXCLUDED.fontes <@ licitacoes.fontes)
+     OR ${COLS.map((c) => (c === 'raw' ? `(${RAW_SET.replace(/^raw = /, '')}) IS DISTINCT FROM licitacoes.raw` : `COALESCE(EXCLUDED.${c}, licitacoes.${c}) IS DISTINCT FROM licitacoes.${c}`)).join('\n     OR ')}
   RETURNING (xmax = 0) AS inserted`;
 
 // Regras do tipo 'plataforma': marca registros cujo link de origem pertence ao domínio da plataforma.
@@ -60,7 +66,20 @@ async function upsertBatch(items) {
 }
 
 const LOCK_ID = 774411; // advisory lock por fonte (LOCK_ID, fonte.id): a mesma fonte nunca roda duas vezes ao mesmo tempo
-const CONCORRENCIA = 3; // fontes coletadas ao mesmo tempo
+const CONCORRENCIA = 3; // fontes coletadas ao mesmo tempo, somando todas as sincronizações em andamento no processo
+
+// Vagas de coleta compartilhadas: uma sincronização nova (de hora em hora, ou o botão "Sincronizar") que começa
+// enquanto a anterior ainda coleta o PNCP não soma mais 3 coletas às que já estão rodando; espera vaga.
+let vagas = CONCORRENCIA;
+const esperando = [];
+function pegarVaga() {
+  if (vagas > 0) { vagas--; return Promise.resolve(); }
+  return new Promise((r) => esperando.push(r));
+}
+function devolverVaga() {
+  const proximo = esperando.shift();
+  if (proximo) proximo(); else vagas++;
+}
 const ESGOTOU = Symbol('esgotou');
 
 /**
@@ -70,7 +89,11 @@ const ESGOTOU = Symbol('esgotou');
  */
 async function coletarFonte(fonte, { tag, log }) {
   const conector = CONECTORES[fonte.tipo];
-  const trava = await db.pool.connect();
+  // A trava fica numa conexão própria, fora do pool do site: a coleta do PNCP pode levar horas, e antes ela
+  // segurava uma das 10 conexões que as páginas usam (com 2 sincronizações sobrepostas, até 6 ficavam presas).
+  const trava = new Client(db.conexao);
+  trava.on('error', () => {}); // queda da conexão da trava não derruba o app (a trava some junto com a conexão)
+  await trava.connect();
   let travou = false;
   try {
     ({ rows: [{ ok: travou }] } = await trava.query('SELECT pg_try_advisory_lock($1, $2) AS ok', [LOCK_ID, fonte.id]));
@@ -119,7 +142,7 @@ async function coletarFonte(fonte, { tag, log }) {
     return { recebidos, novos };
   } finally {
     if (travou) await trava.query('SELECT pg_advisory_unlock($1, $2)', [LOCK_ID, fonte.id]).catch(() => {});
-    trava.release();
+    await trava.end().catch(() => {});
   }
 }
 
@@ -157,7 +180,9 @@ async function runSync({ sources, log = console.log } = {}) {
   const fila = [...alvo];
   const trabalhador = async () => {
     for (let f = fila.shift(); f; f = fila.shift()) {
-      const r = await coletarFonte(f, { tag, log }).catch((e) => { log(`[sync] ${f.nome}: ERRO ${e.message}`); return null; });
+      await pegarVaga();
+      const r = await coletarFonte(f, { tag, log }).catch((e) => { log(`[sync] ${f.nome}: ERRO ${e.message}`); return null; })
+        .finally(devolverVaga);
       resumo[f.slug] = r || { pulada: true };
     }
   };

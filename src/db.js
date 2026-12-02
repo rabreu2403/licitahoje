@@ -15,7 +15,9 @@ const conexao = {
   connectionString: config.databaseUrl,
   ssl: needsSsl ? { rejectUnauthorized: false } : undefined,
 };
-const pool = new Pool({ ...conexao, max: 10 });
+// 20 conexões (eram 10): as páginas dividem o pool com as tarefas de fundo (coleta, aderência, sondagem...).
+const pool = new Pool({ ...conexao, max: Number(process.env.DB_POOL_MAX || 20) });
+pool.on('error', (e) => console.error('[db] conexão parada caiu:', e.message)); // não derruba o app
 
 async function query(text, params) {
   return pool.query(text, params);

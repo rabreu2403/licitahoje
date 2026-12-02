@@ -87,4 +87,10 @@ function loginLimiter(req, res, next) {
   next();
 }
 
-module.exports = { loadUser, requireLogin, requireCompanyAdmin, requirePlatformAdmin, csrf, flash, flashLocals, loginLimiter };
+// Os números do menu (licitações novas, acompanhamento, ajuda...) só servem para páginas. As consultas de
+// andamento (.json, chamadas a cada 1–1,5 s enquanto uma tarefa roda) não mostram menu: pulam essas contagens.
+function ehPagina(req) {
+  return req.method === 'GET' && !/\.json$/i.test(req.path);
+}
+
+module.exports = { ehPagina, loadUser, requireLogin, requireCompanyAdmin, requirePlatformAdmin, csrf, flash, flashLocals, loginLimiter };

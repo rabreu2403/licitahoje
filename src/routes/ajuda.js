@@ -4,7 +4,7 @@
 const express = require('express');
 const multer = require('multer');
 const db = require('../db');
-const { requireLogin, flash } = require('../middleware');
+const { requireLogin, flash, ehPagina } = require('../middleware');
 
 const router = express.Router();
 const MAX_MB = 8;
@@ -48,7 +48,7 @@ async function contadores(req, res, next) {
   res.locals.ajudaNovas = 0;
   res.locals.suporteNovas = 0;
   res.locals.ehSuporte = ehSuporte(req.user);
-  if (!req.user || req.method !== 'GET') return next();
+  if (!req.user || !ehPagina(req)) return next();
   try {
     const { rows: [a] } = await db.query(
       `SELECT count(*)::int AS n FROM chamados c WHERE c.user_id = $1 AND EXISTS (

@@ -15,6 +15,10 @@ app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, '..', 'views'));
 app.set('trust proxy', 1); // Replit fica atrás de proxy HTTPS
 
+// Medição do desempenho do servidor (atraso, memória, conexões, páginas lentas): GET /diag/processo.
+const desempenho = require('./desempenho');
+desempenho.iniciar();
+app.use(desempenho.medir);
 app.use(helmet({ contentSecurityPolicy: { directives: { 'upgrade-insecure-requests': null } } }));
 // Enquanto o banco é migrado ao iniciar, o servidor já responde (o healthcheck do Replit pede "/" e derruba
 // o app se não houver resposta em alguns minutos). Nesse intervalo só aparece a tela "atualizando".

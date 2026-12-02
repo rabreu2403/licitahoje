@@ -21,12 +21,14 @@ const ehDiario = (fonte) => TIPOS.includes(fonte && fonte.tipo);
 const COLS = ['fonte', 'numero', 'processo', 'objeto', 'modalidade', 'orgao_nome', 'unidade_nome', 'esfera', 'uf', 'municipio',
   'valor_estimado', 'data_publicacao', 'link', 'link_origem', 'plataforma', 'raw'];
 
+// Só regrava o aviso quando algo mudou (cada coleta recebe de novo os avisos dos últimos dias).
 const UPSERT_SQL = `
   INSERT INTO avisos_diario (chave, ${COLS.join(', ')})
   VALUES ($1, ${COLS.map((_, i) => `$${i + 2}`).join(', ')})
   ON CONFLICT (chave) DO UPDATE SET
     ${COLS.map((c) => `${c} = COALESCE(EXCLUDED.${c}, avisos_diario.${c})`).join(',\n    ')},
     updated_at = now()
+  WHERE ${COLS.map((c) => `COALESCE(EXCLUDED.${c}, avisos_diario.${c}) IS DISTINCT FROM avisos_diario.${c}`).join('\n     OR ')}
   RETURNING (xmax = 0) AS inserted`;
 
 /** Grava os avisos de um lote do diário. Devolve quantos são novos. */
