@@ -8,7 +8,8 @@
  * Para incluir um novo estado: crie ./estados/<uf>.js, registre em ESTADOS e cadastre a fonte
  * na tela "Fontes" com o tipo "Diário Oficial do Estado" e config { "uf": "<UF>" }.
  *
- * config: { "uf": "SP" } para o diário do estado, ou { "diario": "SP-SAO-PAULO" } para o da capital;
+ * config: { "uf": "SP" } para o diário do estado, ou { "diario": "SP-SAO-PAULO" } para o da capital
+ *         (capitais pelo Querido Diário: { "diario": "PR-CURITIBA" } etc., veja municipios/querido-diario.js);
  *         "palavras": ["..."] (opcional: só guarda avisos que citem uma delas)
  */
 const { addDays, pick, toDate } = require('./http');
@@ -18,6 +19,7 @@ const { stripHtml, detectarModalidade, detectarValor, dataBr, hash, sem } = requ
 const ESTADOS = {
   SP: require('./estados/sp'),
   'SP-SAO-PAULO': require('./municipios/sao-paulo'), // Diário Oficial da Cidade de São Paulo
+  ...require('./municipios/querido-diario').ADAPTADORES, // capitais pelo Querido Diário (RJ-RIO-DE-JANEIRO, PR-CURITIBA...)
 };
 
 // Um aviso de licitação novo diz que o certame "encontra-se aberto", informa a sessão pública,
