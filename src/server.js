@@ -28,6 +28,9 @@ app.use((req, res, next) => {
     + '<body style="font-family:Georgia,serif;background:#f6f1e7;color:#1f3d2b;text-align:center;padding:15vh 16px">'
     + '<h1>LicitaOK está atualizando</h1><p>Volte em um minuto. Esta página recarrega sozinha.</p></body>');
 });
+// API de diagnóstico somente leitura (token próprio, sem sessão/cookies). Desligada sem o secret DIAG_API_TOKEN.
+const diag = require('./diag');
+app.use(diag.router);
 app.use(express.urlencoded({ extended: true, limit: '200kb' }));
 app.get('/favicon.ico', (req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'favicon.ico'), { maxAge: '7d' }));
 app.get('/apple-touch-icon.png', (req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'apple-touch-icon.png'), { maxAge: '7d' }));
@@ -85,6 +88,7 @@ app.use((err, req, res, next) => {
   await require('./migracoes').rodar();
   if (config.sessionSecret === 'dev-inseguro-troque-isto') console.warn('[aviso] Defina SESSION_SECRET nos Secrets do Replit.');
   pronto = true;
+  if (diag.situacao().ativa) diag.prepararPapel(); // papel só de leitura da API de diagnóstico (não trava a subida)
   console.log(`LicitaOK rodando na porta ${config.port}`);
   startScheduler();
   require('./whatsapp-web').iniciarSeHouverSessao();

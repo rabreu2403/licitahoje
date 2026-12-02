@@ -20,6 +20,8 @@ module.exports = {
   platformAdmins: (process.env.PLATFORM_ADMIN_EMAILS || '')
     .split(',').map((s) => s.trim().toLowerCase()).filter(Boolean),
   allowSignup: (process.env.ALLOW_SIGNUP || 'true').toLowerCase() !== 'false',
+  // API de diagnóstico somente leitura (src/diag.js). Sem este secret (ou curto demais), a API fica desligada.
+  diagToken: process.env.DIAG_API_TOKEN || '',
   sync: {
     intervalMinutes: int(process.env.SYNC_INTERVAL_MINUTES, 60),
     daysBack: int(process.env.SYNC_DAYS_BACK, 3),

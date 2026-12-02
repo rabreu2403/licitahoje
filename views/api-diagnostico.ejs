@@ -1,0 +1,31 @@
+<%- include('partials/header', { titulo: 'API de diagnóstico' }) %>
+<h1>Plataforma</h1>
+<%- include('partials/plataforma-nav') %>
+<section class="card">
+  <h2>API de diagnóstico (somente leitura)</h2>
+  <% if (!situacao.ativa) { %>
+    <p class="tag">Desligada.</p>
+    <p>Para ligar, crie o secret <code>DIAG_API_TOKEN</code> no Replit (32 caracteres ou mais), reinicie o app e publique de novo.</p>
+  <% } else { %>
+    <p class="tag ok">Ligada.</p>
+    <p>Consulta SQL livre:
+      <% if (situacao.papelPronto) { %><strong class="ok">liberada</strong> (papel só de leitura pronto: sem senhas, hashes, tokens, sessões, e-mails, WhatsApp, nomes de usuários e arquivos).
+      <% } else { %><strong class="perigo">bloqueada</strong> (<%= situacao.papelErro %>). Os relatórios fixos continuam funcionando.<% } %></p>
+    <p><small>Para desligar na hora: apague o secret <code>DIAG_API_TOKEN</code> e reinicie. Para trocar o token: mude o valor do secret e reinicie.</small></p>
+  <% } %>
+</section>
+<h2>Últimas consultas</h2>
+<% if (!consultas.length) { %><p>Nenhuma consulta registrada.</p><% } else { %>
+<table class="tabela">
+  <thead><tr><th>Quando</th><th>Rota</th><th>SQL</th><th>Linhas</th><th>Tempo</th><th>Erro</th></tr></thead>
+  <tbody>
+  <% for (const c of consultas) { %>
+    <tr><td><%= dataHora(c.criado_em) %></td><td><small><%= c.rota %></small></td>
+      <td><small><code><%= resumo(c.sql || '', 300) %></code></small></td>
+      <td><%= c.linhas == null ? '' : c.linhas %></td><td><%= c.ms %> ms</td>
+      <td class="perigo"><small><%= resumo(c.erro || '', 160) %></small></td></tr>
+  <% } %>
+  </tbody>
+</table>
+<% } %>
+<%- include('partials/footer') %>

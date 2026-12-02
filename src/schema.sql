@@ -814,3 +814,16 @@ CREATE INDEX IF NOT EXISTS irrelevantes_licitacao_idx ON irrelevantes (licitacao
 CREATE INDEX IF NOT EXISTS analises_licitacao_idx ON analises (licitacao_id);
 CREATE INDEX IF NOT EXISTS palavras_excluidas_autoria_licitacao_idx ON palavras_excluidas_autoria (licitacao_id);
 CREATE INDEX IF NOT EXISTS pareceres_ia_licitacao_idx ON pareceres_ia (licitacao_id);
+
+-- API de diagnóstico somente leitura (src/diag.js): registro de cada consulta feita com o DIAG_API_TOKEN.
+CREATE TABLE IF NOT EXISTS diag_consultas (
+  id         BIGSERIAL PRIMARY KEY,
+  criado_em  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  rota       TEXT NOT NULL,
+  sql        TEXT,
+  linhas     INTEGER,
+  ms         INTEGER,
+  erro       TEXT,
+  ip         TEXT
+);
+CREATE INDEX IF NOT EXISTS diag_consultas_data ON diag_consultas (criado_em DESC);
