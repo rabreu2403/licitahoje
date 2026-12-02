@@ -1,0 +1,92 @@
+<%- include('partials/header', { titulo: 'Base de Dados' }) %>
+<%
+  const tam = (b) => { b = Number(b) || 0; if (b >= 1024 ** 3) return (b / 1024 ** 3).toLocaleString('pt-BR', { maximumFractionDigits: 2 }) + ' GB'; if (b >= 1024 ** 2) return (b / 1024 ** 2).toLocaleString('pt-BR', { maximumFractionDigits: 0 }) + ' MB'; return Math.round(b / 1024).toLocaleString('pt-BR') + ' kB'; };
+  const n = (v) => Number(v || 0).toLocaleString('pt-BR');
+  const c = r.cfg;
+  const pct = r.espaco.pct;
+%>
+<h1>Plataforma</h1>
+<%- include('partials/plataforma-nav') %>
+<p>Espaço usado no banco de dados, quantidade de editais e limpeza opcional de registros antigos. Vale para toda a plataforma.</p>
+
+<section class="card">
+  <h2>Armazenamento</h2>
+  <p><strong><%= tam(r.espaco.bytes) %></strong> usados de <strong><%= tam(r.espaco.limiteBytes) %></strong>
+    (<%= pct.toLocaleString('pt-BR', { maximumFractionDigits: pct < 1 ? 2 : 0 }) %>%).</p>
+  <div class="progresso"><div style="width: <%= Math.max(pct, 0.5) %>%; <%= pct >= 90 ? 'background: var(--danger)' : (pct >= 75 ? 'background: var(--warn)' : '') %>"></div></div>
+  <p><small>O uso é medido no próprio PostgreSQL. O Replit não tem API para o limite do plano: ele é o valor abaixo
+    (o banco de produção do Replit vai até 100 GB nos planos pagos e 1 GB no Starter). O painel de uso do Replit pode mostrar
+    um número um pouco maior, porque ele também conta o histórico de alterações guardado pelo banco:
+    <a href="https://replit.com/settings/usage" target="_blank" rel="noopener">replit.com/settings/usage</a> (linha "PostgreSQL Storage").</small></p>
+  <details><summary>Maiores tabelas</summary>
+    <table class="tabela">
+      <thead><tr><th>Tabela</th><th>Linhas (aprox.)</th><th>Tamanho</th></tr></thead>
+      <tbody><% for (const t of r.tabelas) { %><tr><td><%= t.tabela %></td><td><%= n(t.linhas) %></td><td><%= tam(t.bytes) %></td></tr><% } %></tbody>
+    </table>
+  </details>
+</section>
+
+<section class="card">
+  <h2>Editais na base</h2>
+  <p><strong><%= n(r.editais.total) %></strong> editais (<%= n(r.editais.visiveis) %> aparecem nas listas;
+    os demais vieram só de Diário Oficial e ficam ocultos).</p>
+  <ul>
+    <li><%= n(r.editais.abertos) %> com prazo ainda aberto</li>
+    <li><%= n(r.editais.passados) %> com prazo já passado</li>
+    <li><%= n(r.editais.sem_data) %> sem data de abertura nem de encerramento</li>
+    <li><%= n(r.editais.acompanhados) %> com algum registro de empresa (acompanhamento, processo, análise, "não tem relevância"...): esses nunca são apagados</li>
+  </ul>
+  <p><strong><%= n(r.avisos.total) %></strong> avisos de Diário Oficial: <%= n(r.avisos.casados) %> já ligados ao edital da fonte e <%= n(r.avisos.sem_par) %> ainda sem par.</p>
+</section>
+
+<section class="card">
+  <h2>Limpeza automática</h2>
+  <p>Cada opção vem desligada. Ligada, a limpeza roda sozinha uma vez por dia e também pelo botão "Limpar agora".
+    Antes de apagar é feito um backup completo do banco (pasta <code>backups/</code> do Replit); se o backup falhar, nada é apagado.</p>
+  <% if (r.estado.rodando) { %><p class="tag warn">Limpeza em andamento: <%= r.estado.etapa %> (<%= n(r.estado.editais) %> editais, <%= n(r.estado.avisos + r.estado.avisos_casados) %> avisos até agora).</p><% } %>
+  <form method="post" action="/plataforma/base-dados">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <p><label><input type="checkbox" name="excluir_editais" <%= c.excluir_editais ? 'checked' : '' %>>
+      <strong>Excluir editais com prazo passado que nenhuma empresa acompanha</strong></label><br>
+      <small>Hoje apagaria <strong><%= n(r.apagaria.editais) %></strong>. Conta a data de encerramento (ou de abertura);
+        sem nenhuma das duas, a publicação + 90 dias. Os avisos de diário ligados a esses editais saem junto.</small></p>
+    <p><label><input type="checkbox" name="excluir_avisos" <%= c.excluir_avisos ? 'checked' : '' %>>
+      <strong>Excluir avisos de Diário Oficial antigos que nunca acharam o edital na fonte</strong></label><br>
+      <small>Hoje apagaria <strong><%= n(r.apagaria.avisos) %></strong>. O aviso não tem data de abertura própria:
+        conta a publicação no diário. Eles deixam de aparecer na lista de plataformas não mapeadas em Fontes.</small></p>
+    <p><label><input type="checkbox" name="excluir_avisos_casados" <%= c.excluir_avisos_casados ? 'checked' : '' %>>
+      <strong>Excluir avisos de Diário Oficial já ligados a um edital cujo prazo passou</strong></label><br>
+      <small>Hoje apagaria <strong><%= n(r.apagaria.avisos_casados) %></strong>. O edital da fonte continua na base;
+        os avisos de editais acompanhados ficam.</small></p>
+    <div class="linha-form">
+      <label>Esperar depois do prazo (dias)<br><input type="number" name="carencia_dias" min="0" max="3650" value="<%= c.carencia_dias %>"></label>
+      <label>Idade dos avisos sem par (dias)<br><input type="number" name="avisos_dias" min="15" max="3650" value="<%= c.avisos_dias %>"></label>
+      <label>Limite do plano (GB)<br><input type="number" name="limite_gb" min="0.1" step="0.1" value="<%= c.limite_gb %>"></label>
+    </div>
+    <p><button class="btn">Salvar opções</button></p>
+  </form>
+  <form method="post" action="/plataforma/base-dados/limpar">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <button class="btn sec" <%= r.estado.rodando || !(c.excluir_editais || c.excluir_avisos || c.excluir_avisos_casados) ? 'disabled' : '' %>>Limpar agora</button>
+    <small>Apaga só o que estiver ligado e salvo.</small>
+  </form>
+  <p><small>Nunca são apagados editais acompanhados, marcados, com processo, análise, documentos, questionamentos, preços,
+    contestações, parecer da IA ou marcados como "não tem relevância" (tabelas conferidas: <%= r.protegidas.join(', ') %>).
+    O espaço liberado é reaproveitado pelo banco para os próximos editais; o tamanho total pode demorar a cair.</small></p>
+</section>
+
+<h2>Limpezas feitas</h2>
+<% if (!r.historico.length) { %><p>Nenhuma limpeza feita ainda.</p><% } else { %>
+<table class="tabela">
+  <thead><tr><th>Início</th><th>Fim</th><th>Como</th><th>Editais</th><th>Avisos sem par</th><th>Avisos ligados</th><th>Espaço antes → depois</th><th>Backup / erro</th></tr></thead>
+  <tbody>
+  <% for (const h of r.historico) { %>
+    <tr><td><%= dataHora(h.inicio) %></td><td><%= h.fim ? dataHora(h.fim) : 'em andamento' %></td><td><%= h.motivo %></td>
+      <td><%= n(h.editais) %></td><td><%= n(h.avisos) %></td><td><%= n(h.avisos_casados) %></td>
+      <td><%= h.bytes_antes ? tam(h.bytes_antes) : '' %><%= h.bytes_depois ? ' → ' + tam(h.bytes_depois) : '' %></td>
+      <td><% if (h.erro) { %><span class="perigo"><small><%= h.erro %></small></span><% } else { %><small><%= h.backup || (h.fim ? 'nada a apagar' : '') %></small><% } %></td></tr>
+  <% } %>
+  </tbody>
+</table>
+<% } %>
+<%- include('partials/footer') %>
