@@ -155,7 +155,8 @@ router.get('/licitacoes/:id', requireLogin, async (req, res, next) => {
     for (const n of notas) {
       const r = ex.get(n.id);
       if (!r) continue;
-      if (marcados.has(n.id)) { if (!n.motivo) n.motivo = r.motivo; continue; }
+      // Marcado como "sem relevância": nota 1 para este CNPJ, mesmo que haja nota antiga gravada.
+      if (marcados.has(n.id)) { Object.assign(n, { nota: 1, termos: [], especiais: [], verificar: false, motivo: 'Marcada como sem relevância.' }); continue; }
       Object.assign(n, { nota: r.nota, termos: r.termos || [], motivo: r.motivo, especiais: r.especiais || [], verificar: !!r.verificar });
     }
     notas.sort((a, b) => b.nota - a.nota || a.id - b.id);
