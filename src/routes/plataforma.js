@@ -60,12 +60,9 @@ router.get('/plataforma/fontes', async (req, res, next) => {
     if (!remocao.rodando && remocao.fim) { if (d.remocao.visto) remocao.inicio = null; d.remocao.visto = true; }
     // Sincronização em andamento: os avisos acima ainda são da coleta anterior de cada fonte.
     const { rows: [rodando] } = await db.query(
-      "SELECT min(started_at) AS desde, (array_agg(fonte ORDER BY id DESC))[1] AS fonte FROM sync_runs WHERE status = 'running'");
-    const sincronizando = rodando && rodando.desde ? { desde: rodando.desde, fonte: (fontes.find((f) => f.slug === rodando.fonte) || {}).nome || rodando.fonte } : null;
-    // Pedidos de mapeamento via IA das plataformas "não mapeadas".
-    const mapeamento = require('../mapeamento-ia');
-    const mapeamentos = await mapeamento.porPlataforma();
-    const iaLigada = mapeamento.configurado();
+      "SELECT min(started_at) AS desde, array_agg(DISTINCT fonte) AS fontes FROM sync_runs WHERE status = 'running'");
+    const nome = (slug) => (fontes.find((f) => f.slug === slug) || {}).nome || slug;
+    const sincronizando = rodando && rodando.desde ? { desde: rodando.desde, fonte: rodando.fontes.map(nome).join(', ') } : null;
     res.render('fontes', { fontes, TIPOS, EXEMPLOS, editar: null, previa, problemas, porSlug, naoLocalizados, duplicatas, remocao, sincronizando, mapeamentos, iaLigada, semAcento: require('../sources/text').sem });
   } catch (e) { next(e); }
 });
