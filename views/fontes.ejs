@@ -52,7 +52,7 @@
 </section>
 <% } %>
 <% if (naoLocalizados && naoLocalizados.total) { %>
-<section class="card">
+<section class="card" id="mapeamento">
   <h2>Editais dos Diários Oficiais fora das fontes mapeadas</h2>
   <p class="muted">Nos últimos <%= naoLocalizados.dias %> dias, <%= naoLocalizados.localizados.toLocaleString('pt-BR') %> de <%= naoLocalizados.total.toLocaleString('pt-BR') %> avisos de licitação dos diários foram localizados nas fontes mapeadas.
     Abaixo, os publicados há mais de 2 dias que nenhuma fonte trouxe, pela plataforma indicada no aviso: são candidatos a fonte nova.</p>
@@ -64,7 +64,32 @@
       <tr>
         <td><strong><%= g.plataforma || 'Não identificada' %></strong></td>
         <td><%= g.avisos %></td>
-        <td><% if (g.fonte) { %><span class="tag ok"><%= g.fonte %></span><br><small class="muted">já coletada; o edital ainda não chegou ou não casou</small><% } else if (g.plataforma) { %><span class="tag warn">não mapeada</span><% } else { %><small class="muted">aviso não diz a plataforma</small><% } %></td>
+        <td><% const mp = g.plataforma ? (mapeamentos || {})[semAcento(g.plataforma)] : null; %>
+          <% if (g.fonte) { %><span class="tag ok"><%= g.fonte %></span><% if (mp && mp.status === 'mapeada') { %> <span class="tag ia">criada pela IA</span><% } %><br><small class="muted">já coletada; o edital ainda não chegou ou não casou</small>
+          <% } else if (!g.plataforma) { %><small class="muted">aviso não diz a plataforma</small>
+          <% } else if (mp && (mp.status === 'solicitado' || mp.status === 'mapeando')) { %>
+            <span class="tag info" data-recarregar><%= mp.status === 'solicitado' ? 'mapeamento solicitado' : 'mapeando com IA…' %></span>
+            <br><small class="muted">desde <%= dataHora(mp.status === 'solicitado' ? mp.solicitado_em : mp.iniciado_em) %><% const ult = (mp.passos || []).slice(-1)[0]; if (ult) { %> · <%= resumo(ult.texto, 90) %><% } %></small>
+          <% } else { %>
+            <% if (mp && mp.status === 'falha') { %>
+              <span class="tag danger">Falha no Mapeamento via AI</span>
+              <br><small><%= resumo(mp.erro || '', 220) %></small>
+            <% } else if (mp && mp.status === 'mapeada') { %>
+              <span class="tag warn">mapeada pela IA, fonte <%= mp.fonte_nome ? 'desativada' : 'excluída' %></span>
+            <% } else { %><span class="tag warn">não mapeada</span><% } %>
+            <% if (iaLigada) { %>
+            <form method="post" action="/plataforma/mapeamento" class="form-inline">
+              <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="plataforma" value="<%= g.plataforma %>">
+              <button class="link"><%= mp ? 'Tentar mapear de novo' : 'Solicitar mapeamento' %></button>
+            </form>
+            <% } else { %><br><small class="muted">mapeamento via IA desligado (falta ANTHROPIC_API_KEY)</small><% } %>
+          <% } %>
+          <% if (mp && mp.passos && mp.passos.length && mp.status !== 'solicitado') { %>
+            <details><summary class="muted"><small>o que a IA fez (<%= mp.passos.length %>)</small></summary>
+              <% if (mp.resumo) { %><p><small><%= mp.resumo %></small></p><% } %>
+              <ol class="passos-ia"><% for (const p of mp.passos) { %><li><small><%= p.texto %></small></li><% } %></ol>
+            </details>
+          <% } %></td>
         <td><small><% for (const e of (g.exemplos || [])) { %><% if (e.link) { %><a href="<%= e.link %>" target="_blank" rel="noopener"><%= resumo(e.objeto, 90) %></a><% } else { %><%= resumo(e.objeto, 90) %><% } %> <span class="muted"><%= e.orgao || '' %> <%= e.uf || '' %></span><br><% } %></small></td>
       </tr>
     <% } %>
@@ -125,4 +150,5 @@
     <button class="btn">Cadastrar fonte</button>
   </form>
 </section>
+<script src="/static/recarregar.js" defer></script>
 <%- include('partials/footer') %>

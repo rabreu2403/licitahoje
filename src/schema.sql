@@ -131,7 +131,7 @@ CREATE TABLE IF NOT EXISTS fontes (
   id          SERIAL PRIMARY KEY,
   slug        TEXT NOT NULL UNIQUE,
   nome        TEXT NOT NULL,
-  tipo        TEXT NOT NULL CHECK (tipo IN ('pncp', 'comprasgov', 'plataforma', 'dou', 'doe', 'web')),
+  tipo        TEXT NOT NULL CHECK (tipo IN ('pncp', 'comprasgov', 'plataforma', 'dou', 'doe', 'web', 'api')),
   config      JSONB NOT NULL DEFAULT '{}',
   ativo       BOOLEAN NOT NULL DEFAULT true,
   site        TEXT,
@@ -149,7 +149,7 @@ ON CONFLICT (slug) DO NOTHING;
 
 -- Diários Oficiais dos Estados (começando por SP). Só amplia a regra de tipos e cadastra a fonte nova.
 ALTER TABLE fontes DROP CONSTRAINT IF EXISTS fontes_tipo_check;
-ALTER TABLE fontes ADD CONSTRAINT fontes_tipo_check CHECK (tipo IN ('pncp', 'comprasgov', 'plataforma', 'dou', 'doe', 'web'));
+ALTER TABLE fontes ADD CONSTRAINT fontes_tipo_check CHECK (tipo IN ('pncp', 'comprasgov', 'plataforma', 'dou', 'doe', 'web', 'api'));
 INSERT INTO fontes (slug, nome, tipo, config, site, ativo) VALUES
   ('doe-sp', 'Diário Oficial do Estado de São Paulo', 'doe',
      '{"uf": "SP"}', 'https://doe.sp.gov.br', true)
@@ -827,3 +827,21 @@ CREATE TABLE IF NOT EXISTS diag_consultas (
   ip         TEXT
 );
 CREATE INDEX IF NOT EXISTS diag_consultas_data ON diag_consultas (criado_em DESC);
+
+-- Mapeamento de plataformas via IA (src/mapeamento-ia.js): o administrador pede, a IA descobre como coletar
+-- (API pública, busca, listagem) e cria a fonte. Novo tipo de fonte 'api' (conector genérico de API JSON;
+-- a regra fontes_tipo_check lá em cima já inclui 'api').
+CREATE TABLE IF NOT EXISTS mapeamentos_ia (
+  id             SERIAL PRIMARY KEY,
+  plataforma     TEXT NOT NULL UNIQUE,
+  status         TEXT NOT NULL DEFAULT 'solicitado' CHECK (status IN ('solicitado', 'mapeando', 'mapeada', 'falha')),
+  solicitado_por INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  solicitado_em  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  iniciado_em    TIMESTAMPTZ,
+  concluido_em   TIMESTAMPTZ,
+  fonte_id       INTEGER REFERENCES fontes(id) ON DELETE SET NULL,
+  resumo         TEXT,
+  erro           TEXT,
+  passos         JSONB NOT NULL DEFAULT '[]',
+  tentativas     INTEGER NOT NULL DEFAULT 0
+);

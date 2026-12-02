@@ -16,8 +16,9 @@ const comprasgov = require('./comprasgov');
 const dou = require('./dou');
 const web = require('./web');
 const doe = require('./doe');
+const api = require('./api');
 
-const CONECTORES = { pncp, comprasgov, dou, doe, web };
+const CONECTORES = { pncp, comprasgov, dou, doe, web, api };
 
 const TIPOS = {
   pncp: 'API do PNCP',
@@ -26,6 +27,7 @@ const TIPOS = {
   dou: 'Diário Oficial da União (INLABS, seção 3)',
   doe: 'Diário Oficial do Estado ou Município (SP e Cidade de SP)',
   web: 'Página web ou feed RSS (ex.: diário estadual)',
+  api: 'API JSON de plataforma (mapeada pela IA)',
 };
 
 module.exports = { CONECTORES, TIPOS };
