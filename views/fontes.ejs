@@ -3,7 +3,7 @@
 <%- include('partials/plataforma-nav') %>
 <p class="muted">Fontes de onde o robô coleta licitações. Valem para todas as empresas.</p>
 <% if (sincronizando) { %>
-<p class="fonte-ok"><span class="tag warn">Sincronização em andamento</span> desde <%= dataHora(sincronizando.desde) %>, agora em <strong><%= sincronizando.fonte %></strong>. Os avisos de cada fonte mudam quando a coleta dela terminar.</p>
+<p class="fonte-ok"><span class="tag warn">Sincronização em andamento</span> desde <%= dataHora(sincronizando.desde) %>, coletando agora: <strong><%= sincronizando.fonte %></strong>. Os avisos de cada fonte mudam quando a coleta dela terminar.</p>
 <% } %>
 <% if (problemas.length) { %>
 <section class="card fonte-problemas">

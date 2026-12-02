@@ -26,6 +26,8 @@ module.exports = {
     intervalMinutes: int(process.env.SYNC_INTERVAL_MINUTES, 60),
     daysBack: int(process.env.SYNC_DAYS_BACK, 3),
     maxPages: int(process.env.SYNC_MAX_PAGES, 100),
+    // Limite de tempo de cada fonte numa coleta (o que chegou até lá fica gravado).
+    prazoFonteMinutos: int(process.env.SYNC_PRAZO_FONTE_MIN, 90),
     sources: (process.env.SYNC_SOURCES || '').split(',').map((s) => s.trim()).filter(Boolean),
   },
 };

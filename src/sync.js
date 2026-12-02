@@ -54,74 +54,129 @@ async function upsertBatch(items) {
   return novos;
 }
 
-const LOCK_ID = 774411; // advisory lock: evita duas sincronizações simultâneas
+const LOCK_ID = 774411; // advisory lock por fonte (LOCK_ID, fonte.id): a mesma fonte nunca roda duas vezes ao mesmo tempo
+const CONCORRENCIA = 3; // fontes coletadas ao mesmo tempo
+const ESGOTOU = Symbol('esgotou');
 
-async function runSync({ sources, log = console.log } = {}) {
-  const lock = await db.pool.connect();
+/**
+ * Coleta uma fonte. Cada fonte tem a própria trava e o próprio limite de tempo: uma fonte lenta (ex.: PNCP,
+ * que em dez/2026 levava horas) não segura as outras, e as próximas sincronizações coletam as demais fontes
+ * enquanto ela continua. Devolve null se a fonte já está sendo coletada.
+ */
+async function coletarFonte(fonte, { tag, log }) {
+  const conector = CONECTORES[fonte.tipo];
+  const trava = await db.pool.connect();
+  let travou = false;
   try {
-    const { rows } = await lock.query('SELECT pg_try_advisory_lock($1) AS ok', [LOCK_ID]);
-    if (!rows[0].ok) {
-      log('[sync] já existe uma sincronização em andamento; ignorando.');
-      return { skipped: true };
-    }
-    // Execuções que ficaram "running" (ex.: servidor reiniciado) são marcadas como interrompidas.
-    await db.query("UPDATE sync_runs SET status='interrompida', finished_at=now() WHERE status='running'");
-
-    const { rows: todas } = await db.query('SELECT * FROM fontes ORDER BY id');
-    const tag = plataformaTagger(todas);
-    const filtro = sources && sources.length ? sources : config.sync.sources;
-    const alvo = todas.filter((f) => f.ativo && CONECTORES[f.tipo] && (!filtro.length || filtro.includes(f.slug) || filtro.includes('todas')));
-
-    const resumo = {};
-    for (const fonte of alvo) {
-      const conector = CONECTORES[fonte.tipo];
-      const { rows: [run] } = await db.query('INSERT INTO sync_runs (fonte) VALUES ($1) RETURNING id', [fonte.slug]);
-      let recebidos = 0;
-      let novos = 0;
-      // Guarda as falhas parciais que o conector registra no log (ex.: um arquivo do dia que não baixou),
-      // para a tela Fontes e o aviso de fonte com problema (src/saude-fontes.js).
-      const falhas = [];
-      const logFonte = (m) => { if (saude.FALHA_LOG.test(String(m))) falhas.push(String(m).trim()); log(m); };
-      log(`[sync] ${fonte.nome}: iniciando`);
-      try {
-        const it = conector.fetchAll({ fonte, daysBack: config.sync.daysBack, maxPages: config.sync.maxPages, log: logFonte });
-        for await (const batch of it) {
-          const itens = batch.map((x) => tag({ ...x, fontes: [fonte.slug] }));
-          recebidos += itens.length;
-          // Diário Oficial: o aviso não vira licitação própria (duplicaria o edital da fonte original, que tem os
-          // documentos); fica em avisos_diario para localizar o edital e apontar plataformas não mapeadas.
-          novos += diarios.ehDiario(fonte) ? await diarios.guardar(itens, fonte.slug) : await upsertBatch(itens);
-          await db.query('UPDATE sync_runs SET recebidos=$2, novos=$3 WHERE id=$1', [run.id, recebidos, novos]);
+    ({ rows: [{ ok: travou }] } = await trava.query('SELECT pg_try_advisory_lock($1, $2) AS ok', [LOCK_ID, fonte.id]));
+    if (!travou) { log(`[sync] ${fonte.nome}: coleta anterior ainda em andamento; pulando.`); return null; }
+    // Com a trava na mão, um "running" desta fonte é sobra de um servidor reiniciado.
+    await db.query("UPDATE sync_runs SET status='interrompida', finished_at=now() WHERE fonte=$1 AND status='running'", [fonte.slug]);
+    const { rows: [run] } = await db.query('INSERT INTO sync_runs (fonte) VALUES ($1) RETURNING id', [fonte.slug]);
+    let recebidos = 0;
+    let novos = 0;
+    // Guarda as falhas parciais que o conector registra no log (ex.: um arquivo do dia que não baixou),
+    // para a tela Fontes e o aviso de fonte com problema (src/saude-fontes.js).
+    const falhas = [];
+    const logFonte = (m) => { if (saude.FALHA_LOG.test(String(m))) falhas.push(String(m).trim()); log(m); };
+    const prazoMin = config.sync.prazoFonteMinutos;
+    const fim = Date.now() + prazoMin * 60000;
+    log(`[sync] ${fonte.nome}: iniciando`);
+    let it = null;
+    try {
+      it = conector.fetchAll({ fonte, daysBack: config.sync.daysBack, maxPages: config.sync.maxPages, log: logFonte })[Symbol.asyncIterator]();
+      for (;;) {
+        let timer;
+        const limite = new Promise((r) => { timer = setTimeout(() => r(ESGOTOU), Math.max(0, fim - Date.now())); });
+        const passo = await Promise.race([it.next(), limite]).finally(() => clearTimeout(timer));
+        if (passo === ESGOTOU) {
+          it.return().catch(() => {}); // abandona a coleta (o que já chegou fica gravado)
+          throw new Error(`tempo limite de ${prazoMin} min esgotado (${recebidos} recebidos foram gravados)`);
         }
-        await db.query("UPDATE sync_runs SET status='ok', finished_at=now(), recebidos=$2, novos=$3, mensagem=$4 WHERE id=$1",
-          [run.id, recebidos, novos, falhas.length ? falhas.slice(0, 5).join(' | ').slice(0, 1000) : null]);
-        log(`[sync] ${fonte.nome}: ${recebidos} recebidos, ${novos} novos`);
-      } catch (e) {
-        await db.query("UPDATE sync_runs SET status='erro', finished_at=now(), recebidos=$2, novos=$3, mensagem=$4 WHERE id=$1",
-          [run.id, recebidos, novos, String(e.message || e).slice(0, 1000)]);
-        log(`[sync] ${fonte.nome}: ERRO ${e.message}`);
+        if (passo.done) break;
+        const itens = passo.value.map((x) => tag({ ...x, fontes: [fonte.slug] }));
+        recebidos += itens.length;
+        // Diário Oficial: o aviso não vira licitação própria (duplicaria o edital da fonte original, que tem os
+        // documentos); fica em avisos_diario para localizar o edital e apontar plataformas não mapeadas.
+        novos += diarios.ehDiario(fonte) ? await diarios.guardar(itens, fonte.slug) : await upsertBatch(itens);
+        await db.query('UPDATE sync_runs SET recebidos=$2, novos=$3 WHERE id=$1', [run.id, recebidos, novos]);
       }
-      resumo[fonte.slug] = { recebidos, novos };
+      await db.query("UPDATE sync_runs SET status='ok', finished_at=now(), recebidos=$2, novos=$3, mensagem=$4 WHERE id=$1",
+        [run.id, recebidos, novos, falhas.length ? falhas.slice(0, 5).join(' | ').slice(0, 1000) : null]);
+      log(`[sync] ${fonte.nome}: ${recebidos} recebidos, ${novos} novos`);
+    } catch (e) {
+      await db.query("UPDATE sync_runs SET status='erro', finished_at=now(), recebidos=$2, novos=$3, mensagem=$4 WHERE id=$1",
+        [run.id, recebidos, novos, String(e.message || e).slice(0, 1000)]);
+      log(`[sync] ${fonte.nome}: ERRO ${e.message}`);
     }
     saude.limpar();
-    // Liga os avisos dos diários às licitações das fontes mapeadas (e completa a plataforma da disputa).
-    resumo.diarios = await diarios.casarPendentes({ log }).catch((e) => { log(`[diarios] ${e.message}`); return null; });
-    // Depois da coleta: calcula a aderência dos editais novos para cada CNPJ e envia os alertas de WhatsApp.
-    try {
-      resumo.licitantes = await require('./licitante').enriquecer({ log }).catch((e) => { log(`[licitante] ${e.message}`); return null; });
-      resumo.aderencias = await aderencia.pontuar({ log });
-      resumo.alertas = await alertas.enviarAlertas({ log });
-    } catch (e) {
-      log(`[sync] aderência/alertas falhou: ${e.message}`);
-    }
-    return resumo;
+    return { recebidos, novos };
   } finally {
-    await lock.query('SELECT pg_advisory_unlock($1)', [LOCK_ID]).catch(() => {});
-    lock.release();
+    if (travou) await trava.query('SELECT pg_advisory_unlock($1, $2)', [LOCK_ID, fonte.id]).catch(() => {});
+    trava.release();
   }
 }
 
+// Depois da coleta: liga os avisos dos diários, calcula a aderência dos editais novos e envia os alertas.
+// Uma por vez; se pedirem de novo enquanto roda, roda mais uma vez no fim.
+let posRodando = null;
+let posDeNovo = false;
+async function posProcessar(log) {
+  if (posRodando) { posDeNovo = true; return posRodando; }
+  posRodando = (async () => {
+    const resumo = {};
+    do {
+      posDeNovo = false;
+      resumo.diarios = await diarios.casarPendentes({ log }).catch((e) => { log(`[diarios] ${e.message}`); return null; });
+      try {
+        resumo.licitantes = await require('./licitante').enriquecer({ log }).catch((e) => { log(`[licitante] ${e.message}`); return null; });
+        resumo.aderencias = await aderencia.pontuar({ log });
+        resumo.alertas = await alertas.enviarAlertas({ log });
+      } catch (e) {
+        log(`[sync] aderência/alertas falhou: ${e.message}`);
+      }
+    } while (posDeNovo);
+    return resumo;
+  })();
+  try { return await posRodando; } finally { posRodando = null; }
+}
+
+async function runSync({ sources, log = console.log } = {}) {
+  const { rows: todas } = await db.query('SELECT * FROM fontes ORDER BY id');
+  const tag = plataformaTagger(todas);
+  const filtro = sources && sources.length ? sources : config.sync.sources;
+  const alvo = todas.filter((f) => f.ativo && CONECTORES[f.tipo] && (!filtro.length || filtro.includes(f.slug) || filtro.includes('todas')));
+
+  const resumo = {};
+  const fila = [...alvo];
+  const trabalhador = async () => {
+    for (let f = fila.shift(); f; f = fila.shift()) {
+      const r = await coletarFonte(f, { tag, log }).catch((e) => { log(`[sync] ${f.nome}: ERRO ${e.message}`); return null; });
+      resumo[f.slug] = r || { pulada: true };
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(CONCORRENCIA, fila.length) }, trabalhador));
+  if (Object.values(resumo).some((r) => !r.pulada)) Object.assign(resumo, await posProcessar(log));
+  else resumo.skipped = true;
+  return resumo;
+}
+
+// Ao subir: coletas "running" que ninguém está fazendo (servidor reiniciado no meio) viram "interrompida".
+async function limparOrfas() {
+  const { rows } = await db.query("SELECT DISTINCT f.id, f.slug FROM fontes f JOIN sync_runs s ON s.fonte = f.slug AND s.status = 'running'");
+  const c = await db.pool.connect();
+  try {
+    for (const f of rows) {
+      const { rows: [{ ok }] } = await c.query('SELECT pg_try_advisory_lock($1, $2) AS ok', [LOCK_ID, f.id]);
+      if (!ok) continue; // outro processo está coletando de verdade
+      await c.query("UPDATE sync_runs SET status='interrompida', finished_at=now() WHERE fonte=$1 AND status='running'", [f.slug]);
+      await c.query('SELECT pg_advisory_unlock($1, $2)', [LOCK_ID, f.id]);
+    }
+  } finally { c.release(); }
+}
+
 function startScheduler() {
+  limparOrfas().catch((e) => console.error('[sync] limpar coletas interrompidas:', e.message));
   const min = config.sync.intervalMinutes;
   if (!min || min <= 0) return;
   const tick = () => runSync().catch((e) => console.error('[sync] falha:', e));
@@ -130,4 +185,4 @@ function startScheduler() {
   console.log(`[sync] sincronização automática a cada ${min} min`);
 }
 
-module.exports = { runSync, upsertBatch, startScheduler, plataformaTagger };
+module.exports = { coletarFonte, limparOrfas, runSync, upsertBatch, startScheduler, plataformaTagger };
