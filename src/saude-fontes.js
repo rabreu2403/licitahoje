@@ -14,7 +14,7 @@ const config = require('./config');
 const db = { query: (...a) => require('./db').query(...a) };
 
 const HORA = 3600 * 1000;
-const HORAS_SEM_ITENS = { pncp: 24, comprasgov: 24, dou: 72, doe: 72, web: 72 };
+const HORAS_SEM_ITENS = { pncp: 24, comprasgov: 24, dou: 72, doe: 72, web: 72, api: 72 };
 const HORAS_TRAVADA = 3;
 
 const fmt = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' });
@@ -35,6 +35,7 @@ function dica(msg, fonte) {
   if (/404|not found/.test(m)) return 'O endereço não existe mais. O site pode ter mudado; revise a configuração da fonte.';
   if (/timeout|abort|econnreset|enotfound|eai_again|socket|fetch failed|http 5\d\d|50[0-4]/.test(m)) return 'O site parece fora do ar ou lento. Costuma voltar sozinho; o robô tenta de novo a cada sincronização.';
   if (/json|unexpected token|inválid|formato/.test(m)) return 'O site mudou o formato das respostas. O conector precisa de ajuste.';
+  if (fonte && fonte.tipo === 'api') return 'Fonte de API (geralmente criada pela IA): use "Testar"; se continuar falhando, desative-a e peça o mapeamento de novo em Plataforma > Fontes.';
   if (fonte && fonte.tipo === 'web') return 'Revise a URL e as palavras da configuração e use "Testar" para ver o que vem.';
   return 'Use "Testar" para ver o que a fonte responde agora.';
 }

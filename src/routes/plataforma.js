@@ -18,6 +18,7 @@ const EXEMPLOS = {
   dou: '{\n  "secao": "do3",\n  "termos": ["aviso de licitação", "pregão eletrônico"]\n}',
   doe: '{\n  "uf": "SP"\n}',
   web: '{\n  "url": "https://www.exemplo.sp.gov.br/licitacoes/rss",\n  "uf": "SP",\n  "orgao": "Diário Oficial do Estado",\n  "palavras": ["licitação", "pregão", "edital"]\n}',
+  api: '{\n  "url": "https://exemplo.com/api/processos?inicio={data_inicio}&fim={data_fim}&pagina={pagina}",\n  "itens": "dados",\n  "campos": { "id": "id", "objeto": "objeto", "orgao_nome": "orgao.nome", "uf": "uf", "data_publicacao": "dataPublicacao" },\n  "link": "https://exemplo.com/processo/{id}"\n}',
   pncp: '{}',
   comprasgov: '{}',
 };
@@ -31,6 +32,7 @@ function lerFonte(body) {
   if (!nome || !tipo) return { erro: 'Informe nome e tipo.' };
   if (tipo === 'web' && !/^https?:\/\//.test(cfg.url || '')) return { erro: 'Para o tipo "web", informe "url" (http/https) na configuração.' };
   if (tipo === 'doe' && !require('../sources/doe').ESTADOS[String(cfg.diario || cfg.uf || '').toUpperCase()]) return { erro: `Para o tipo "doe", informe "uf" (diário do estado) ou "diario" na configuração. Disponíveis: ${Object.keys(require('../sources/doe').ESTADOS).join(', ')}.` };
+  if (tipo === 'api') { const e = require('../sources/api').validar(cfg); if (e) return { erro: `Para o tipo "api": ${e}.` }; }
   if (tipo === 'plataforma' && !(Array.isArray(cfg.dominios) && cfg.dominios.length)) return { erro: 'Para o tipo "plataforma", informe "dominios" na configuração.' };
   return { nome, tipo, cfg, site: String(body.site || '').trim() || null };
 }
@@ -58,9 +60,14 @@ router.get('/plataforma/fontes', async (req, res, next) => {
     if (!remocao.rodando && remocao.fim) { if (d.remocao.visto) remocao.inicio = null; d.remocao.visto = true; }
     // Sincronização em andamento: os avisos acima ainda são da coleta anterior de cada fonte.
     const { rows: [rodando] } = await db.query(
-      "SELECT min(started_at) AS desde, (array_agg(fonte ORDER BY id DESC))[1] AS fonte FROM sync_runs WHERE status = 'running'");
-    const sincronizando = rodando && rodando.desde ? { desde: rodando.desde, fonte: (fontes.find((f) => f.slug === rodando.fonte) || {}).nome || rodando.fonte } : null;
-    res.render('fontes', { fontes, TIPOS, EXEMPLOS, editar: null, previa, problemas, porSlug, naoLocalizados, duplicatas, remocao, sincronizando });
+      "SELECT min(started_at) AS desde, array_agg(DISTINCT fonte) AS fontes FROM sync_runs WHERE status = 'running'");
+    const nome = (slug) => (fontes.find((f) => f.slug === slug) || {}).nome || slug;
+    const sincronizando = rodando && rodando.desde ? { desde: rodando.desde, fonte: rodando.fontes.map(nome).join(', ') } : null;
+    // Pedidos de mapeamento via IA das plataformas "não mapeadas".
+    const mapeamento = require('../mapeamento-ia');
+    const mapeamentos = await mapeamento.porPlataforma();
+    const iaLigada = mapeamento.configurado();
+    res.render('fontes', { fontes, TIPOS, EXEMPLOS, editar: null, previa, problemas, porSlug, naoLocalizados, duplicatas, remocao, sincronizando, mapeamentos, iaLigada, semAcento: require('../sources/text').sem });
   } catch (e) { next(e); }
 });
 
@@ -108,6 +115,17 @@ router.post('/plataforma/fontes/:id/excluir', async (req, res, next) => {
     await db.query('DELETE FROM fontes WHERE id=$1', [Number(req.params.id)]);
     flash(req, 'ok', 'Fonte excluída (as licitações já coletadas continuam na base).');
     res.redirect('/plataforma/fontes');
+  } catch (e) { next(e); }
+});
+
+// Pede à IA o mapeamento de uma plataforma "não mapeada" (roda em segundo plano; o andamento aparece na tabela).
+router.post('/plataforma/mapeamento', async (req, res, next) => {
+  try {
+    const r = await require('../mapeamento-ia').solicitar(req.body.plataforma, req.user.id);
+    if (!r.ok) flash(req, 'erro', r.erro);
+    else flash(req, 'ok', r.jaEmAndamento ? 'O mapeamento dessa plataforma já está em andamento.'
+      : `Mapeamento de "${String(req.body.plataforma).slice(0, 80)}" solicitado. A IA vai procurar a melhor forma de coletar; o andamento aparece na tabela "Editais dos Diários Oficiais fora das fontes mapeadas".`);
+    res.redirect('/plataforma/fontes#mapeamento');
   } catch (e) { next(e); }
 });
 

@@ -96,6 +96,7 @@ app.use((err, req, res, next) => {
   require('./assistente/revisao').iniciar();
   require('./inpi').iniciar();
   require('./base-dados').agendar();
+  require('./mapeamento-ia').iniciar();
   if (!require('./assistente').configurado()) console.warn('[aviso] Assistente de IA desligado: defina ANTHROPIC_API_KEY nos Secrets do Replit.');
 })().catch((e) => { console.error('Falha ao iniciar:', e); process.exit(1); });
 
