@@ -44,7 +44,7 @@ function navegador() {
     const ctrl = new AbortController();
     const t = setTimeout(() => ctrl.abort(), timeoutMs);
     try {
-      const res = await fetch(url, { headers: { 'User-Agent': UA, ...(cookie ? { Cookie: cookie } : {}) }, signal: ctrl.signal });
+      const res = await require('../rede').buscar(url, { headers: { 'User-Agent': UA, ...(cookie ? { Cookie: cookie } : {}) }, signal: ctrl.signal });
       const sc = typeof res.headers.getSetCookie === 'function' ? res.headers.getSetCookie() : [res.headers.get('set-cookie')].filter(Boolean);
       for (const c of sc) { const par = String(c).split(';')[0]; if (/^PHPSESSID=/i.test(par)) cookie = par; }
       if (!res.ok) throw new Error(`HTTP ${res.status}`);

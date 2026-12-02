@@ -23,7 +23,7 @@ function edicoesDoMes(html) {
 }
 
 async function baixarPdf(site, arquivo) {
-  const r = await fetch(`${site}/_visualizar-doe/`, {
+  const r = await require('../rede').buscar(`${site}/_visualizar-doe/`, {
     method: 'POST',
     headers: { 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ doe: arquivo }).toString(),
