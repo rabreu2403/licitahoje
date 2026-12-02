@@ -129,11 +129,18 @@ router.post('/plataforma/mapeamento', async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+// Andamento da remoção em JSON (a tela consulta a cada 1 segundo enquanto roda). Não marca o resultado como visto.
+router.get('/plataforma/diarios/remocao.json', (req, res) => {
+  const r = require('../diarios').remocao;
+  res.set('Cache-Control', 'no-store');
+  res.json({ rodando: r.rodando, total: r.total, feitas: r.feitas, removidas: r.removidas, mantidas: r.mantidas, erro: r.erro });
+});
+
 // Apaga as licitações antigas que vieram só de Diário Oficial e já têm o edital da fonte original
 // (o que estava ligado a elas passa para a licitação da fonte). Backup do banco antes.
 router.post('/plataforma/diarios/remover-duplicatas', (req, res) => {
   const iniciou = require('../diarios').iniciarRemocao({ log: console.log });
-  flash(req, 'ok', iniciou ? 'Remoção das duplicatas iniciada (backup do banco primeiro). O andamento aparece no quadro "Duplicatas de Diário Oficial"; recarregue a página para atualizar.'
+  flash(req, 'ok', iniciou ? 'Remoção das duplicatas iniciada (backup do banco primeiro). O andamento aparece abaixo e se atualiza sozinho.'
     : 'A remoção das duplicatas já está em andamento.');
   res.redirect('/plataforma/fontes');
 });

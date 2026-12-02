@@ -31,8 +31,9 @@
 <section class="card">
   <h2>Remoção das duplicatas de Diário Oficial</h2>
   <% if (remocao.rodando) { %>
-    <p><span class="tag warn">em andamento</span> <%= remocao.total ? `${remocao.feitas.toLocaleString('pt-BR')} de ${remocao.total.toLocaleString('pt-BR')} conferidas` : 'fazendo o backup do banco' %>
-      · <%= remocao.removidas.toLocaleString('pt-BR') %> removida(s). Recarregue a página para atualizar.</p>
+    <p id="remocao-andamento" data-remocao-andamento><span class="girando" role="img" aria-label="Em execução"></span><span class="tag warn">em andamento</span>
+      <span data-remocao-texto><%= remocao.total ? `${remocao.feitas.toLocaleString('pt-BR')} de ${remocao.total.toLocaleString('pt-BR')} conferidas · ${remocao.removidas.toLocaleString('pt-BR')} removida(s)` : 'fazendo o backup do banco' %></span></p>
+    <script src="/static/remocao-andamento.js" defer></script>
   <% } else if (remocao.erro) { %>
     <p><span class="tag danger">não concluída</span> <%= remocao.erro %></p>
   <% } else { %>
