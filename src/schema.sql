@@ -958,3 +958,9 @@ INSERT INTO fontes (slug, nome, tipo, config, site, ativo) VALUES
   ('doe-pb', 'Diário Oficial do Estado da Paraíba', 'doe', '{"uf": "PB"}', 'https://auniao.pb.gov.br/doe', true),
   ('doe-rn', 'Diário Oficial do Estado do Rio Grande do Norte', 'doe', '{"uf": "RN"}', 'https://www.diariooficial.rn.gov.br', true)
 ON CONFLICT (slug) DO NOTHING;
+
+-- Diários Oficiais de AL (API de edições) e MA (cadernos Executivo e Extra Executivo).
+INSERT INTO fontes (slug, nome, tipo, config, site, ativo) VALUES
+  ('doe-al', 'Diário Oficial do Estado de Alagoas', 'doe', '{"uf": "AL"}', 'https://diario.imprensaoficial.al.gov.br', true),
+  ('doe-ma', 'Diário Oficial do Estado do Maranhão', 'doe', '{"uf": "MA"}', 'https://www.diariooficial.ma.gov.br', true)
+ON CONFLICT (slug) DO NOTHING;

@@ -82,8 +82,12 @@ function criarPdfFixo({ url, rotulo = 'edição', ...resto }) {
         ...ed,
         async baixar() {
           try {
-            return (await http.getBuffer(ed.url, { timeoutMs: 5 * 60 * 1000, maxBytes: 150 * 1024 * 1024 })).buf;
+            const { buf } = await http.getBuffer(ed.url, { timeoutMs: 5 * 60 * 1000, maxBytes: 150 * 1024 * 1024 });
+            // alguns sites respondem 200 com uma página HTML quando o dia não tem edição (ex.: MA)
+            if (buf.subarray(0, 1024).indexOf('%PDF') < 0) { const s = new Error('sem edição'); s.semEdicao = true; throw s; }
+            return buf;
           } catch (e) {
+            if (e.semEdicao) throw e;
             if (/^HTTP 404\b/.test(e.message)) { const s = new Error('sem edição'); s.semEdicao = true; throw s; }
             throw e;
           }
