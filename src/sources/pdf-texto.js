@@ -57,13 +57,13 @@ async function textoDoPdfAqui(buf, { maxPaginas = 1500, prazoMs = 10 * 60 * 1000
 // Fila: um PDF por vez no app inteiro (várias fontes coletam ao mesmo tempo; cada PDF pode ter 150 MB).
 let fila = Promise.resolve();
 
-function lerNaThread(buf, opcoes) {
+function lerNaThread(buf, opcoes, separar = null) {
   return new Promise((resolve, reject) => {
     // Cópia própria do conteúdo, transferida (sem nova cópia) para a thread.
     const dados = new Uint8Array(buf.byteLength);
     dados.set(buf instanceof Uint8Array ? buf : new Uint8Array(buf));
     const w = new Worker(path.join(__dirname, 'pdf-worker.js'), {
-      workerData: { opcoes },
+      workerData: { opcoes, separar },
       resourceLimits: { maxOldGenerationSizeMb: MEMORIA_MB },
     });
     let terminou = false;
@@ -76,7 +76,7 @@ function lerNaThread(buf, opcoes) {
     };
     // A thread já para sozinha no prazo; isto é só a garantia caso ela trave.
     const limite = setTimeout(() => fim(new Error('leitura do PDF passou do tempo limite')), (opcoes.prazoMs || 10 * 60 * 1000) + 60_000);
-    w.once('message', (m) => (m && m.ok ? fim(null, m.texto) : fim(new Error((m && m.erro) || 'falha ao ler o PDF'))));
+    w.once('message', (m) => (m && m.ok ? fim(null, m.resultado) : fim(new Error((m && m.erro) || 'falha ao ler o PDF'))));
     w.once('error', (e) => fim(e));
     w.once('exit', (code) => fim(new Error(`leitura do PDF interrompida (código ${code})`)));
     w.postMessage(dados, [dados.buffer]);
@@ -91,4 +91,22 @@ function textoDoPdf(buf, opcoes = {}) {
   return vez;
 }
 
-module.exports = { textoDoPdf, textoDoPdfAqui };
+/**
+ * buf -> { temTexto, avisos } de um diário oficial: lê o PDF e separa os avisos (./diario-texto.js) na mesma
+ * thread separada. Separar o texto de um diário grande (milhões de caracteres) também ocupava o servidor por
+ * 1 a 3 s (medido em /diag/processo, dez/2026); assim só a lista de avisos volta para o processo do site.
+ */
+function avisosDoPdf(buf, { base = '', ...opcoes } = {}) {
+  if (process.env.PDF_SEM_THREAD === '1') return separarAqui(textoDoPdfAqui(buf, opcoes), base);
+  const vez = fila.then(() => lerNaThread(buf, opcoes, { base }));
+  fila = vez.catch(() => {});
+  return vez;
+}
+
+async function separarAqui(texto, base) {
+  const t = await texto;
+  const temTexto = t.replace(/\s/g, '').length > 0;
+  return { temTexto, avisos: temTexto ? require('./diario-texto').separarAvisos(t, { base }) : [] };
+}
+
+module.exports = { textoDoPdf, textoDoPdfAqui, avisosDoPdf, separarAqui };

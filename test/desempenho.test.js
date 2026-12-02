@@ -44,6 +44,17 @@ test('PDF: texto extraído numa thread separada, igual ao da leitura direta', as
   assert.match(await textoDoPdf(pdf), /PREGAO/);
 });
 
+test('PDF de diário: avisos separados na thread, iguais aos da leitura direta', async () => {
+  const fs = require('fs');
+  const path = require('path');
+  const { avisosDoPdf, separarAqui, textoDoPdfAqui } = require('../src/sources/pdf-texto');
+  const pdf = fs.readFileSync(path.join(__dirname, 'fixtures', 'diario.pdf'));
+  const naThread = await avisosDoPdf(pdf, { base: 'SP||2026-12-01' });
+  assert.equal(naThread.temTexto, true);
+  assert.ok(naThread.avisos.length > 0);
+  assert.deepEqual(naThread, await separarAqui(textoDoPdfAqui(pdf), 'SP||2026-12-01'));
+});
+
 test('menu: contadores só em páginas (não nas consultas .json de andamento)', () => {
   const { ehPagina } = require('../src/middleware');
   assert.equal(ehPagina({ method: 'GET', path: '/licitacoes' }), true);
