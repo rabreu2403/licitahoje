@@ -85,6 +85,8 @@ router.get('/licitacoes', requireLogin, async (req, res, next) => {
       `SELECT count(*) FILTER (WHERE NOT ${ACOMPANHADO_SQL})::int AS avaliar, count(*) FILTER (WHERE ${ACOMPANHADO_SQL})::int AS analise
          FROM licitacoes l LEFT JOIN favoritos f ON f.licitacao_id = l.id AND f.company_id = $${ci} ${where}`, values);
     const total = cont[lista];
+    // A tela padrão é exatamente a contagem do menu (número ao lado de "Licitações"): aproveita para atualizar o cache.
+    if (!Object.keys(req.query).length) novas.guardar(req.user.company_id, perfilOk ? cont.avaliar : 0);
     const { rows } = await db.query(
       `SELECT * FROM (
          SELECT l.id, l.objeto, l.modalidade, l.situacao, l.orgao_nome, l.unidade_nome, l.uf, l.municipio, l.valor_estimado,
@@ -500,13 +502,44 @@ router.post('/licitacoes/:id/irrelevante/desfazer', requireLogin, async (req, re
   } catch (e) { next(e); }
 });
 
+// Número ao lado de "Licitações" no menu: quantas licitações a aba "A avaliar" mostra na tela padrão
+// (compatíveis com o perfil, aderência mínima 3, só propostas abertas, ainda não acompanhadas).
+// A consulta é a mesma da tela; o resultado fica em cache por empresa para não pesar em toda página.
+const novas = {
+  VALIDADE: 2 * 60 * 1000,
+  cache: new Map(), // company_id -> { em, n }
+  guardar(companyId, n) { this.cache.set(companyId, { em: Date.now(), n }); },
+  limpar(companyId) { if (companyId === undefined) this.cache.clear(); else this.cache.delete(companyId); },
+  async contar(companyId) {
+    const c = this.cache.get(companyId);
+    if (c && Date.now() - c.em < this.VALIDADE) return c.n;
+    let n = 0;
+    if (await temPerfil(companyId)) {
+      const p = { abertas: '1', compat: '1', aderencia_min: '3' };
+      const { where, values } = whereCompleto(p, companyId, [], { acompanhados: true });
+      values.push(companyId);
+      const { rows: [r] } = await db.query(
+        `SELECT count(*)::int AS n FROM licitacoes l LEFT JOIN favoritos f ON f.licitacao_id = l.id AND f.company_id = $${values.length}
+          ${where} AND NOT ${ACOMPANHADO_SQL}`, values);
+      n = r.n;
+    }
+    this.guardar(companyId, n);
+    return n;
+  },
+};
+
 // Quantos editais a empresa está acompanhando (número ao lado de "Acompanhamento" no menu). Descartados não contam.
+// Também calcula as licitações novas (número ao lado de "Licitações", ver `novas` acima).
 async function contador(req, res, next) {
   res.locals.emAcompanhamento = 0;
-  if (!req.user || req.method !== 'GET') return next();
+  res.locals.licitacoesNovas = 0;
+  if (!req.user) return next();
+  // Qualquer alteração feita pela empresa (acompanhar, descartar, mudar o perfil...) pode mudar a contagem.
+  if (req.method !== 'GET') { novas.limpar(req.user.company_id); return next(); }
   try {
     const { rows: [r] } = await db.query("SELECT count(*)::int AS n FROM favoritos WHERE company_id = $1 AND status <> 'descartada'", [req.user.company_id]);
     res.locals.emAcompanhamento = r.n;
+    try { res.locals.licitacoesNovas = await novas.contar(req.user.company_id); } catch (e) { console.error('[menu] licitações novas:', e.message); }
     next();
   } catch (e) { next(e); }
 }
@@ -514,3 +547,4 @@ async function contador(req, res, next) {
 module.exports = router;
 module.exports.contador = contador;
 module.exports.whereCompleto = whereCompleto;
+module.exports.novas = novas;

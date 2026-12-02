@@ -1,0 +1,72 @@
+'use strict';
+/**
+ * Molde para diários oficiais que só publicam a edição em PDF (a maioria dos estados).
+ * O adaptador informa só como achar os PDFs de um dia; aqui se baixa, extrai o texto e separa os avisos.
+ *
+ *   criarDiarioPdf({ uf, nome, site, esfera?, municipio?, edicoes: async (dia, { cfg, log }) => [{ url, rotulo? }] })
+ *
+ * Dia sem edição: edicoes() devolve []. Falha de um PDF fica no log como "falhou" (o aviso de fonte com
+ * problema percebe); se nenhum PDF do período puder ser lido, a coleta dá erro.
+ */
+const http = require('./http');
+const { separarAvisos } = require('./diario-texto');
+const { textoDoPdf } = require('./pdf-texto');
+
+const pad = (n) => String(n).padStart(2, '0');
+const dataBr = (d) => `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
+const dataIso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+
+function criarDiarioPdf({ uf, nome, site, esfera = 'Estadual', municipio = null, edicoes, maxBytes = 150 * 1024 * 1024, orgaoPadrao = null }) {
+  async function* publicacoes({ de, ate, cfg = {}, log = () => {} }) {
+    let lidos = 0;
+    let falhas = 0;
+    for (let dia = new Date(de); dia <= ate; dia = http.addDays(dia, 1)) {
+      let lista;
+      try {
+        lista = await edicoes(new Date(dia), { cfg, log });
+      } catch (e) {
+        falhas++;
+        log(`  ${dataBr(dia)}: falhou ao localizar a edição (${e.message})`);
+        continue;
+      }
+      if (!lista || !lista.length) { log(`  ${dataBr(dia)}: sem edição`); continue; }
+      for (const ed of lista) {
+        const rotulo = ed.rotulo || 'edição';
+        let texto;
+        try {
+          const { buf } = await http.getBuffer(ed.url, { timeoutMs: 5 * 60 * 1000, maxBytes });
+          texto = await textoDoPdf(buf);
+        } catch (e) {
+          falhas++;
+          log(`  ${dataBr(dia)} (${rotulo}): falhou (${e.message})`);
+          continue;
+        }
+        lidos++;
+        if (!texto.replace(/\s/g, '').length) { log(`  ${dataBr(dia)} (${rotulo}): PDF sem texto (escaneado?)`); continue; }
+        const avisos = separarAvisos(texto, { base: `${uf}|${municipio || ''}|${dataIso(dia)}` }).map((a) => ({
+          id: a.id,
+          title: a.titulo,
+          excerpt: a.texto,
+          date: `${dataIso(dia)}T12:00:00-03:00`,
+          orgao: a.orgao,
+          link: ed.link || ed.url,
+        }));
+        log(`  ${dataBr(dia)} (${rotulo}): ${avisos.length} avisos`);
+        if (avisos.length) yield avisos;
+      }
+    }
+    if (falhas && !lidos) throw new Error(`nenhuma edição pôde ser lida (${falhas} falha(s))`);
+  }
+  return {
+    uf,
+    nome,
+    site,
+    esfera,
+    municipio,
+    publicacoes,
+    link: (it) => it.link || null,
+    orgaos: (it) => ({ orgao: it.orgao || orgaoPadrao, unidade: null }),
+  };
+}
+
+module.exports = { criarDiarioPdf, dataBr, dataIso };

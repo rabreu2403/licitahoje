@@ -1,0 +1,119 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const path = require('path');
+const doe = require('../src/sources/doe');
+const http = require('../src/sources/http');
+
+const PDF = fs.readFileSync(path.join(__dirname, 'fixtures', 'diario.pdf'));
+
+test('PDF de diário: extrai o texto com as quebras de linha e separa o aviso', async () => {
+  const { textoDoPdf } = require('../src/sources/pdf-texto');
+  const { separarAvisos } = require('../src/sources/diario-texto');
+  const texto = await textoDoPdf(PDF);
+  assert.match(texto, /\nAVISO DE LICITAÇÃO\n/);
+  const avisos = separarAvisos(texto);
+  assert.strictEqual(avisos.length, 1);
+  assert.strictEqual(avisos[0].orgao, 'SECRETARIA DA SAÚDE');
+  assert.doesNotMatch(avisos[0].texto, /EXTRATO/);
+});
+
+function trocar(fn) {
+  const orig = { getJson: http.getJson, getBuffer: http.getBuffer, postForm: http.postForm };
+  Object.assign(http, fn);
+  return () => Object.assign(http, orig);
+}
+
+test('RS: acha a edição do dia pela API, lê o PDF e dia sem edição não é falha', async () => {
+  const urls = [];
+  const volta = trocar({
+    getJson: async (u) => { urls.push(u); return u.includes('2026-11-30') ? { id: 54829, nroDiario: 232 } : null; },
+    getBuffer: async (u) => { urls.push(u); return { buf: PDF, tipo: 'application/pdf' }; },
+  });
+  try {
+    const rs = doe.ESTADOS.RS;
+    const lotes = [];
+    const logs = [];
+    for await (const l of rs.publicacoes({ de: new Date(2026, 10, 29), ate: new Date(2026, 10, 30), log: (m) => logs.push(m) })) lotes.push(l);
+    assert.ok(urls.includes('https://doe-backend.pro.rs.gov.br/public/diarios/download/54829/pdf'));
+    assert.strictEqual(lotes.length, 1);
+    const n = doe.normalize(lotes[0][0], { slug: 'doe-rs', config: { uf: 'RS' } }, rs);
+    assert.strictEqual(n.uf, 'RS');
+    assert.strictEqual(n.esfera, 'Estadual');
+    assert.strictEqual(n.modalidade_id, 6);
+    assert.strictEqual(n.valor_estimado, 45000);
+    assert.strictEqual(n.data_publicacao.toISOString().slice(0, 10), '2026-11-30');
+    assert.ok(logs.some((m) => /sem edição/.test(m)));
+    assert.ok(!logs.some((m) => /falhou/.test(m)));
+  } finally { volta(); }
+});
+
+test('SC: monta o endereço do PDF a partir do dsArquivo', async () => {
+  const urls = [];
+  const volta = trocar({
+    getJson: async () => ({ records: { data: [{ dsArquivo: '/2026/20261201/Jornal/22892-v3.pdf', vlNumero: '22892', dtPublicacao: '2026-12-01T00:00:00.000Z' }] } }),
+    getBuffer: async (u) => { urls.push(u); return { buf: PDF }; },
+  });
+  try {
+    for await (const l of doe.ESTADOS.SC.publicacoes({ de: new Date(2026, 11, 1), ate: new Date(2026, 11, 1) })) assert.ok(l.length);
+    assert.deepStrictEqual(urls, ['https://portal.doe.sea.sc.gov.br/repositorio/2026/20261201/Jornal/22892-v3.pdf']);
+  } finally { volta(); }
+});
+
+test('PDF de diário: se nenhum PDF puder ser baixado, a fonte dá erro', async () => {
+  const volta = trocar({ getJson: async () => ({ id: 1 }), getBuffer: async () => { throw new Error('HTTP 403'); } });
+  try {
+    const it = doe.ESTADOS.RS.publicacoes({ de: new Date(2026, 11, 1), ate: new Date(2026, 11, 1) });
+    await assert.rejects(it.next(), /nenhuma edição pôde ser lida/);
+  } finally { volta(); }
+});
+
+test('DF: lê as páginas de matérias do DODF e normaliza', async () => {
+  const pedidos = [];
+  const volta = trocar({
+    postForm: async (u, campos) => {
+      pedidos.push(campos);
+      if (campos.tpMateria !== '168') return { type: 'success', lstMaterias: [], totalPaginas: 0 };
+      return { type: 'success', totalPaginas: 1, lstMaterias: [{ coMateria: '646687', poder: ['TCDF', 'COMISSÃO ESPECIAL DE LICITAÇÃO'], tipo: 'Aviso de licitação', titulo: 'AVISO DE LICITAÇÃO', slug: 'aviso-de-licitacao', texto: 'PREGÃO ELETRÔNICO Nº 974003-20/2026Objeto: material de expediente. Processo: 00600-00004885/2026-95-TCDF. Valor estimado: R$ 76.959,39' }] };
+    },
+  });
+  try {
+    const df = doe.ESTADOS.DF;
+    const itens = [];
+    for await (const l of doe.fetchAll({ fonte: { slug: 'doe-df', config: { uf: 'DF' } }, daysBack: 0, log: () => {} })) itens.push(...l);
+    assert.strictEqual(pedidos[0].data, df.dataDodf(new Date()));
+    assert.strictEqual(itens.length, 1);
+    const n = itens[0];
+    assert.strictEqual(n.chave, 'doe-df:646687');
+    assert.strictEqual(n.orgao_nome, 'TCDF');
+    assert.strictEqual(n.unidade_nome, 'COMISSÃO ESPECIAL DE LICITAÇÃO');
+    assert.strictEqual(n.valor_estimado, 76959.39);
+    assert.strictEqual(n.link, 'https://dodf.df.gov.br/dodf/materia/visualizar?co_data=646687&p=aviso-de-licitacao');
+  } finally { volta(); }
+});
+
+test('IONews (PR, ES, AM, MT): lê os cadernos do dia e prefere o Executivo', async () => {
+  const urls = [];
+  const volta = trocar({
+    getJson: async (u) => { urls.push(u); return { erro: false, itens: [
+      { id: 17517, numero: 12279, tipo_edicao_nome: 'Diário Oficial Executivo' },
+      { id: 17520, numero: 999, tipo_edicao_nome: 'Diário Oficial Comércio, Indústria e Serviços' },
+    ] }; },
+    getBuffer: async (u) => { urls.push(u); return { buf: PDF }; },
+  });
+  try {
+    const lotes = [];
+    for await (const l of doe.ESTADOS.PR.publicacoes({ de: new Date(2026, 10, 30), ate: new Date(2026, 10, 30) })) lotes.push(l);
+    assert.deepStrictEqual(urls, ['https://www.dioe.pr.gov.br/apifront/portal/edicoes/edicoes_from_data/2026-11-30.json?subtheme=false', 'https://www.dioe.pr.gov.br/portal/edicoes/download/17517']);
+    assert.strictEqual(lotes[0][0].link, 'https://www.dioe.pr.gov.br/portal/visualizacoes/pdf/17517/#e:17517');
+    for (const uf of ['ES', 'AM', 'MT']) assert.ok(doe.ESTADOS[uf].publicacoes, uf);
+  } finally { volta(); }
+});
+
+test('AC: pega só os cadernos da tabela de resultados, não o link "Última edição"', () => {
+  const html = '<a href="https://diario.ac.gov.br/download.php?arquivo=AAA">Última edição Diario Oficial nº 14406</a>'
+    + '<tr><td>01/12/2026</td><td><a href="https://diario.ac.gov.br/download.php?arquivo=BBB">Diário Oficial N° 14405 - Caderno Principal</a></td></tr>'
+    + '<tr><td><a href="download.php?arquivo=CCC">Diário Oficial N° 14405 - 14405-A</a></td></tr>';
+  assert.deepStrictEqual(doe.ESTADOS.AC.linksDaBusca(html).map((l) => l.url), ['https://diario.ac.gov.br/download.php?arquivo=BBB', 'https://diario.ac.gov.br/download.php?arquivo=CCC']);
+});

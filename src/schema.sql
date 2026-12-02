@@ -917,3 +917,18 @@ CREATE TABLE IF NOT EXISTS comunicados_oficiais (
   detalhe_em    TIMESTAMPTZ
 );
 CREATE INDEX IF NOT EXISTS comunicados_oficiais_pub_idx ON comunicados_oficiais (publicado_em DESC);
+-- Diários Oficiais estaduais, lote 2: DF (DODF, vale para Brasília), RS e SC (PDF da edição, lido por src/sources/diario-pdf.js).
+INSERT INTO fontes (slug, nome, tipo, config, site, ativo) VALUES
+  ('doe-df', 'Diário Oficial do Distrito Federal (DODF)', 'doe', '{"uf": "DF"}', 'https://dodf.df.gov.br', true),
+  ('doe-rs', 'Diário Oficial do Estado do Rio Grande do Sul', 'doe', '{"uf": "RS"}', 'https://www.diariooficial.rs.gov.br', true),
+  ('doe-sc', 'Diário Oficial do Estado de Santa Catarina', 'doe', '{"uf": "SC"}', 'https://portal.doe.sea.sc.gov.br', true)
+ON CONFLICT (slug) DO NOTHING;
+
+-- Diários Oficiais estaduais, lote 3: PR, ES, AM e MT (plataforma IONews) e AC (busca por data).
+INSERT INTO fontes (slug, nome, tipo, config, site, ativo) VALUES
+  ('doe-pr', 'Diário Oficial do Estado do Paraná', 'doe', '{"uf": "PR"}', 'https://www.dioe.pr.gov.br', true),
+  ('doe-es', 'Diário Oficial do Estado do Espírito Santo', 'doe', '{"uf": "ES"}', 'https://ioes.dio.es.gov.br', true),
+  ('doe-am', 'Diário Oficial do Estado do Amazonas', 'doe', '{"uf": "AM"}', 'https://diario.imprensaoficial.am.gov.br', true),
+  ('doe-mt', 'Diário Oficial do Estado de Mato Grosso', 'doe', '{"uf": "MT"}', 'https://www.iomat.mt.gov.br', true),
+  ('doe-ac', 'Diário Oficial do Estado do Acre', 'doe', '{"uf": "AC"}', 'https://diario.ac.gov.br', true)
+ON CONFLICT (slug) DO NOTHING;
