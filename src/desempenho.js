@@ -9,7 +9,7 @@
  *
  * Guarda uma amostra por minuto das últimas 3 horas, só em memória (some ao reiniciar).
  */
-const { monitorEventLoopDelay } = require('perf_hooks');
+const { monitorEventLoopDelay, PerformanceObserver } = require('perf_hooks');
 
 const MINUTOS_GUARDADOS = 180;
 const LENTA_MS = 1500;
@@ -19,7 +19,15 @@ const atraso = monitorEventLoopDelay({ resolution: 20 });
 let ligado = false;
 const amostras = []; // [{ em, atraso_ms: { p50, p99, max }, memoria_mb: {...}, banco: {...}, requisicoes, lentas }]
 let lentas = []; // [{ em, metodo, caminho, ms, status }]
-let minuto = { requisicoes: 0, lentas: 0 };
+let minuto = { requisicoes: 0, lentas: 0, gc_ms: 0, gc_max_ms: 0 };
+// O que está rodando em segundo plano (ex.: coleta de cada fonte), para ligar um atraso alto à sua causa.
+const tarefas = new Map(); // nome -> início
+let tarefasNoMinuto = new Set();
+function tarefa(nome) {
+  tarefas.set(nome, Date.now());
+  tarefasNoMinuto.add(nome);
+  return () => tarefas.delete(nome);
+}
 
 const mb = (b) => Math.round(b / 1048576);
 const ms = (ns) => Math.round(ns / 1e6);
@@ -43,10 +51,14 @@ function amostrar() {
     memoria_mb: memoria(),
     banco: estadoBanco(),
     ...minuto,
+    gc_ms: Math.round(minuto.gc_ms),
+    gc_max_ms: Math.round(minuto.gc_max_ms),
+    tarefas: [...new Set([...tarefasNoMinuto, ...tarefas.keys()])],
   });
   if (amostras.length > MINUTOS_GUARDADOS) amostras.shift();
   atraso.reset();
-  minuto = { requisicoes: 0, lentas: 0 };
+  minuto = { requisicoes: 0, lentas: 0, gc_ms: 0, gc_max_ms: 0 };
+  tarefasNoMinuto = new Set();
   const corte = Date.now() - 3600_000;
   lentas = lentas.filter((l) => l.t > corte);
 }
@@ -55,6 +67,12 @@ function iniciar() {
   if (ligado) return;
   ligado = true;
   atraso.enable();
+  // Pausas da coleta de lixo (memória): se o atraso alto coincide com gc alto, a causa é memória, não processamento.
+  try {
+    new PerformanceObserver((lista) => {
+      for (const e of lista.getEntries()) { minuto.gc_ms += e.duration; if (e.duration > minuto.gc_max_ms) minuto.gc_max_ms = e.duration; }
+    }).observe({ entryTypes: ['gc'] });
+  } catch { /* sem observador de gc */ }
   setInterval(amostrar, 60_000).unref();
 }
 
@@ -80,10 +98,11 @@ function situacao() {
       atraso_ms: { p50: ms(atraso.percentile(50)), p99: ms(atraso.percentile(99)), max: ms(atraso.max) },
       memoria_mb: memoria(),
       banco: estadoBanco(),
+      tarefas: [...tarefas].map(([nome, desde]) => ({ nome, desde: new Date(desde).toISOString() })),
     },
     paginas_lentas_ultima_hora: [...lentas].sort((a, b) => b.ms - a.ms).slice(0, LENTAS_GUARDADAS).map(({ t, ...l }) => l),
     por_minuto: [...amostras].reverse(),
   };
 }
 
-module.exports = { iniciar, medir, situacao, amostrar };
+module.exports = { iniciar, medir, situacao, amostrar, tarefa };

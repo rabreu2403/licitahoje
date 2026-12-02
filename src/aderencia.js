@@ -508,23 +508,37 @@ function pontuar(opts = {}) {
 const LIMITE_GENERICA = 0.02;
 const MIN_BASE = 500; // abaixo disso a base é pequena demais para medir frequência
 
+// Proporção da base em que cada radical aparece (palavra genérica = aparece em muita coisa). Contar exige ler a
+// tabela licitacoes inteira (~80 ms por palavra em dez/2026); antes isso rodava a cada abertura de edital, uma vez
+// por palavra do perfil (~1,5 s por tela). A proporção muda devagar: fica guardada por 6 horas e é a mesma para a
+// tela do edital e para o cálculo em lote (assim os dois chegam à mesma nota).
+const GENERICAS_VALIDADE = 6 * 3600_000;
+const proporcoes = new Map(); // radical -> { p, em }
+let totalBase = null; // { n, em }
+
 async function marcarGenericas(perfis) {
-  const { rows: [{ n }] } = await db.query('SELECT count(*)::int AS n FROM licitacoes');
+  const agora = Date.now();
+  if (!totalBase || agora - totalBase.em > GENERICAS_VALIDADE) {
+    const { rows: [{ n }] } = await db.query('SELECT count(*)::int AS n FROM licitacoes');
+    totalBase = { n, em: agora };
+    proporcoes.clear();
+  }
+  const { n } = totalBase;
   if (n < MIN_BASE) return;
-  const cache = new Map();
   for (const p of perfis) {
     p.perfil.genericas = p.perfil.genericas || new Set();
     for (const w of new Set(p.perfil.palavras.flatMap(tokens))) {
       const r = raiz(w);
       if (r.length < 3) continue;
-      if (!cache.has(r)) {
+      if (!proporcoes.has(r)) {
         const { rows: [c] } = await db.query("SELECT count(*)::int AS n FROM licitacoes WHERE busca_simples @@ to_tsquery('simple', $1)", [prefixQuery([w])]);
-        cache.set(r, c.n / n);
+        proporcoes.set(r, { p: c.n / n });
       }
-      if (cache.get(r) > LIMITE_GENERICA) p.perfil.genericas.add(raiz(w));
+      if (proporcoes.get(r).p > LIMITE_GENERICA) p.perfil.genericas.add(raiz(w));
     }
   }
 }
+marcarGenericas.esquecer = () => { totalBase = null; proporcoes.clear(); };
 
 // Mude este número sempre que a regra de cálculo da nota mudar: todas as notas são recalculadas.
 const VERSAO_REGRA = 6; // 6: edital marcado "sem relevância" nunca fica com nota gravada
