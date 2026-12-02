@@ -112,13 +112,6 @@ router.post('/plataforma/diarios/remover-duplicatas', (req, res) => {
     : 'A remoção das duplicatas já está em andamento.');
   res.redirect('/plataforma/fontes');
 });
-    if (!b.ok) { flash(req, 'erro', `Backup do banco falhou (${b.erro}); nada foi removido.`); return res.redirect('/plataforma/fontes'); }
-    const r = await require('../diarios').removerDuplicatas({ log: console.log });
-    flash(req, 'ok', `${r.removidas} duplicata(s) de Diário Oficial removida(s); acompanhamentos e anotações foram para o edital da fonte original.`
-      + (r.mantidas ? ` ${r.mantidas} mantida(s) oculta(s), porque a empresa tinha registros nas duas.` : '') + ` Backup: ${b.arquivo}.`);
-    res.redirect('/plataforma/fontes');
-  } catch (e) { next(e); }
-});
 
 // Testa a fonte sem gravar: mostra os primeiros itens que o conector retornaria.
 router.post('/plataforma/fontes/:id/testar', async (req, res, next) => {
