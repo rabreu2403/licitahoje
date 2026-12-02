@@ -93,3 +93,16 @@ test('banco: remove a duplicata de diário e passa o acompanhamento para o edita
   assert.equal((await diarios.daLicitacao(fonte.id)).length, 1); // o link do aviso fica no edital da fonte
   await db.pool.end();
 });
+
+test('mesmo número/ano e órgão só parecido no genérico não é o mesmo edital', () => {
+  // Caso real: "2/2026" do Fundo Municipal de Saúde de outra cidade ligado ao de Feira Nova/PE.
+  const aviso = { numero: '2/2026', orgao_nome: 'Fundo Municipal de Saúde de Nova Olinda',
+    objeto: 'Contratação de empresa para manutenção de sistemas de informática e licenças de software' };
+  const pncp = { numero: '2/2026', orgao_nome: 'FUNDO MUNICIPAL DE SAUDE DE FEIRA NOVA',
+    objeto: 'Credenciamento de pessoas jurídicas para serviços de oftalmologia no âmbito do SUS' };
+  assert.ok(comparar(aviso, pncp) < 0.75);
+  const prefeitura = { numero: '008/2026', orgao_nome: 'Prefeitura Municipal de Santana de Mangueira', objeto: 'Aquisição de veículo tipo pick-up' };
+  assert.ok(comparar({ numero: '8/2026', orgao_nome: 'Prefeitura Municipal de Cajazeiras', objeto: 'Locação de impressoras' }, prefeitura) < 0.75);
+  // O mesmo órgão continua casando.
+  assert.ok(comparar({ numero: '8/2026', orgao_nome: 'Município de Santana de Mangueira', objeto: 'Aquisição de veículo' }, prefeitura) >= 0.75);
+});

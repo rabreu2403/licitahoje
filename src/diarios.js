@@ -60,6 +60,20 @@ function palavras(texto) {
   return new Set(sem(texto).split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !/^\d+$/.test(w)).map(raiz).filter((w) => !GENERICAS.has(w)));
 }
 
+// Palavras comuns em nomes de órgãos: não identificam um órgão (há milhares de "Fundo Municipal de Saúde").
+const ORGAO_GENERICAS = new Set(['municipal', 'municipais', 'prefeitura', 'fundo', 'saude', 'educacao', 'instituto', 'universidade',
+  'camara', 'estadual', 'unidade', 'administracao', 'adm', 'avancada', 'financas', 'financ', 'regional', 'superintendencia',
+  'hospital', 'servicos', 'autarquia', 'consorcio', 'intermunicipal', 'policia', 'militar', 'comando', 'tribunal', 'justica',
+  'conselho', 'agencia', 'companhia', 'fundacao', 'centro', 'gerencia', 'nucleo', 'assistencia', 'social', 'obras', 'infraestrutura',
+  'desenvolvimento', 'gabinete', 'procuradoria', 'controladoria', 'defensoria', 'campus', 'escola', 'colegio', 'geral', 'divisao',
+  'setor', 'servico', 'executiva', 'especial', 'publica', 'abastecimento', 'agua', 'esgoto', 'transito', 'transporte', 'meio', 'ambiente',
+  'cultura', 'esporte', 'turismo', 'agricultura', 'fazenda', 'planejamento', 'gestao', 'seguranca', 'defesa', 'civil', 'tecnologia',
+  'pesquisa', 'ensino', 'cientifica', 'saneamento', 'previdencia', 'autonomo', 'brasil', 'brasileira', 'brasileiro', 'nova', 'novo',
+  'santa', 'santo', 'bom', 'boa', 'alto', 'rio', 'serra', 'vila', 'porto', 'sul', 'norte', 'leste', 'oeste'].map(raiz));
+function distintivas(conj) {
+  return new Set([...conj].filter((w) => !ORGAO_GENERICAS.has(w) && w.length > 2));
+}
+
 // Proporção das palavras do texto menor que aparecem no maior (0..1).
 function sobreposicao(a, b) {
   const [p, g] = a.size <= b.size ? [a, b] : [b, a];
@@ -89,14 +103,24 @@ function comparar(aviso, l) {
   const orgA = palavras(`${aviso.orgao_nome || ''} ${aviso.unidade_nome || ''}`);
   const orgL = palavras(`${l.orgao_nome || ''} ${l.unidade_nome || ''}`);
   const org = orgA.size && orgL.size ? Math.max(sobreposicao(orgA, orgL), [...orgA].some((w) => orgL.has(w)) ? 0.34 : 0) : 0;
+  // Palavras que de fato distinguem o órgão (sem "fundo", "municipal", "saúde", "prefeitura"...).
+  const distA = distintivas(orgA);
+  const distL = distintivas(orgL);
+  const [menor, maior] = distA.size <= distL.size ? [distA, distL] : [distL, distA];
+  const orgForte = menor.size > 0 && [...menor].every((w) => maior.has(w));
+  const orgConflito = distA.size > 0 && distL.size > 0 && ![...distA].some((w) => distL.has(w));
   const obj = sobreposicao(palavras(aviso.objeto), palavras(l.objeto));
   const na = numeroAno(aviso.numero) || numeroAno(aviso.objeto);
   const nl = numeroAno(l.numero);
   if (na && nl && na.n === nl.n && na.ano === nl.ano) {
-    if (org >= 0.3 || obj >= 0.3) return 0.95;
+    // Número/ano como "2/2026" ou "008/2026" se repete em milhares de órgãos. Só é o mesmo edital se o
+    // órgão bate de verdade (não basta "Fundo Municipal de Saúde" ou "Prefeitura Municipal" nos dois)
+    // ou se o objeto é bem parecido e os órgãos não se contradizem.
+    if (orgForte && (obj >= 0.3 || !orgConflito)) return 0.95;
+    if (obj >= 0.6 && !orgConflito) return 0.9;
     return 0.5; // mesmo número, mas nada mais bate: pode ser outro órgão
   }
-  if (obj >= 0.6 && org >= 0.3) return 0.6 + obj * 0.3;
+  if (obj >= 0.6 && org >= 0.3 && !orgConflito) return 0.6 + obj * 0.3;
   return Math.min(0.5, obj * 0.5 + org * 0.2);
 }
 const LIMITE = 0.75;
@@ -169,6 +193,31 @@ async function casarPendentes({ dias = 30, limite = 3000, log = () => {} } = {})
   return { conferidos: rows.length, casados };
 }
 
+/**
+ * Confere de novo os avisos já ligados a uma licitação com a regra atual de comparar(). Os ligados por engano
+ * (ex.: mesmo "2/2026" e "Fundo Municipal de Saúde" de outra cidade) voltam a ficar sem licitação e são
+ * procurados de novo na próxima coleta. A plataforma que o aviso tinha posto na licitação é desfeita.
+ */
+async function revisarCasamentos({ log = () => {} } = {}) {
+  const { rows } = await db.query(
+    `SELECT a.id, a.numero, a.processo, a.objeto, a.orgao_nome, a.unidade_nome, a.plataforma AS aviso_plataforma,
+            l.id AS lid, l.numero AS l_numero, l.processo AS l_processo, l.objeto AS l_objeto, l.orgao_nome AS l_orgao_nome,
+            l.unidade_nome AS l_unidade_nome, l.plataforma AS l_plataforma
+       FROM avisos_diario a JOIN licitacoes l ON l.id = a.licitacao_id`);
+  let desfeitos = 0;
+  for (const r of rows) {
+    const nota = comparar(r, { numero: r.l_numero, processo: r.l_processo, objeto: r.l_objeto, orgao_nome: r.l_orgao_nome, unidade_nome: r.l_unidade_nome });
+    if (nota >= LIMITE) continue;
+    desfeitos++;
+    await db.query('UPDATE avisos_diario SET licitacao_id = NULL, casado_em = NULL, tentativa_em = NULL WHERE id = $1', [r.id]);
+    if (r.aviso_plataforma && r.l_plataforma === r.aviso_plataforma) {
+      await db.query('UPDATE licitacoes SET plataforma = NULL WHERE id = $1', [r.lid]);
+    }
+  }
+  log(`[diarios] ${rows.length} aviso(s) ligados conferidos, ${desfeitos} ligação(ões) por engano desfeita(s)`);
+  return { conferidos: rows.length, desfeitos };
+}
+
 // ------------------------------------------------------------------------------------------------
 // Para o administrador: plataformas dos avisos sem edital nas fontes mapeadas
 // ------------------------------------------------------------------------------------------------
@@ -230,6 +279,8 @@ const DUPLICATAS_SQL = `
 // Dados calculados pelo sistema: se a licitação da fonte já tem o seu, o da duplicata pode ir embora.
 const DERIVADAS = new Set(['aderencias', 'notificacoes', 'analises', 'pareceres_ia', 'licitacao_arquivos', 'avisos_diario']);
 
+const NAO_MOVER = new Set(['aderencias', 'pareceres_ia']);
+
 async function duplicatas() {
   const { rows } = await db.query(DUPLICATAS_SQL, [await slugsAuxiliares()]);
   return rows;
@@ -279,6 +330,10 @@ async function removerDuplicatas({ log = () => {} } = {}) {
   for (const d of lista) {
     const ok = await db.tx(async (c) => {
       for (const r of refs) {
+        // Nota de aderência e parecer da IA foram calculados com o texto da duplicata: não valem para a
+        // licitação da fonte (que tem o seu próprio cálculo). Antes eram passados para ela, e um edital de
+        // veículo ou de saúde aparecia com a nota 5 de um aviso de TI ligado por engano.
+        if (NAO_MOVER.has(r.tabela)) { await c.query(`DELETE FROM ${r.tabela} WHERE ${r.coluna} = $1`, [d.id]); continue; }
         await c.query('SAVEPOINT mover');
         try {
           await c.query(`UPDATE ${r.tabela} SET ${r.coluna} = $2 WHERE ${r.coluna} = $1`, [d.id, d.fonte_id]);
@@ -306,4 +361,4 @@ async function removerDuplicatas({ log = () => {} } = {}) {
   return { removidas, mantidas };
 }
 
-module.exports = { remocao, iniciarRemocao, duplicatas, removerDuplicatas, TIPOS, ehDiario, guardar, comparar, numeroAno, palavras, procurar, casarPendentes, fonteDaPlataforma, naoLocalizados, daLicitacao };
+module.exports = { revisarCasamentos, remocao, iniciarRemocao, duplicatas, removerDuplicatas, TIPOS, ehDiario, guardar, comparar, numeroAno, palavras, procurar, casarPendentes, fonteDaPlataforma, naoLocalizados, daLicitacao };
