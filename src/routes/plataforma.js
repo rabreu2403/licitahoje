@@ -52,8 +52,15 @@ router.get('/plataforma/fontes', async (req, res, next) => {
     // O resultado do "Testar" aparece uma vez só: sai da sessão antes de responder (depois de render a sessão já foi gravada).
     const previa = req.session.previa || null;
     delete req.session.previa;
-    const remocao = require('../diarios').remocao;
-    res.render('fontes', { fontes, TIPOS, EXEMPLOS, editar: null, previa, problemas, porSlug, naoLocalizados, duplicatas, remocao });
+    // Resultado da remoção de duplicatas: aparece enquanto roda e uma única vez depois de concluída.
+    const d = require('../diarios');
+    const remocao = { ...d.remocao };
+    if (!remocao.rodando && remocao.fim) { if (d.remocao.visto) remocao.inicio = null; d.remocao.visto = true; }
+    // Sincronização em andamento: os avisos acima ainda são da coleta anterior de cada fonte.
+    const { rows: [rodando] } = await db.query(
+      "SELECT min(started_at) AS desde, (array_agg(fonte ORDER BY id DESC))[1] AS fonte FROM sync_runs WHERE status = 'running'");
+    const sincronizando = rodando && rodando.desde ? { desde: rodando.desde, fonte: (fontes.find((f) => f.slug === rodando.fonte) || {}).nome || rodando.fonte } : null;
+    res.render('fontes', { fontes, TIPOS, EXEMPLOS, editar: null, previa, problemas, porSlug, naoLocalizados, duplicatas, remocao, sincronizando });
   } catch (e) { next(e); }
 });
 
