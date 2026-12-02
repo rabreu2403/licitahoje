@@ -559,10 +559,11 @@ tr.inpi-acao td { background: #fdecea; }
 #ajustes .ass-cartao { margin: .45rem 0 0; }
 
 /* Aviso de fonte com problema (tela Plataforma > Fontes) */
-.fonte-problemas { border-left: 4px solid #d92d20; background: #fef3f2; }
-.fonte-problemas h2 { display: flex; align-items: center; gap: .5rem; }
+.grupo-fontes.fonte-problemas { border-left: 4px solid #d92d20; background: #fef3f2; }
+.fonte-problemas > summary strong { color: #b42318; }
 .fonte-problemas .badge { display: inline-block; min-width: 1.3em; padding: 0 .4em; border-radius: 999px; font-size: .8rem; text-align: center; }
-.fonte-problemas ul { margin: .4rem 0 0; padding-left: 1.1rem; }
+.fonte-problemas > ul { margin: 0; padding: 0 1rem .4rem 2.2rem; }
+.fonte-problemas ul ul { margin: .2rem 0 0; padding-left: 1.1rem; }
 .fonte-problemas li { margin-bottom: .7rem; }
 .atencao { color: var(--warn); font-weight: 600; }
 .fonte-problemas .perigo { font-weight: 600; }

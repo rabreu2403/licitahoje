@@ -6,8 +6,13 @@
 <p class="fonte-ok"><span class="tag warn">Sincronização em andamento</span> desde <%= dataHora(sincronizando.desde) %>, coletando agora: <strong><%= sincronizando.fonte %></strong>. Os avisos de cada fonte mudam quando a coleta dela terminar.</p>
 <% } %>
 <% if (problemas.length) { %>
-<section class="card fonte-problemas">
-  <h2><span class="badge alerta">!</span> <%= problemas.length === 1 ? 'Uma fonte está com problema' : problemas.length + ' fontes estão com problema' %></h2>
+<%# Recolhido como a pasta "Diários Oficiais": a linha fechada já diz quantas e quais fontes. %>
+<details class="grupo-fontes com-problema fonte-problemas">
+  <summary>
+    <span class="badge alerta">!</span>
+    <strong><%= problemas.length === 1 ? 'Uma fonte está com problema' : problemas.length + ' fontes estão com problema' %></strong>
+    <small class="muted"><%= resumo(problemas.map((p) => p.nome).join(', '), 140) %></small>
+  </summary>
   <ul>
   <% for (const p of problemas) { %>
     <li><strong><%= p.nome %></strong>: <span class="<%= p.nivel === 'erro' ? 'perigo' : 'atencao' %>"><%= p.titulo %></span><% if (p.desde) { %> <small class="muted">(desde <%= dataHora(p.desde) %>)</small><% } %>
@@ -22,7 +27,7 @@
       <% } %></li>
   <% } %>
   </ul>
-</section>
+</details>
 <% } else { %>
 <p class="fonte-ok"><span class="tag ok">Todas as fontes ativas estão coletando normalmente</span></p>
 <% } %>
