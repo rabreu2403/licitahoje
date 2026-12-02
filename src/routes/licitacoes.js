@@ -23,8 +23,11 @@ async function temPerfil(companyId) {
          OR EXISTS (SELECT 1 FROM companies WHERE id=$1 AND cardinality(palavras_chave) > 0) AS ok`, [companyId]);
   return r.ok;
 }
+// Fontes de licitação que o usuário vê (filtro "Fonte" e etiquetas do detalhe).
+// Diários Oficiais (tipos em diarios.TIPOS: dou, doe...) ficam de fora: são avisos de edital,
+// não viram licitação. Filtra pelo tipo, então diários novos já ficam de fora sozinhos.
 async function listaFontes() {
-  const { rows } = await db.query('SELECT slug, nome FROM fontes ORDER BY id');
+  const { rows } = await db.query('SELECT slug, nome FROM fontes WHERE NOT (tipo = ANY($1::text[])) ORDER BY id', [require('../diarios').TIPOS]);
   return rows;
 }
 
@@ -160,6 +163,7 @@ router.get('/licitacoes/:id', requireLogin, async (req, res, next) => {
     }
     notas.sort((a, b) => b.nota - a.nota || a.id - b.id);
     const nomes = Object.fromEntries((await listaFontes()).map((f) => [f.slug, f.nome]));
+    l.fontes = (l.fontes || []).filter((f) => nomes[f]); // sem etiqueta de Diário Oficial (aparecem à parte em l.diarios)
     const { rows: [org] } = await db.query('SELECT * FROM orgaos WHERE cnpj = $1', [l.orgao_cnpj || '']);
     const orgao = org ? { ...org, esfera: org.esfera || l.esfera } : null;
     // Sugere o CNPJ habilitado com a maior nota de aderência.
