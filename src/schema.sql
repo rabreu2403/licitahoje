@@ -873,3 +873,15 @@ CREATE TABLE IF NOT EXISTS base_dados_limpezas (
   backup         TEXT,
   erro           TEXT
 );
+
+-- Diários Oficiais das capitais pelo Querido Diário (texto já extraído do PDF; src/sources/municipios/querido-diario.js).
+INSERT INTO fontes (slug, nome, tipo, config, site, ativo) VALUES
+  ('doc-boa-vista', 'Diário Oficial de Boa Vista (RR)', 'doe', '{"diario": "RR-BOA-VISTA"}', 'https://queridodiario.ok.org.br/pesquisa?territory_id=1400100', true),
+  ('doc-palmas', 'Diário Oficial de Palmas (TO)', 'doe', '{"diario": "TO-PALMAS"}', 'https://queridodiario.ok.org.br/pesquisa?territory_id=1721000', true),
+  ('doc-maceio', 'Diário Oficial de Maceió (AL)', 'doe', '{"diario": "AL-MACEIO"}', 'https://queridodiario.ok.org.br/pesquisa?territory_id=2704302', true),
+  ('doc-rio-de-janeiro', 'Diário Oficial do Rio de Janeiro (capital)', 'doe', '{"diario": "RJ-RIO-DE-JANEIRO"}', 'https://queridodiario.ok.org.br/pesquisa?territory_id=3304557', true),
+  ('doc-curitiba', 'Diário Oficial de Curitiba (PR)', 'doe', '{"diario": "PR-CURITIBA"}', 'https://queridodiario.ok.org.br/pesquisa?territory_id=4106902', true),
+  ('doc-florianopolis', 'Diário Oficial de Florianópolis (SC)', 'doe', '{"diario": "SC-FLORIANOPOLIS"}', 'https://queridodiario.ok.org.br/pesquisa?territory_id=4205407', true),
+  ('doc-campo-grande', 'Diário Oficial de Campo Grande (MS)', 'doe', '{"diario": "MS-CAMPO-GRANDE"}', 'https://queridodiario.ok.org.br/pesquisa?territory_id=5002704', true),
+  ('doc-goiania', 'Diário Oficial de Goiânia (GO)', 'doe', '{"diario": "GO-GOIANIA"}', 'https://queridodiario.ok.org.br/pesquisa?territory_id=5208707', true)
+ON CONFLICT (slug) DO NOTHING;
