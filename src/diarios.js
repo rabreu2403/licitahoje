@@ -299,7 +299,7 @@ const remocao = { rodando: false, total: 0, feitas: 0, removidas: 0, mantidas: 0
 /** Faz o backup e inicia a remoção em segundo plano. Devolve false se já está rodando. */
 function iniciarRemocao({ log = console.log } = {}) {
   if (remocao.rodando) return false;
-  Object.assign(remocao, { rodando: true, total: 0, feitas: 0, removidas: 0, mantidas: 0, inicio: new Date(), fim: null, erro: null, backup: null });
+  Object.assign(remocao, { rodando: true, total: 0, feitas: 0, removidas: 0, mantidas: 0, inicio: new Date(), fim: null, erro: null, backup: null, visto: false });
   setImmediate(async () => {
     try {
       const b = require('./backup').fazer({ motivo: 'antes-remover-duplicatas-diario' });

@@ -2,6 +2,9 @@
 <h1>Plataforma</h1>
 <%- include('partials/plataforma-nav') %>
 <p class="muted">Fontes de onde o robô coleta licitações. Valem para todas as empresas.</p>
+<% if (sincronizando) { %>
+<p class="fonte-ok"><span class="tag warn">Sincronização em andamento</span> desde <%= dataHora(sincronizando.desde) %>, agora em <strong><%= sincronizando.fonte %></strong>. Os avisos de cada fonte mudam quando a coleta dela terminar.</p>
+<% } %>
 <% if (problemas.length) { %>
 <section class="card fonte-problemas">
   <h2><span class="badge alerta">!</span> <%= problemas.length === 1 ? 'Uma fonte está com problema' : problemas.length + ' fontes estão com problema' %></h2>
