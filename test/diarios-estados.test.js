@@ -143,3 +143,14 @@ test('MG: tira o PDF de dentro do .p7s (conteúdo em pedaços) e lê o Diário d
     assert.ok(!urls.some((u) => u.includes('331404')));
   } finally { volta(); }
 });
+
+test('RJ: lê a lista de cadernos e monta a chave do PDF como o visualizador do IOERJ', () => {
+  const rj = doe.ESTADOS.RJ;
+  const s = 'VFRCUmVrMXJUa1ZTUkVGMFRrUkZOVTFUTURCT2Vra3hURlJyZUUxRVdYUk5la0pHVDBSUk0wNVVSa0pSVkdSRlRWUmpOVTVxU1hsT2Vsa3lUWGM5UFE9PQ==';
+  const html = `<a href="mostra_edicao.php?session=${s}">Parte I (Poder Executivo)</a><a href="mostra_edicao.php?session=abc">Parte II (Poder Legislativo)</a>`;
+  const c = rj.cadernos(html);
+  assert.deepStrictEqual(c.map((x) => x.nome), ['Parte I (Poder Executivo)', 'Parte II (Poder Legislativo)']);
+  const guid = rj.guidDaSessao(c[0].session);
+  assert.strictEqual(guid, '3D32CDD0-4191-4725-9106-30E84751AA7D');
+  assert.strictEqual(rj.chaveDoPdf(guid), '3D32CDD0-419P1-4725-9106-30E84751AA7D');
+});

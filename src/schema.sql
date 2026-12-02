@@ -939,3 +939,8 @@ ON CONFLICT (slug) DO NOTHING;
 INSERT INTO fontes (slug, nome, tipo, config, site, ativo) VALUES
   ('doe-mg', 'Diário Oficial de Minas Gerais', 'doe', '{"uf": "MG"}', 'https://www.jornalminasgerais.mg.gov.br', true)
 ON CONFLICT (slug) DO NOTHING;
+
+-- Diário Oficial do Estado do Rio de Janeiro (IOERJ, Parte I - Poder Executivo).
+INSERT INTO fontes (slug, nome, tipo, config, site, ativo) VALUES
+  ('doe-rj', 'Diário Oficial do Estado do Rio de Janeiro', 'doe', '{"uf": "RJ"}', 'https://www.ioerj.com.br', true)
+ON CONFLICT (slug) DO NOTHING;
