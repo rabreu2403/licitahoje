@@ -51,6 +51,20 @@ test('tela Plataforma > Fontes renderiza (com plataforma não mapeada e pedido d
     assert.match(html, /Solicitar mapeamento/);
     assert.match(html, /Falha no Mapeamento via AI/);
     assert.match(html, /Exige login\./);
+
+    // Remoção das duplicatas em andamento: círculo girando + andamento em JSON (atualizado a cada 1 s na tela).
+    const remocao = require('../src/diarios').remocao;
+    const antes = { ...remocao };
+    Object.assign(remocao, { rodando: true, total: 26, feitas: 3, removidas: 2, mantidas: 1, inicio: new Date(), fim: null, erro: null });
+    try {
+      const t = await (await fetch(`http://127.0.0.1:${port}/plataforma/fontes`)).text();
+      assert.match(t, /class="girando"/);
+      assert.match(t, /3 de 26 conferidas · 2 removida\(s\)/);
+      assert.match(t, /remocao-andamento\.js/);
+      assert.doesNotMatch(t, /Recarregue a página/);
+      const j = await (await fetch(`http://127.0.0.1:${port}/plataforma/diarios/remocao.json`)).json();
+      assert.deepStrictEqual(j, { rodando: true, total: 26, feitas: 3, removidas: 2, mantidas: 1, erro: null });
+    } finally { Object.assign(remocao, antes); }
   } finally {
     servidor.close();
     await db.query("DELETE FROM avisos_diario WHERE chave IN ('tela-fontes-1', 'tela-fontes-2')");
