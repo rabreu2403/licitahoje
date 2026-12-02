@@ -14,12 +14,17 @@ const COLS = [
   'codigo_ibge', 'valor_estimado', 'data_publicacao', 'data_abertura', 'data_encerramento', 'link', 'link_origem', 'plataforma', 'raw',
 ];
 
+// O raw que vem da busca do portal do PNCP (caminho alternativo, src/sources/pncp.js) é somado ao que a API de
+// consulta já gravou, para não perder campos que só ela traz (processo, amparo legal...).
+const RAW_SET = `raw = CASE WHEN EXCLUDED.raw ? '_origem' AND jsonb_typeof(licitacoes.raw) = 'object'
+                    THEN licitacoes.raw || EXCLUDED.raw ELSE COALESCE(EXCLUDED.raw, licitacoes.raw) END`;
+
 const UPSERT_SQL = `
   INSERT INTO licitacoes (chave, fontes, ${COLS.join(', ')})
   VALUES ($1, $2::text[], ${COLS.map((_, i) => `$${i + 3}`).join(', ')})
   ON CONFLICT (chave) DO UPDATE SET
     fontes = ARRAY(SELECT DISTINCT unnest(licitacoes.fontes || EXCLUDED.fontes)),
-    ${COLS.map((c) => `${c} = COALESCE(EXCLUDED.${c}, licitacoes.${c})`).join(',\n    ')},
+    ${COLS.map((c) => (c === 'raw' ? RAW_SET : `${c} = COALESCE(EXCLUDED.${c}, licitacoes.${c})`)).join(',\n    ')},
     updated_at = now()
   RETURNING (xmax = 0) AS inserted`;
 
@@ -75,6 +80,7 @@ async function coletarFonte(fonte, { tag, log }) {
     const { rows: [run] } = await db.query('INSERT INTO sync_runs (fonte) VALUES ($1) RETURNING id', [fonte.slug]);
     let recebidos = 0;
     let novos = 0;
+    const info = {}; // o conector pode contar o caminho usado (ex.: PNCP pela API de consulta ou pela busca do portal)
     // Guarda as falhas parciais que o conector registra no log (ex.: um arquivo do dia que não baixou),
     // para a tela Fontes e o aviso de fonte com problema (src/saude-fontes.js).
     const falhas = [];
@@ -84,7 +90,7 @@ async function coletarFonte(fonte, { tag, log }) {
     log(`[sync] ${fonte.nome}: iniciando`);
     let it = null;
     try {
-      it = conector.fetchAll({ fonte, daysBack: config.sync.daysBack, maxPages: config.sync.maxPages, log: logFonte })[Symbol.asyncIterator]();
+      it = conector.fetchAll({ fonte, daysBack: config.sync.daysBack, maxPages: config.sync.maxPages, log: logFonte, info })[Symbol.asyncIterator]();
       for (;;) {
         let timer;
         const limite = new Promise((r) => { timer = setTimeout(() => r(ESGOTOU), Math.max(0, fim - Date.now())); });
@@ -99,14 +105,14 @@ async function coletarFonte(fonte, { tag, log }) {
         // Diário Oficial: o aviso não vira licitação própria (duplicaria o edital da fonte original, que tem os
         // documentos); fica em avisos_diario para localizar o edital e apontar plataformas não mapeadas.
         novos += diarios.ehDiario(fonte) ? await diarios.guardar(itens, fonte.slug) : await upsertBatch(itens);
-        await db.query('UPDATE sync_runs SET recebidos=$2, novos=$3 WHERE id=$1', [run.id, recebidos, novos]);
+        await db.query('UPDATE sync_runs SET recebidos=$2, novos=$3, caminho=$4 WHERE id=$1', [run.id, recebidos, novos, info.caminho || null]);
       }
-      await db.query("UPDATE sync_runs SET status='ok', finished_at=now(), recebidos=$2, novos=$3, mensagem=$4 WHERE id=$1",
-        [run.id, recebidos, novos, falhas.length ? falhas.slice(0, 5).join(' | ').slice(0, 1000) : null]);
+      await db.query("UPDATE sync_runs SET status='ok', finished_at=now(), recebidos=$2, novos=$3, mensagem=$4, caminho=$5 WHERE id=$1",
+        [run.id, recebidos, novos, falhas.length ? falhas.slice(0, 5).join(' | ').slice(0, 1000) : null, info.caminho || null]);
       log(`[sync] ${fonte.nome}: ${recebidos} recebidos, ${novos} novos`);
     } catch (e) {
-      await db.query("UPDATE sync_runs SET status='erro', finished_at=now(), recebidos=$2, novos=$3, mensagem=$4 WHERE id=$1",
-        [run.id, recebidos, novos, String(e.message || e).slice(0, 1000)]);
+      await db.query("UPDATE sync_runs SET status='erro', finished_at=now(), recebidos=$2, novos=$3, mensagem=$4, caminho=$5 WHERE id=$1",
+        [run.id, recebidos, novos, String(e.message || e).slice(0, 1000), info.caminho || null]);
       log(`[sync] ${fonte.nome}: ERRO ${e.message}`);
     }
     saude.limpar();

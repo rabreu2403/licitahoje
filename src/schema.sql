@@ -105,6 +105,8 @@ CREATE TABLE IF NOT EXISTS sync_runs (
 );
 -- Usado pelo aviso de fonte com problema (src/saude-fontes.js), que lê as últimas coletas de cada fonte.
 CREATE INDEX IF NOT EXISTS sync_runs_fonte_idx ON sync_runs (fonte, id DESC);
+-- Caminho usado na coleta, quando a fonte tem mais de um (PNCP: API de consulta ou busca do portal).
+ALTER TABLE sync_runs ADD COLUMN IF NOT EXISTS caminho TEXT;
 
 -- Sessões (connect-pg-simple)
 CREATE TABLE IF NOT EXISTS "session" (

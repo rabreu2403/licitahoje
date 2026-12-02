@@ -16,7 +16,7 @@
   <% for (const r of runs) { %>
     <tr><td><%= r.fonte %></td><td><%= dataHora(r.started_at) %></td><td><%= dataHora(r.finished_at) %></td>
       <td class="<%= r.status === 'ok' ? 'ok' : (r.status === 'running' ? '' : 'perigo') %>"><%= r.status %></td>
-      <td><%= r.recebidos %></td><td><%= r.novos %></td><td><small><%= resumo(r.mensagem, 160) %></small></td></tr>
+      <td><%= r.recebidos %></td><td><%= r.novos %></td><td><small><% if (r.caminho) { %>via <%= r.caminho %><br><% } %><%= resumo(r.mensagem, 160) %></small></td></tr>
   <% } %>
   </tbody>
 </table>
