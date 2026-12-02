@@ -428,16 +428,20 @@ function calcularBase(edital, perfil) {
 // Cálculo em lote no banco
 // ----------------------------------------------------------------------------------------------
 // Grava a nota de um edital × CNPJ (nota 1 sem "a verificar" = sem registro). Retorna true se gravou.
+// Edital marcado como "sem relevância" para o CNPJ nunca ganha nota gravada, mesmo que o cálculo tenha
+// usado um perfil carregado antes da marcação (recálculo longo em andamento): a conferência é feita aqui,
+// na hora de gravar, direto na tabela irrelevantes.
 async function gravar(c, licitacaoId, cnpjId, companyId, { nota, termos, motivo, especiais, verificar, catalogo = [] }) {
   if (nota >= 2 || verificar) {
-    await c.query(
+    const { rowCount } = await c.query(
       `INSERT INTO aderencias (licitacao_id, cnpj_id, company_id, nota, termos, motivo, especiais, verificar, catalogo)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+       SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9
+        WHERE NOT EXISTS (SELECT 1 FROM irrelevantes i WHERE i.cnpj_id = $2 AND i.licitacao_id = $1)
        ON CONFLICT (licitacao_id, cnpj_id) DO UPDATE SET nota = EXCLUDED.nota, termos = EXCLUDED.termos,
          motivo = EXCLUDED.motivo, especiais = EXCLUDED.especiais, verificar = EXCLUDED.verificar,
          catalogo = EXCLUDED.catalogo, calculado_em = now()`,
       [licitacaoId, cnpjId, companyId, nota, termos, motivo, especiais, verificar, catalogo || []]);
-    return true;
+    if (rowCount) return true;
   }
   await c.query('DELETE FROM aderencias WHERE licitacao_id = $1 AND cnpj_id = $2', [licitacaoId, cnpjId]);
   return false;
@@ -523,7 +527,7 @@ async function marcarGenericas(perfis) {
 }
 
 // Mude este número sempre que a regra de cálculo da nota mudar: todas as notas são recalculadas.
-const VERSAO_REGRA = 5;
+const VERSAO_REGRA = 6; // 6: edital marcado "sem relevância" nunca fica com nota gravada
 
 // Assinatura de tudo que entra na nota de um CNPJ (perfil, palavras genéricas da base, versão da regra).
 // Se mudar, as notas antigas deixam de valer e o CNPJ é recalculado do zero. Antes só os editais novos
@@ -621,15 +625,20 @@ async function explicar(companyId, licitacaoId) {
  * Recalcula na hora a nota do edital para cada CNPJ da empresa e corrige a nota gravada quando ela
  * está diferente (nota antiga, ou edital que ficou fora do cálculo em lote). Assim a nota e o
  * "por que esta nota" da tela sempre vêm do mesmo cálculo. CNPJs com o edital marcado como
- * "sem relevância" (ignorarCnpjs) mantêm a nota gravada.
+ * "sem relevância" (ignorarCnpjs) ficam sem nota gravada (nota 1).
  * Retorna o Map de explicar().
  */
 async function sincronizar(companyId, licitacaoId, atuais = [], ignorarCnpjs = new Set()) {
   const ex = await explicar(companyId, licitacaoId);
   const porId = new Map(atuais.map((a) => [a.id, a]));
   for (const [cnpjId, r] of ex) {
-    if (ignorarCnpjs.has(cnpjId)) continue;
     const a = porId.get(cnpjId);
+    if (ignorarCnpjs.has(cnpjId)) {
+      // Marcado como "sem relevância": apaga nota antiga que tenha sobrado (ex.: gravada por um recálculo
+      // que começou antes da marcação), para o edital sair das listas também.
+      if (a && (Number(a.nota) > 1 || a.motivo)) await db.query('DELETE FROM aderencias WHERE licitacao_id = $1 AND cnpj_id = $2', [licitacaoId, cnpjId]);
+      continue;
+    }
     const gravada = a ? { nota: Number(a.nota) || 1, motivo: a.motivo || null } : null;
     const nova = (r.nota >= 2 || r.verificar) ? { nota: r.nota, motivo: r.motivo } : null;
     const igual = (!gravada || (gravada.nota === 1 && !gravada.motivo)) ? !nova
@@ -640,4 +649,4 @@ async function sincronizar(companyId, licitacaoId, atuais = [], ignorarCnpjs = n
   return ex;
 }
 
-module.exports = { casosNoObjeto, catalogoNoObjeto, assinatura, VERSAO_REGRA, sincronizar, semLinks, radicaisDelimitados, formas, contem, explicar, calcularNota, parseCombinacoes, combinacoesNoTexto, pontuar, tokens, radicais, raiz, prefixQuery, generica, semelhanca, carregarPerfis, marcarGenericas, GENERICAS };
+module.exports = { gravar, casosNoObjeto, catalogoNoObjeto, assinatura, VERSAO_REGRA, sincronizar, semLinks, radicaisDelimitados, formas, contem, explicar, calcularNota, parseCombinacoes, combinacoesNoTexto, pontuar, tokens, radicais, raiz, prefixQuery, generica, semelhanca, carregarPerfis, marcarGenericas, GENERICAS };
