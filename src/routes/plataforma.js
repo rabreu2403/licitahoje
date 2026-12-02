@@ -63,6 +63,10 @@ router.get('/plataforma/fontes', async (req, res, next) => {
       "SELECT min(started_at) AS desde, array_agg(DISTINCT fonte) AS fontes FROM sync_runs WHERE status = 'running'");
     const nome = (slug) => (fontes.find((f) => f.slug === slug) || {}).nome || slug;
     const sincronizando = rodando && rodando.desde ? { desde: rodando.desde, fonte: rodando.fontes.map(nome).join(', ') } : null;
+    // Pedidos de mapeamento via IA das plataformas "não mapeadas".
+    const mapeamento = require('../mapeamento-ia');
+    const mapeamentos = await mapeamento.porPlataforma();
+    const iaLigada = mapeamento.configurado();
     res.render('fontes', { fontes, TIPOS, EXEMPLOS, editar: null, previa, problemas, porSlug, naoLocalizados, duplicatas, remocao, sincronizando, mapeamentos, iaLigada, semAcento: require('../sources/text').sem });
   } catch (e) { next(e); }
 });
