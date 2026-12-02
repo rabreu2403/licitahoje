@@ -164,7 +164,7 @@ const limpar = () => { cache = null; };
 /** Middleware: conta as fontes com problema para o aviso no menu (só administradores da plataforma). */
 async function contador(req, res, next) {
   res.locals.fontesProblema = 0;
-  if (!req.user || !req.user.is_platform_admin || req.method !== 'GET') return next();
+  if (!req.user || !req.user.is_platform_admin || !require('./middleware').ehPagina(req)) return next();
   try {
     const lista = await problemas();
     res.locals.fontesProblema = lista.length;

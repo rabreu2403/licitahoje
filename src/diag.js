@@ -255,6 +255,7 @@ router.get('/diag', (req, res) => {
     papel_somente_leitura: papelPronto ? 'pronto' : `indisponível: ${papelErro}`,
     limites: { tempo_maximo_ms: TEMPO_MAXIMO_MS, linhas_padrao: LIMITE_PADRAO, linhas_maximo: LIMITE_MAXIMO, caracteres_por_valor: TEXTO_MAXIMO },
     rotas: {
+      'GET /diag/processo': 'desempenho do servidor: atraso (servidor ocupado), memória, conexões do banco e páginas lentas',
       'GET /diag/tabelas': 'tabelas, linhas estimadas e colunas (visivel=false: escondida)',
       'GET /diag/fontes': 'fontes e as últimas coletas de cada uma',
       'GET /diag/licitacao/:id': 'licitação, notas de aderência por CNPJ, avisos de diário ligados e arquivos',
@@ -263,6 +264,12 @@ router.get('/diag', (req, res) => {
       'GET /diag/sql?q=SELECT...': 'o mesmo, pela URL (para consultas curtas)',
     },
   });
+});
+
+router.get('/diag/processo', (req, res) => {
+  const t0 = Date.now();
+  registrar(req, `${req.method} /diag/processo`, null, null, Date.now() - t0, null);
+  res.json(require('./desempenho').situacao());
 });
 
 router.get('/diag/tabelas', relatorio('tabelas', () => ({

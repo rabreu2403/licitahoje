@@ -209,7 +209,7 @@ async function pendentes() {
 // Middleware: alerta no item "Plataforma" do menu para o administrador da plataforma.
 async function contador(req, res, next) {
   res.locals.inpiPendentes = 0;
-  if (!req.user || !req.user.is_platform_admin || req.method !== 'GET') return next();
+  if (!req.user || !req.user.is_platform_admin || !require('./middleware').ehPagina(req)) return next();
   try {
     const p = await pendentes();
     res.locals.inpiPendentes = p.n;

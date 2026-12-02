@@ -6,7 +6,7 @@ const ejs = require('ejs');
 const db = require('../db');
 const assistente = require('../assistente');
 const { decidir } = require('../assistente/aplicar');
-const { requireLogin, flash } = require('../middleware');
+const { requireLogin, flash, ehPagina } = require('../middleware');
 
 const router = express.Router();
 router.use('/empresa/assistente', requireLogin);
@@ -17,7 +17,7 @@ const viaFetch = (req) => req.get('x-requested-with') === 'fetch';
 async function contador(req, res, next) {
   res.locals.assistenteLigado = assistente.configurado();
   res.locals.sugestoesPendentes = 0;
-  if (!req.user || req.method !== 'GET') return next();
+  if (!req.user || !ehPagina(req)) return next();
   try {
     const { rows: [r] } = await db.query("SELECT count(*)::int AS n FROM perfil_sugestoes WHERE company_id = $1 AND status = 'pendente'", [req.user.company_id]);
     res.locals.sugestoesPendentes = r.n;
