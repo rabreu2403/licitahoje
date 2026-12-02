@@ -971,3 +971,16 @@ INSERT INTO fontes (slug, nome, tipo, config, site, ativo) VALUES
   ('doe-ro', 'Diário Oficial do Estado de Rondônia', 'doe', '{"uf": "RO"}', 'https://diof.ro.gov.br', true),
   ('doe-rr', 'Diário Oficial do Estado de Roraima', 'doe', '{"uf": "RR"}', 'https://www.imprensaoficial.rr.gov.br', true)
 ON CONFLICT (slug) DO NOTHING;
+
+-- Diário Oficial do AP (IONews) e diários das capitais por fonte direta (lote 9).
+INSERT INTO fontes (slug, nome, tipo, config, site, ativo) VALUES
+  ('doe-ap', 'Diário Oficial do Estado do Amapá', 'doe', '{"uf": "AP"}', 'https://diofe.portal.ap.gov.br', true),
+  ('doc-belo-horizonte', 'Diário Oficial do Município de Belo Horizonte', 'doe', '{"diario": "MG-BELO-HORIZONTE"}', 'https://dom-web.pbh.gov.br', true),
+  ('doc-salvador', 'Diário Oficial do Município de Salvador', 'doe', '{"diario": "BA-SALVADOR"}', 'https://dom.salvador.ba.gov.br', true),
+  ('doc-porto-alegre', 'Diário Oficial de Porto Alegre', 'doe', '{"diario": "RS-PORTO-ALEGRE"}', 'https://dopa.portoalegre.rs.gov.br', true),
+  ('doc-fortaleza', 'Diário Oficial do Município de Fortaleza', 'doe', '{"diario": "CE-FORTALEZA"}', 'https://diariooficial.fortaleza.ce.gov.br', true),
+  ('doc-recife', 'Diário Oficial do Recife', 'doe', '{"diario": "PE-RECIFE"}', 'https://diariooficial.recife.pe.gov.br', true),
+  ('doc-manaus', 'Diário Oficial do Município de Manaus', 'doe', '{"diario": "AM-MANAUS"}', 'https://dom.manaus.am.gov.br', true),
+  ('doc-cuiaba', 'Gazeta Municipal de Cuiabá', 'doe', '{"diario": "MT-CUIABA"}', 'https://gazetamunicipal.cuiaba.mt.gov.br', true),
+  ('doc-joao-pessoa', 'Diário Oficial de João Pessoa', 'doe', '{"diario": "PB-JOAO-PESSOA"}', 'https://www.joaopessoa.pb.gov.br/doe-jp/', true)
+ON CONFLICT (slug) DO NOTHING;

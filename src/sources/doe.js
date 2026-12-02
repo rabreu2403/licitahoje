@@ -39,6 +39,15 @@ const ESTADOS = {
   TO: require('./estados/to'),
   RO: require('./estados/ro'),
   RR: require('./estados/rr'),
+  AP: require('./estados/ap'),
+  'MG-BELO-HORIZONTE': require('./municipios/belo-horizonte'),
+  'BA-SALVADOR': require('./municipios/salvador'),
+  'RS-PORTO-ALEGRE': require('./municipios/porto-alegre'),
+  'CE-FORTALEZA': require('./municipios/fortaleza'),
+  'PE-RECIFE': require('./municipios/recife'),
+  'AM-MANAUS': require('./municipios/manaus'),
+  'MT-CUIABA': require('./municipios/cuiaba'),
+  'PB-JOAO-PESSOA': require('./municipios/joao-pessoa'),
   'SP-SAO-PAULO': require('./municipios/sao-paulo'), // Diário Oficial da Cidade de São Paulo
   ...require('./municipios/querido-diario').ADAPTADORES, // capitais pelo Querido Diário (RJ-RIO-DE-JANEIRO, PR-CURITIBA...)
 };
