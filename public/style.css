@@ -571,6 +571,7 @@ tr.inpi-acao td { background: #fdecea; }
 .grupo-fontes .badge { display: inline-block; min-width: 1.3em; padding: 0 .4em; border-radius: 999px; font-size: .8rem; font-weight: 700; text-align: center; }
 .grupo-fontes.com-problema { border-color: #f5b5ae; }
 .grupo-fontes .tabela { margin: 0; border-radius: 0 0 14px 14px; }
+.fora-fontes-corpo > p { margin: 0; padding: 0 1rem .8rem; }
 
 /* Mapeamento de fontes via IA (Plataforma > Fontes) */
 .tag.info { background: #e3eef9; color: #1d4f7a; }
