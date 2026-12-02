@@ -38,7 +38,7 @@ function criarDiarioPdf({ uf, nome, site, esfera = 'Estadual', municipio = null,
           const buf = ed.baixar ? await ed.baixar() : (await http.getBuffer(ed.url, { timeoutMs: 5 * 60 * 1000, maxBytes })).buf;
           texto = await textoDoPdf(buf);
         } catch (e) {
-          if (e.semEdicao) { log(`  ${dataBr(dia)}: sem edição`); continue; }
+          if (e.semEdicao) { log(`  ${dataBr(dia)} (${rotulo}): sem edição`); continue; }
           falhas++;
           log(`  ${dataBr(dia)} (${rotulo}): falhou (${e.message})`);
           continue;
@@ -71,24 +71,24 @@ function criarDiarioPdf({ uf, nome, site, esfera = 'Estadual', municipio = null,
   };
 }
 
-// Diário cujo PDF do dia fica num endereço previsível; 404 (ou outro status em cfg.semEdicaoStatus) = sem edição.
+// Diário cujo PDF do dia fica num endereço previsível; 404 = sem edição.
+// url(dia, cfg) pode devolver um endereço ou uma lista ({ url, rotulo } ou texto), ex.: edição normal + extra.
 function criarPdfFixo({ url, rotulo = 'edição', ...resto }) {
   return criarDiarioPdf({
     ...resto,
     async edicoes(dia, { cfg }) {
-      const u = url(dia, cfg);
-      return [{
-        url: u,
-        rotulo,
+      const lista = [].concat(url(dia, cfg)).map((x) => (typeof x === 'string' ? { url: x, rotulo } : x));
+      return lista.map((ed) => ({
+        ...ed,
         async baixar() {
           try {
-            return (await http.getBuffer(u, { timeoutMs: 5 * 60 * 1000, maxBytes: 150 * 1024 * 1024 })).buf;
+            return (await http.getBuffer(ed.url, { timeoutMs: 5 * 60 * 1000, maxBytes: 150 * 1024 * 1024 })).buf;
           } catch (e) {
             if (/^HTTP 404\b/.test(e.message)) { const s = new Error('sem edição'); s.semEdicao = true; throw s; }
             throw e;
           }
         },
-      }];
+      }));
     },
   });
 }

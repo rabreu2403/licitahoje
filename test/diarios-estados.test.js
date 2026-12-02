@@ -194,3 +194,20 @@ test('CE: pega o nonce da página e baixa cada caderno do dia pelo proxy', async
     assert.match(pdfs[1], /journal_number=2/);
   } finally { volta(); }
 });
+
+test('PB: acha o PDF do dia pelo nome do arquivo', () => {
+  const html = '<a href="https://auniao.pb.gov.br/servicos/doe/2026/dezembro/diario-oficial-02-12-2026-wk0nu6u6m1a-portal.pdf">x</a>'
+    + '<a href="https://auniao.pb.gov.br/servicos/doe/2026/dezembro/diario-oficial-01-12-2026-b68bd9mh3o88-portal.pdf">y</a>';
+  assert.deepStrictEqual(doe.ESTADOS.PB.linksDoDia(html, new Date(2026, 11, 1)), ['https://auniao.pb.gov.br/servicos/doe/2026/dezembro/diario-oficial-01-12-2026-b68bd9mh3o88-portal.pdf']);
+});
+
+test('RN: edição normal e extra; a extra que não existe (404) não é falha', async () => {
+  const urls = [];
+  const volta = trocar({ getBuffer: async (u) => { urls.push(u); if (u.endsWith('E.pdf')) throw new Error('HTTP 404'); return { buf: PDF }; } });
+  try {
+    const logs = [];
+    for await (const l of doe.ESTADOS.RN.publicacoes({ de: new Date(2026, 11, 1), ate: new Date(2026, 11, 1), log: (m) => logs.push(m) })) assert.ok(l.length);
+    assert.deepStrictEqual(urls, ['https://webdisk.diariooficial.rn.gov.br/Jornal/12026-12-01.pdf', 'https://webdisk.diariooficial.rn.gov.br/Jornal/12026-12-01E.pdf']);
+    assert.ok(!logs.some((m) => /falhou/.test(m)));
+  } finally { volta(); }
+});
