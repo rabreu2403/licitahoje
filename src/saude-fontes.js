@@ -14,7 +14,7 @@ const config = require('./config');
 const db = { query: (...a) => require('./db').query(...a) };
 
 const HORA = 3600 * 1000;
-const HORAS_SEM_ITENS = { pncp: 24, comprasgov: 24, dou: 72, doe: 72, web: 72, api: 72 };
+const HORAS_SEM_ITENS = { pncp: 24, comprasgov: 24, dou: 72, doe: 72, web: 72, api: 72, licitar: 72 };
 const HORAS_TRAVADA = 3;
 
 const fmt = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' });

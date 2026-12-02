@@ -12,6 +12,8 @@ const PLATAFORMAS = [
   { nome: 'e-Negócios Cidade de SP', re: /e-?negocioscidadesp|e-?negocios cidade/ },
   { nome: 'BLL Compras', re: /bll\.org\.br|bllcompras|bll compras|bolsa de licitacoes e leiloes|\bbll\b/ },
   { nome: 'Licitações-e (Banco do Brasil)', re: /licitacoes-e|licitacoes e do banco do brasil/ },
+  // Portal próprio da Cemig (Licitar Digital com a marca da Cemig): antes de 'Licitar Digital', que é mais genérica.
+  { nome: 'Portal de Compras da Cemig', re: /compras\.cemig\.com\.br|portal de compras (da |- )?cemig/ },
   { nome: 'Licitar Digital', re: /licitardigital|licitar digital/ },
   { nome: 'BNC', re: /bnc\.org\.br|bolsa nacional de compras/ },
   { nome: 'Portal de Compras Públicas', re: /portaldecompraspublicas|portal de compras publicas/ },

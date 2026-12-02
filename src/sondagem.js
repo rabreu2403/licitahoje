@@ -70,6 +70,8 @@ function alvos(fonte, hoje = new Date()) {
         metodo: String(cfg.metodo || 'GET').toUpperCase(), corpo: cfg.corpo ? preencher(cfg.corpo, vars) : undefined, cabecalhos: cfg.cabecalhos,
       }];
     }
+    case 'licitar':
+      return require('./sources/licitar').alvoSondagem(fonte);
     case 'web':
       return cfg.url ? [{ componente: 'site', nome: 'Página', url: cfg.url, site: true, livre: true }] : site;
     default:

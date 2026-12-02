@@ -1,0 +1,97 @@
+'use strict';
+// Portal de compras próprio feito na Licitar Digital (src/sources/licitar.js): primeiro caso, a Cemig.
+const test = require('node:test');
+const assert = require('node:assert');
+const licitar = require('../src/sources/licitar');
+const { localizar } = require('../src/fontes-documentos');
+const sondagem = require('../src/sondagem');
+const plataformas = require('../src/plataformas');
+const { CONECTORES, TIPOS } = require('../src/sources');
+
+// Item real da busca do portal da Cemig (dez/2026), com campos irrelevantes cortados.
+const ITEM = {
+  id: 22131, auctionType: 'E', auctionNumber: '500-H22131', accreditationNumber: '500-H22131', auctionFinished: 0,
+  startDateTimeDispute: '2026-12-18T12:30:00.000Z', methodDispute: 1, auctionFile: '22131_42c5ce6c-1b51-4fd1-8bdf-3cc25cabe29e.zip',
+  simpleDescription: 'Aquisição de firewall e serviços para projeto COI', auctionStartDate: '2026-12-02T11:00:00.000Z', auctionEndDate: null,
+  biddingStageId: 8, dateTimeInsert: '2026-11-30T14:28:31.000Z', legalSupportId: 1000, typeCancel: null, auctionCanceled: 0,
+  organizationUnitName: 'Cemig Distribuição S/A', organizationName: 'Cia Energética de Minas Gerais', platform: 'cemig',
+};
+// Endereço IP público de teste (sem DNS no teste).
+const FONTE = {
+  slug: 'cemig', nome: 'Portal de Compras da Cemig', tipo: 'licitar',
+  config: {
+    api: 'https://203.0.113.5', site: 'https://app2-compras.cemig.com.br', arquivos: 'https://arquivos-compras.cemig.com.br',
+    plataforma: 'cemig', uf: 'MG', esfera: 'Estadual', cnpjs: { 'Cemig Distribuição S/A': '06981180000116' },
+  },
+};
+
+test('o tipo licitar está registrado', () => {
+  assert.strictEqual(CONECTORES.licitar, licitar);
+  assert.ok(TIPOS.licitar);
+});
+
+test('normalizar: pregão da Cemig D com link, CNPJ da unidade, situação e ZIP do edital', () => {
+  const n = licitar.normalizar(ITEM, FONTE);
+  assert.strictEqual(n.chave, 'cemig:22131');
+  assert.strictEqual(n.numero, '500-H22131');
+  assert.strictEqual(n.modalidade, 'Pregão Eletrônico');
+  assert.ok(n.modalidade_id, 'modalidade reconhecida');
+  assert.strictEqual(n.situacao, 'Recebendo propostas');
+  assert.strictEqual(n.orgao_cnpj, '06981180000116');
+  assert.strictEqual(n.unidade_nome, 'Cemig Distribuição S/A');
+  assert.strictEqual(n.uf, 'MG');
+  assert.strictEqual(n.link, 'https://app2-compras.cemig.com.br/pesquisa/22131');
+  assert.strictEqual(n.data_abertura.toISOString(), '2026-12-18T12:30:00.000Z');
+  assert.strictEqual(n.raw._edital, 'https://arquivos-compras.cemig.com.br/22131_42c5ce6c-1b51-4fd1-8bdf-3cc25cabe29e.zip');
+  assert.strictEqual(licitar.situacao({ ...ITEM, auctionCanceled: 1, typeCancel: 'revoked' }), 'Revogada');
+  assert.strictEqual(licitar.situacao({ ...ITEM, biddingStageId: 10 }), 'Em julgamento');
+});
+
+test('fetchAll: abertos e recentes, sem repetir, descartando outra plataforma, com Origin do portal', async (t) => {
+  const pedidos = [];
+  const orig = global.fetch;
+  t.after(() => { global.fetch = orig; });
+  global.fetch = async (url, opts) => {
+    const corpo = JSON.parse(opts.body);
+    pedidos.push({ url, corpo, origin: opts.headers.Origin });
+    const abertos = corpo.filter.biddingStageId === 8;
+    const data = abertos
+      ? [ITEM, { ...ITEM, id: 1, platform: 'outra' }]
+      : [{ ...ITEM, biddingStageId: 9 }, { ...ITEM, id: 22000, biddingStageId: 11 }];
+    return new Response(JSON.stringify({ data, meta: { count: data.length, limit: 20, offset: 0 } }), { status: 201 });
+  };
+  const lotes = [];
+  for await (const l of licitar.fetchAll({ fonte: FONTE, log: () => {} })) lotes.push(l);
+  const chaves = lotes.flat().map((x) => x.chave);
+  assert.deepStrictEqual(chaves, ['cemig:22131', 'cemig:22000']);
+  assert.strictEqual(pedidos.length, 2);
+  assert.strictEqual(pedidos[0].url, 'https://203.0.113.5/auction-notice/doSearchAuctionNotice');
+  assert.deepStrictEqual(pedidos[0].corpo, { filter: { isMarketplace: 0, biddingStageId: 8 }, offset: 0 });
+  assert.strictEqual(pedidos[0].origin, 'https://app2-compras.cemig.com.br');
+});
+
+test('fetchAll: formato mudado vira erro claro (aviso de fonte com problema)', async (t) => {
+  const orig = global.fetch;
+  t.after(() => { global.fetch = orig; });
+  global.fetch = async () => new Response('<html>manutenção</html>', { status: 200 });
+  await assert.rejects(async () => { for await (const _ of licitar.fetchAll({ fonte: FONTE, log: () => {} })) { /* nada */ } }, /JSON/);
+});
+
+test('documentos: o ZIP do edital vem do próprio portal', async () => {
+  const n = licitar.normalizar(ITEM, FONTE);
+  const r = await localizar({ ...n, fontes: ['cemig'] });
+  assert.strictEqual(r.origem, 'portal de compras da fonte');
+  assert.strictEqual(r.lista[0].url, n.raw._edital);
+  assert.deepStrictEqual(licitar.documentos({ raw: { id: 1 } }), []);
+});
+
+test('sondagem: POST pequeno na busca do portal', () => {
+  const [a] = sondagem.alvos(FONTE);
+  assert.strictEqual(a.metodo, 'POST');
+  assert.match(a.url, /doSearchAuctionNotice$/);
+  assert.match(a.corpo, /"biddingStageId":8/);
+});
+
+test('plataforma: link do portal da Cemig não é confundido com Licitar Digital', () => {
+  assert.strictEqual(plataformas.porTexto('https://app2-compras.cemig.com.br/pesquisa/22131'), 'Portal de Compras da Cemig');
+});
