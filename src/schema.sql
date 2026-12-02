@@ -964,3 +964,10 @@ INSERT INTO fontes (slug, nome, tipo, config, site, ativo) VALUES
   ('doe-al', 'Diário Oficial do Estado de Alagoas', 'doe', '{"uf": "AL"}', 'https://diario.imprensaoficial.al.gov.br', true),
   ('doe-ma', 'Diário Oficial do Estado do Maranhão', 'doe', '{"uf": "MA"}', 'https://www.diariooficial.ma.gov.br', true)
 ON CONFLICT (slug) DO NOTHING;
+
+-- Diários Oficiais de TO, RO e RR (PDF do dia achado na página de edições).
+INSERT INTO fontes (slug, nome, tipo, config, site, ativo) VALUES
+  ('doe-to', 'Diário Oficial do Estado do Tocantins', 'doe', '{"uf": "TO"}', 'https://diariooficial.to.gov.br', true),
+  ('doe-ro', 'Diário Oficial do Estado de Rondônia', 'doe', '{"uf": "RO"}', 'https://diof.ro.gov.br', true),
+  ('doe-rr', 'Diário Oficial do Estado de Roraima', 'doe', '{"uf": "RR"}', 'https://www.imprensaoficial.rr.gov.br', true)
+ON CONFLICT (slug) DO NOTHING;

@@ -238,3 +238,29 @@ test('MA: Executivo e Extra Executivo; página HTML no lugar do PDF = sem ediç�
     assert.ok(!logs.some((m) => /falhou/.test(m)));
   } finally { volta(); }
 });
+
+test('TO: lê as edições da página inicial com a data de cada uma', () => {
+  const html = '<a href="https://doe.to.gov.br/diario/5837/download" class="x"><span>de</span> 01/12/2026 Nº 7193</a>'
+    + '<li><a href="https://doe.to.gov.br/diario/5836/download" target="_blank"><span><span aria-label="edição">Nº</span> 7192 </span><span><span class="sr-only">de </span>30/11/2026</span></a></li>';
+  assert.deepStrictEqual(doe.ESTADOS.TO.edicoesDaPagina(html), [
+    { url: 'https://doe.to.gov.br/diario/5837/download', data: '2026-12-01', numero: '7193' },
+    { url: 'https://doe.to.gov.br/diario/5836/download', data: '2026-11-30', numero: '7192' },
+  ]);
+});
+
+test('RO: acha os PDFs do dia (edição e suplementar) na página inicial', () => {
+  const html = '<a href="https://diof.ro.gov.br/data/uploads/2026/12/DOE-01-12-2026.pdf">Baixar</a>'
+    + '<a href="/data/uploads/2026/11/DOE-SUPLEMENTAR-30-11-2026.pdf">Baixar</a>';
+  assert.deepStrictEqual(doe.ESTADOS.RO.pdfsDaPagina(html), [
+    { url: 'https://diof.ro.gov.br/data/uploads/2026/12/DOE-01-12-2026.pdf', data: '2026-12-01', rotulo: 'edição' },
+    { url: 'https://diof.ro.gov.br/data/uploads/2026/11/DOE-SUPLEMENTAR-30-11-2026.pdf', data: '2026-11-30', rotulo: 'suplementar' },
+  ]);
+});
+
+test('RR: lê a tabela de edições do mês', () => {
+  const html = '<table><tr><th>Arquivo</th></tr><tbody><tr>\n<td><i class="icon fa fa-file-pdf-o"></i> - Diário Oficial</td>'
+    + '<td><i class="icon fa fa-calendar"></i> - 30 / 11 / 2026</td><td><form><input type="hidden" name="doe" value="2026/11/doe-20261130.pdf"></form></td></tr></tbody></table>';
+  assert.deepStrictEqual(doe.ESTADOS.RR.edicoesDoMes(html), [
+    { arquivo: '2026/11/doe-20261130.pdf', data: '2026-11-30', nome: 'Diário Oficial' },
+  ]);
+});
