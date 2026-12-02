@@ -1,5 +1,5 @@
 <tr class="<%= f.ativo ? '' : 'inativo' %>">
-  <td><strong><%= f.nome %></strong><br><small class="muted"><%= f.slug %><% if (f.site) { %> · <a href="<%= f.site %>" target="_blank" rel="noopener">site</a><% } %></small></td>
+  <td><strong><%= f.nome %></strong><br><% if (f.config && f.config.gerada_por_ia) { %><span class="tag ia" title="Configuração descoberta pela IA. Revise com Editar/Testar; pode desativar a qualquer momento.">criada pela IA</span><br><% } %><small class="muted"><%= f.slug %><% if (f.site) { %> · <a href="<%= f.site %>" target="_blank" rel="noopener">site</a><% } %></small></td>
   <td><small><%= TIPOS[f.tipo] %></small></td>
   <td><%= f.total.toLocaleString('pt-BR') %></td>
   <td><small><%= f.tipo === 'plataforma' ? 'via PNCP' : dataHora(f.ult_fim) %>
