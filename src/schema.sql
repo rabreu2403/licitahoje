@@ -885,3 +885,10 @@ INSERT INTO fontes (slug, nome, tipo, config, site, ativo) VALUES
   ('doc-campo-grande', 'Diário Oficial de Campo Grande (MS)', 'doe', '{"diario": "MS-CAMPO-GRANDE"}', 'https://queridodiario.ok.org.br/pesquisa?territory_id=5002704', true),
   ('doc-goiania', 'Diário Oficial de Goiânia (GO)', 'doe', '{"diario": "GO-GOIANIA"}', 'https://queridodiario.ok.org.br/pesquisa?territory_id=5208707', true)
 ON CONFLICT (slug) DO NOTHING;
+
+-- Diários Oficiais estaduais, lote 2: DF (DODF, vale para Brasília), RS e SC (PDF da edição, lido por src/sources/diario-pdf.js).
+INSERT INTO fontes (slug, nome, tipo, config, site, ativo) VALUES
+  ('doe-df', 'Diário Oficial do Distrito Federal (DODF)', 'doe', '{"uf": "DF"}', 'https://dodf.df.gov.br', true),
+  ('doe-rs', 'Diário Oficial do Estado do Rio Grande do Sul', 'doe', '{"uf": "RS"}', 'https://www.diariooficial.rs.gov.br', true),
+  ('doe-sc', 'Diário Oficial do Estado de Santa Catarina', 'doe', '{"uf": "SC"}', 'https://portal.doe.sea.sc.gov.br', true)
+ON CONFLICT (slug) DO NOTHING;

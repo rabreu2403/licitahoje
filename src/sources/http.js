@@ -7,6 +7,19 @@ async function getJson(url, opts) {
   return text ? JSON.parse(text) : null;
 }
 
+// POST de formulário (application/x-www-form-urlencoded) com resposta JSON. Usado por diários que só
+// entregam a lista de matérias assim (ex.: DODF).
+async function postForm(url, campos, opts = {}) {
+  const text = await getText(url, {
+    ...opts,
+    accept: 'application/json',
+    method: 'POST',
+    body: new URLSearchParams(campos).toString(),
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8', 'X-Requested-With': 'XMLHttpRequest', ...(opts.headers || {}) },
+  });
+  return text ? JSON.parse(text) : null;
+}
+
 // "This operation was aborted" não diz nada: troca pelo motivo real (o site demorou mais que o limite).
 function tempoEsgotado(url, ms) {
   let host = url;
@@ -14,14 +27,16 @@ function tempoEsgotado(url, ms) {
   return new Error(`tempo esgotado: ${host} não respondeu em ${Math.round(ms / 1000)} s (timeout)`);
 }
 
-async function getText(url, { retries = 3, timeoutMs = 45000, accept = '*/*' } = {}) {
+async function getText(url, { retries = 3, timeoutMs = 45000, accept = '*/*', method = 'GET', body = undefined, headers = {} } = {}) {
   let lastErr;
   for (let attempt = 0; attempt <= retries; attempt++) {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), timeoutMs);
     try {
       const res = await fetch(url, {
-        headers: { Accept: accept, 'User-Agent': 'Mozilla/5.0 (compatible; licitaok-sync/1.0)' },
+        method,
+        body,
+        headers: { Accept: accept, 'User-Agent': 'Mozilla/5.0 (compatible; licitaok-sync/1.0)', ...headers },
         signal: ctrl.signal,
       });
       if (res.status === 204) return null; // sem conteúdo
@@ -89,4 +104,4 @@ function pick(obj, ...paths) {
   return null;
 }
 
-module.exports = { tempoEsgotado, getBuffer, getJson, getText, sleep, ymd, addDays, toDate, toNum, pick };
+module.exports = { postForm, tempoEsgotado, getBuffer, getJson, getText, sleep, ymd, addDays, toDate, toNum, pick };
