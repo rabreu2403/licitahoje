@@ -133,7 +133,7 @@ CREATE TABLE IF NOT EXISTS fontes (
   id          SERIAL PRIMARY KEY,
   slug        TEXT NOT NULL UNIQUE,
   nome        TEXT NOT NULL,
-  tipo        TEXT NOT NULL CHECK (tipo IN ('pncp', 'comprasgov', 'plataforma', 'dou', 'doe', 'web', 'api')),
+  tipo        TEXT NOT NULL CHECK (tipo IN ('pncp', 'comprasgov', 'plataforma', 'dou', 'doe', 'web', 'api', 'licitar')),
   config      JSONB NOT NULL DEFAULT '{}',
   ativo       BOOLEAN NOT NULL DEFAULT true,
   site        TEXT,
@@ -151,7 +151,7 @@ ON CONFLICT (slug) DO NOTHING;
 
 -- Diários Oficiais dos Estados (começando por SP). Só amplia a regra de tipos e cadastra a fonte nova.
 ALTER TABLE fontes DROP CONSTRAINT IF EXISTS fontes_tipo_check;
-ALTER TABLE fontes ADD CONSTRAINT fontes_tipo_check CHECK (tipo IN ('pncp', 'comprasgov', 'plataforma', 'dou', 'doe', 'web', 'api'));
+ALTER TABLE fontes ADD CONSTRAINT fontes_tipo_check CHECK (tipo IN ('pncp', 'comprasgov', 'plataforma', 'dou', 'doe', 'web', 'api', 'licitar'));
 INSERT INTO fontes (slug, nome, tipo, config, site, ativo) VALUES
   ('doe-sp', 'Diário Oficial do Estado de São Paulo', 'doe',
      '{"uf": "SP"}', 'https://doe.sp.gov.br', true)
@@ -989,4 +989,11 @@ ON CONFLICT (slug) DO NOTHING;
 INSERT INTO fontes (slug, nome, tipo, config, site, ativo) VALUES
   ('doc-teresina', 'Diário Oficial do Município de Teresina', 'doe', '{"diario": "PI-TERESINA"}', 'https://dom.pmt.pi.gov.br', true),
   ('doc-sao-luis', 'Diário Oficial Eletrônico de São Luís', 'doe', '{"diario": "MA-SAO-LUIS"}', 'https://diariooficial.saoluis.ma.gov.br', true)
+ON CONFLICT (slug) DO NOTHING;
+
+-- Portal de compras próprio feito na Licitar Digital (tipo 'licitar', src/sources/licitar.js). Primeiro: a Cemig,
+-- que compra pelo "Portal de Compras - Cemig" (Lei 13.303 + RILC) e não publica no PNCP. O tipo entra na regra
+-- fontes_tipo_check lá em cima (precisa estar lá: ela é recriada a cada migrate e confere as fontes já gravadas).
+INSERT INTO fontes (slug, nome, tipo, config, site, ativo) VALUES
+  ('cemig', 'Portal de Compras da Cemig', 'licitar', '{"api": "https://api-manager-compras.cemig.com.br", "site": "https://app2-compras.cemig.com.br", "arquivos": "https://arquivos-compras.cemig.com.br", "plataforma": "cemig", "uf": "MG", "municipio": "Belo Horizonte", "codigo_ibge": "3106200", "esfera": "Estadual", "cnpjs": {"Cia Energética de Minas Gerais": "17155730000164", "Cemig Distribuição S/A": "06981180000116", "Cemig Geração e Transm S/A": "06981176000158"}}', 'https://app2-compras.cemig.com.br/pesquisa', true)
 ON CONFLICT (slug) DO NOTHING;

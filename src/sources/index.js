@@ -17,8 +17,9 @@ const dou = require('./dou');
 const web = require('./web');
 const doe = require('./doe');
 const api = require('./api');
+const licitar = require('./licitar');
 
-const CONECTORES = { pncp, comprasgov, dou, doe, web, api };
+const CONECTORES = { pncp, comprasgov, dou, doe, web, api, licitar };
 
 const TIPOS = {
   pncp: 'API do PNCP',
@@ -28,6 +29,7 @@ const TIPOS = {
   doe: 'Diário Oficial do Estado ou da capital (adaptador por UF/cidade)',
   web: 'Página web ou feed RSS (ex.: diário estadual)',
   api: 'API JSON de plataforma (mapeada pela IA)',
+  licitar: 'Portal de compras próprio feito na Licitar Digital (ex.: Cemig)',
 };
 
 module.exports = { CONECTORES, TIPOS };

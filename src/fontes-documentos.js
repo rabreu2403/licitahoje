@@ -9,6 +9,7 @@
  *    vêm da mesma API do PNCP. Sem número do PNCP, tenta a página do sistema de origem.
  *  - Diário Oficial da União: o aviso não traz o arquivo. Lê a página do aviso e procura o número
  *    do PNCP (aí usa a API do PNCP) ou o endereço onde o edital está disponível.
+ *  - Portal próprio feito na Licitar Digital (ex.: Cemig): o ZIP do edital que a busca do portal informa.
  *  - Páginas web / RSS (prefeituras, diários estaduais): lê a página da licitação e pega os links
  *    de PDF/ZIP, classificados pelo texto do link e pelo nome do arquivo.
  *
@@ -154,6 +155,9 @@ async function localizar(l) {
       erros.push(`PNCP (${e.message})`);
     }
   }
+  // Portal próprio na Licitar Digital (ex.: Cemig): o edital é o ZIP indicado pela própria busca do portal.
+  const doPortal = require('./sources/licitar').documentos(l);
+  if (doPortal.length) return { lista: doPortal, origem: 'portal de compras da fonte' };
   // Páginas a tentar, na ordem: a do aviso/licitação e a do sistema de origem.
   const paginas = [...new Set([l.link, l.link_origem].filter((u) => u && /^https?:/.test(u) && !ehPncpUrl(u)))];
   const nomeOrigem = ehDou(l) ? 'página do aviso no Diário Oficial' : 'página da licitação na fonte';
