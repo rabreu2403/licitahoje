@@ -97,7 +97,7 @@ async function conectar() {
     auth: { creds: state.creds, keys: baileys.makeCacheableSignalKeyStore(state.keys, logger) },
     logger,
     printQRInTerminal: false,
-    browser: baileys.Browsers.ubuntu('licitahoje'),
+    browser: baileys.Browsers.ubuntu('LicitaOK'),
     markOnlineOnConnect: false,
     syncFullHistory: false,
   });

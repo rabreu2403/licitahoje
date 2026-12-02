@@ -1,6 +1,6 @@
 # LicitaOK
 
-> Antigo nome: licitahoje. O repositório e os nomes internos (banco, cookie de sessão) continuam como `licitahoje` para não quebrar o Replit.
+> Antigo nome: licitahoje. O banco de dados de produção, os secrets e as tabelas não mudaram (não dependem do nome do app).
 
 Portal **multiempresa** de busca de licitações públicas. Ele reúne editais de várias fontes e dá a cada edital uma **nota de aderência de 1 a 5** para cada CNPJ da empresa. Quando surge uma oportunidade nova com nota 4 ou 5, o usuário recebe um aviso **por WhatsApp**.
 

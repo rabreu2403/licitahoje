@@ -1,5 +1,5 @@
 {
-  "name": "licitahoje",
+  "name": "licitaok",
   "version": "1.0.0",
   "description": "Portal multiempresa de busca de licitações públicas (PNCP, Compras.gov.br e outras fontes)",
   "main": "src/server.js",
