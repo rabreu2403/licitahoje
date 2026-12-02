@@ -152,6 +152,7 @@ let posRodando = null;
 let posDeNovo = false;
 async function posProcessar(log) {
   if (posRodando) { posDeNovo = true; return posRodando; }
+  const fimTarefa = require('./desempenho').tarefa('pós-coleta (diários, aderência, alertas)');
   posRodando = (async () => {
     const resumo = {};
     do {
@@ -167,7 +168,7 @@ async function posProcessar(log) {
     } while (posDeNovo);
     return resumo;
   })();
-  try { return await posRodando; } finally { posRodando = null; }
+  try { return await posRodando; } finally { posRodando = null; fimTarefa(); }
 }
 
 async function runSync({ sources, log = console.log } = {}) {
@@ -181,8 +182,9 @@ async function runSync({ sources, log = console.log } = {}) {
   const trabalhador = async () => {
     for (let f = fila.shift(); f; f = fila.shift()) {
       await pegarVaga();
+      const fim = require('./desempenho').tarefa(`coleta ${f.slug}`);
       const r = await coletarFonte(f, { tag, log }).catch((e) => { log(`[sync] ${f.nome}: ERRO ${e.message}`); return null; })
-        .finally(devolverVaga);
+        .finally(() => { fim(); devolverVaga(); });
       resumo[f.slug] = r || { pulada: true };
     }
   };
