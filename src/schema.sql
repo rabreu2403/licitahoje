@@ -845,3 +845,31 @@ CREATE TABLE IF NOT EXISTS mapeamentos_ia (
   passos         JSONB NOT NULL DEFAULT '[]',
   tentativas     INTEGER NOT NULL DEFAULT 0
 );
+
+-- Plataforma > Base de Dados (src/base-dados.js): opções de limpeza (todas desligadas por padrão) e o registro de cada limpeza.
+CREATE TABLE IF NOT EXISTS base_dados_config (
+  id                     INTEGER PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+  excluir_editais        BOOLEAN NOT NULL DEFAULT false,
+  excluir_avisos         BOOLEAN NOT NULL DEFAULT false,
+  excluir_avisos_casados BOOLEAN NOT NULL DEFAULT false,
+  carencia_dias          INTEGER NOT NULL DEFAULT 30,
+  avisos_dias            INTEGER NOT NULL DEFAULT 60,
+  limite_gb              NUMERIC(10,2) NOT NULL DEFAULT 100,
+  atualizado_em          TIMESTAMPTZ NOT NULL DEFAULT now(),
+  atualizado_por         INTEGER REFERENCES users(id) ON DELETE SET NULL
+);
+INSERT INTO base_dados_config (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
+CREATE TABLE IF NOT EXISTS base_dados_limpezas (
+  id             BIGSERIAL PRIMARY KEY,
+  inicio         TIMESTAMPTZ NOT NULL DEFAULT now(),
+  fim            TIMESTAMPTZ,
+  motivo         TEXT NOT NULL,
+  opcoes         JSONB,
+  editais        INTEGER NOT NULL DEFAULT 0,
+  avisos         INTEGER NOT NULL DEFAULT 0,
+  avisos_casados INTEGER NOT NULL DEFAULT 0,
+  bytes_antes    BIGINT,
+  bytes_depois   BIGINT,
+  backup         TEXT,
+  erro           TEXT
+);

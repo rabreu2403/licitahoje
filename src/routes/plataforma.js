@@ -159,6 +159,35 @@ router.post('/plataforma/fontes/:id/testar', async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+// ---------- Base de Dados: espaço usado x limite, contagens e limpeza opcional (src/base-dados.js) ----------
+router.get('/plataforma/base-dados', async (req, res, next) => {
+  try {
+    res.render('base-dados', { r: await require('../base-dados').resumo() });
+  } catch (e) { next(e); }
+});
+
+router.post('/plataforma/base-dados', async (req, res, next) => {
+  try {
+    const base = require('../base-dados');
+    await base.salvarConfig(base.lerFormulario(req.body), req.user && req.user.id);
+    flash(req, 'ok', 'Opções da base de dados salvas.');
+    res.redirect('/plataforma/base-dados');
+  } catch (e) { next(e); }
+});
+
+router.post('/plataforma/base-dados/limpar', async (req, res, next) => {
+  try {
+    const base = require('../base-dados');
+    const cfg = await base.lerConfig();
+    if (!cfg.excluir_editais && !cfg.excluir_avisos && !cfg.excluir_avisos_casados) {
+      flash(req, 'aviso', 'Nenhuma exclusão está ligada: ligue ao menos uma opção e salve antes de limpar.');
+    } else if (base.iniciar({ motivo: 'manual' })) {
+      flash(req, 'ok', 'Limpeza iniciada (backup do banco primeiro). Recarregue a página para acompanhar.');
+    } else flash(req, 'aviso', 'Já existe uma limpeza em andamento.');
+    res.redirect('/plataforma/base-dados');
+  } catch (e) { next(e); }
+});
+
 // ---------- Sincronização ----------
 let rodando = false;
 // API de diagnóstico somente leitura: situação e registro das consultas feitas com o token.
