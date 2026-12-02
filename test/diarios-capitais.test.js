@@ -103,3 +103,25 @@ test('Fortaleza: lê as edições da busca', () => {
   const r = { list: { entries: [{ entry: { id: 'a4e9', name: '30112026 - 18447.pdf', isFile: true, nrDiarioOficial: '18447', dataPublicacao: '2026-11-30T00:00:00' } }] } };
   assert.deepStrictEqual(doe.ESTADOS['CE-FORTALEZA'].edicoesDaBusca(r), [{ id: 'a4e9', nome: '30112026 - 18447.pdf', numero: '18447', data: '2026-11-30' }]);
 });
+
+test('Teresina: acha o PDF pela data da linha da tabela', () => {
+  const html = '<tr><td width="10%">4391</td><td width="15%">01/12/2026</td><td><ul><li><a href="http://dom.pmt.pi.gov.br/admin/upload/DOM4391-01122026-ASSINADO.pdf" title="x">DOM4391-01122026</a></li></ul></td></tr>';
+  assert.deepStrictEqual(doe.ESTADOS['PI-TERESINA'].pdfsPorLinha(html, 'https://dom.pmt.pi.gov.br/'), [
+    { url: 'http://dom.pmt.pi.gov.br/admin/upload/DOM4391-01122026-ASSINADO.pdf', data: '2026-12-01', rotulo: 'DOM4391-01122026' },
+  ]);
+});
+
+test('São Luís: separa as matérias do texto da edição', async () => {
+  const sl = doe.ESTADOS['MA-SAO-LUIS'];
+  const txt = 'DIARIO OFICIAL\nTotal de publicacoes: 2\n\n32. AVISO DE LICITAÇÃO - PREGÃO ELETRÔNICO Nº 90/2026\nCategoria: Aviso\nOrgao: CPL\nResumo: Objeto: aquisição de material.\n\n33. EXTRATO\nCategoria: Extrato\nOrgao: SEMUS\nResumo: CONTRATANTE X';
+  assert.deepStrictEqual(sl.materiasDoTexto(txt).map((m) => [m.n, m.categoria, m.orgao]), [[32, 'Aviso', 'CPL'], [33, 'Extrato', 'SEMUS']]);
+  const http = require('../src/sources/http');
+  const orig = { getJson: http.getJson, getText: http.getText };
+  http.getJson = async () => ({ editions: [{ id: 184, edition_number: 'Edição nº 281', edition_date: '2026-12-01T00:00:00.000Z' }] });
+  http.getText = async () => txt;
+  try {
+    const itens = [];
+    for await (const b of sl.publicacoes({ de: new Date(2026, 11, 1), ate: new Date(2026, 11, 1) })) itens.push(...b);
+    assert.deepStrictEqual(itens.map((i) => i.id), ['slz-184-32', 'slz-184-33']);
+  } finally { Object.assign(http, orig); }
+});

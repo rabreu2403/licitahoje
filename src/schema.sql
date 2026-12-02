@@ -984,3 +984,9 @@ INSERT INTO fontes (slug, nome, tipo, config, site, ativo) VALUES
   ('doc-cuiaba', 'Gazeta Municipal de Cuiabá', 'doe', '{"diario": "MT-CUIABA"}', 'https://gazetamunicipal.cuiaba.mt.gov.br', true),
   ('doc-joao-pessoa', 'Diário Oficial de João Pessoa', 'doe', '{"diario": "PB-JOAO-PESSOA"}', 'https://www.joaopessoa.pb.gov.br/doe-jp/', true)
 ON CONFLICT (slug) DO NOTHING;
+
+-- Diários de Teresina (tabela de PDFs) e São Luís (texto da edição pela API) (lote 10).
+INSERT INTO fontes (slug, nome, tipo, config, site, ativo) VALUES
+  ('doc-teresina', 'Diário Oficial do Município de Teresina', 'doe', '{"diario": "PI-TERESINA"}', 'https://dom.pmt.pi.gov.br', true),
+  ('doc-sao-luis', 'Diário Oficial Eletrônico de São Luís', 'doe', '{"diario": "MA-SAO-LUIS"}', 'https://diariooficial.saoluis.ma.gov.br', true)
+ON CONFLICT (slug) DO NOTHING;
