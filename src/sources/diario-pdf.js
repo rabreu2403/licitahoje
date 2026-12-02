@@ -71,4 +71,26 @@ function criarDiarioPdf({ uf, nome, site, esfera = 'Estadual', municipio = null,
   };
 }
 
-module.exports = { criarDiarioPdf, dataBr, dataIso };
+// Diário cujo PDF do dia fica num endereço previsível; 404 (ou outro status em cfg.semEdicaoStatus) = sem edição.
+function criarPdfFixo({ url, rotulo = 'edição', ...resto }) {
+  return criarDiarioPdf({
+    ...resto,
+    async edicoes(dia, { cfg }) {
+      const u = url(dia, cfg);
+      return [{
+        url: u,
+        rotulo,
+        async baixar() {
+          try {
+            return (await http.getBuffer(u, { timeoutMs: 5 * 60 * 1000, maxBytes: 150 * 1024 * 1024 })).buf;
+          } catch (e) {
+            if (/^HTTP 404\b/.test(e.message)) { const s = new Error('sem edição'); s.semEdicao = true; throw s; }
+            throw e;
+          }
+        },
+      }];
+    },
+  });
+}
+
+module.exports = { criarDiarioPdf, criarPdfFixo, dataBr, dataIso };

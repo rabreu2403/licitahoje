@@ -167,3 +167,30 @@ test('PA: PDF do dia em endereço fixo; 404 é dia sem edição', async () => {
     assert.ok(!logs.some((m) => /falhou/.test(m)));
   } finally { volta(); }
 });
+
+test('PE: PDF do Poder Executivo em endereço fixo', async () => {
+  const urls = [];
+  const volta = trocar({ getBuffer: async (u) => { urls.push(u); return { buf: PDF }; } });
+  try {
+    for await (const l of doe.ESTADOS.PE.publicacoes({ de: new Date(2026, 11, 2), ate: new Date(2026, 11, 2) })) assert.ok(l.length);
+    assert.deepStrictEqual(urls, ['https://diariooficial.cepe.com.br/1/arquivos/resumoDiario/2026-12-02/2026-12-02.pdf']);
+  } finally { volta(); }
+});
+
+test('CE: pega o nonce da página e baixa cada caderno do dia pelo proxy', async () => {
+  const urls = [];
+  const volta = trocar({
+    getText: async (u) => { urls.push(u); return '<script>var OCRDOE = {"ajax_url":"x","nonce":"7d6f466926","debug":"0"};</script>'; },
+    getJson: async (u) => { urls.push(u); return { publications: [{ date: '2026-12-01', journal_number: 1 }, { date: '2026-12-01', journal_number: 2 }] }; },
+    getBuffer: async (u) => { urls.push(u); return { buf: PDF }; },
+  });
+  try {
+    const lotes = [];
+    for await (const l of doe.ESTADOS.CE.publicacoes({ de: new Date(2026, 11, 1), ate: new Date(2026, 11, 1) })) lotes.push(l);
+    assert.strictEqual(lotes.length, 2);
+    const pdfs = urls.filter((u) => u.includes('export_pdf'));
+    assert.strictEqual(pdfs.length, 2);
+    assert.match(pdfs[1], /nonce=7d6f466926/);
+    assert.match(pdfs[1], /journal_number=2/);
+  } finally { volta(); }
+});

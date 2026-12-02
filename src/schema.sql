@@ -946,3 +946,9 @@ INSERT INTO fontes (slug, nome, tipo, config, site, ativo) VALUES
   ('doe-ba', 'Diário Oficial do Estado da Bahia', 'doe', '{"uf": "BA"}', 'https://dool.egba.ba.gov.br', true),
   ('doe-pa', 'Diário Oficial do Estado do Pará', 'doe', '{"uf": "PA"}', 'http://www.ioepa.com.br', true)
 ON CONFLICT (slug) DO NOTHING;
+
+-- Diários Oficiais de PE (CEPE, Poder Executivo) e CE (Casa Civil, cadernos pelo proxy do portal).
+INSERT INTO fontes (slug, nome, tipo, config, site, ativo) VALUES
+  ('doe-pe', 'Diário Oficial do Estado de Pernambuco', 'doe', '{"uf": "PE"}', 'https://diariooficial.cepe.com.br', true),
+  ('doe-ce', 'Diário Oficial do Estado do Ceará', 'doe', '{"uf": "CE"}', 'https://www.ce.gov.br/diario-oficial/', true)
+ON CONFLICT (slug) DO NOTHING;
