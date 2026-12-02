@@ -67,7 +67,16 @@ router.get('/plataforma/fontes', async (req, res, next) => {
     const mapeamento = require('../mapeamento-ia');
     const mapeamentos = await mapeamento.porPlataforma();
     const iaLigada = mapeamento.configurado();
-    res.render('fontes', { fontes, TIPOS, EXEMPLOS, editar: null, previa, problemas, porSlug, naoLocalizados, duplicatas, remocao, sincronizando, mapeamentos, iaLigada, semAcento: require('../sources/text').sem });
+    // Sondagem a cada 5 min (tempo de resposta e faixa de 24 h) e comunicados oficiais do PNCP e do Portal de Compras.
+    const sondagem = require('../sondagem');
+    const comunicados = require('../comunicados');
+    const sondagens = await sondagem.resumo().catch(() => ({}));
+    const oficiais = await comunicados.recentes().catch(() => []);
+    res.render('fontes', {
+      fontes, TIPOS, EXEMPLOS, editar: null, previa, problemas, porSlug, naoLocalizados, duplicatas, remocao, sincronizando, mapeamentos, iaLigada,
+      semAcento: require('../sources/text').sem,
+      sondagens, sondagemSituacao: sondagem.situacao(), oficiais, oficiaisEstado: comunicados.estado, ORGAOS: comunicados.ORGAOS,
+    });
   } catch (e) { next(e); }
 });
 
@@ -146,6 +155,17 @@ router.post('/plataforma/diarios/remover-duplicatas', (req, res) => {
 });
 
 // Testa a fonte sem gravar: mostra os primeiros itens que o conector retornaria.
+// Sonda todas as fontes e relê os comunicados oficiais agora (sem esperar os 5 min / 3 h).
+router.post('/plataforma/fontes/sondar', async (req, res, next) => {
+  try {
+    await require('../sondagem').rodada();
+    await require('../comunicados').atualizar({ log: console.log });
+    require('../saude-fontes').limpar();
+    flash(req, 'ok', 'Sondagem feita e comunicados oficiais relidos.');
+    res.redirect('/plataforma/fontes#sondagem');
+  } catch (e) { next(e); }
+});
+
 router.post('/plataforma/fontes/:id/testar', async (req, res, next) => {
   try {
     const { rows: [f] } = await db.query('SELECT * FROM fontes WHERE id=$1', [Number(req.params.id)]);

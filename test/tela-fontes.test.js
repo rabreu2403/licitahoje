@@ -23,6 +23,16 @@ test('tela Plataforma > Fontes renderiza (com plataforma não mapeada e pedido d
   await db.query(`INSERT INTO mapeamentos_ia (plataforma, status, erro, passos) VALUES ('Plataforma Tela B', 'falha', 'Exige login.', '[{"texto":"Consultou https://x"}]')
                   ON CONFLICT (plataforma) DO UPDATE SET status = 'falha', erro = 'Exige login.'`);
 
+  // Sondagem do PNCP fora do ar (2 falhas seguidas) e um comunicado oficial com data futura.
+  await db.query(`INSERT INTO fonte_sondagens (fonte, componente, em, status, ms, erro) VALUES
+                  ('pncp', 'api', now() - interval '1 minute', 'fora', 30000, 'tempo esgotado (30 s)'),
+                  ('pncp', 'api', now() - interval '6 minutes', 'fora', 30000, 'tempo esgotado (30 s)'),
+                  ('pncp', 'busca', now() - interval '1 minute', 'ok', 240, null)`);
+  await db.query(`INSERT INTO comunicados_oficiais (orgao, numero, titulo, url, publicado_em, texto, categoria, datas, detalhe_em)
+                  VALUES ('pncp', '99/26', 'Nº 99/26 - Indisponibilidade programada do PNCP de teste', 'https://www.gov.br/pncp/teste-99',
+                          now() - interval '1 day', 'Prezados usuários, o PNCP ficará indisponível.', 'indisponibilidade', ARRAY[current_date + 5], now())
+                  ON CONFLICT (url) DO NOTHING`);
+
   const app = express();
   app.set('view engine', 'ejs');
   app.set('views', path.join(__dirname, '..', 'views'));
@@ -51,6 +61,11 @@ test('tela Plataforma > Fontes renderiza (com plataforma não mapeada e pedido d
     assert.match(html, /Solicitar mapeamento/);
     assert.match(html, /Falha no Mapeamento via AI/);
     assert.match(html, /Exige login\./);
+    assert.match(html, /Sondagem e comunicados oficiais/);
+    assert.match(html, /API de consulta: fora do ar agora/);
+    assert.match(html, /class="faixa"/);
+    assert.match(html, /Nº 99\/26 - Indisponibilidade programada do PNCP de teste/);
+    assert.match(html, /programado: /);
 
     // Remoção das duplicatas em andamento: círculo girando + andamento em JSON (atualizado a cada 1 s na tela).
     const remocao = require('../src/diarios').remocao;

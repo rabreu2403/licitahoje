@@ -12,13 +12,57 @@
   <% for (const p of problemas) { %>
     <li><strong><%= p.nome %></strong>: <span class="<%= p.nivel === 'erro' ? 'perigo' : 'atencao' %>"><%= p.titulo %></span><% if (p.desde) { %> <small class="muted">(desde <%= dataHora(p.desde) %>)</small><% } %>
       <br><small><%= resumo(p.detalhe, 240) %></small>
-      <br><small><strong>O que fazer:</strong> <%= p.dica %></small></li>
+      <% if (p.agora) { %><br><small><strong><%= p.agora.titulo %>:</strong> <%= resumo(p.agora.detalhe, 200) %></small><% } %>
+      <br><small><strong>O que fazer:</strong> <%= p.dica %></small>
+      <% if (p.tipo === 'pncp' || p.tipo === 'comprasgov') { %>
+        <% if (p.comunicados && p.comunicados.length) { %>
+        <br><small><strong>Comunicados oficiais recentes:</strong></small>
+        <ul class="comunicados-mini"><% for (const c of p.comunicados.slice(0, 3)) { %><li><small><a href="<%= c.url %>" target="_blank" rel="noopener"><%= resumo(c.titulo, 120) %></a> <span class="muted">(<%= data(c.publicado_em) %>)</span><% if (c.futuras.length) { %> <span class="tag warn">programado: <%= c.futuras.map((d) => d.split('-').reverse().slice(0, 2).join('/')).join(', ') %></span><% } %></small></li><% } %></ul>
+        <% } else { %><br><small class="muted">Nenhum comunicado oficial recente sobre indisponibilidade: o problema não foi anunciado pelo governo.</small><% } %>
+      <% } %></li>
   <% } %>
   </ul>
 </section>
 <% } else { %>
 <p class="fonte-ok"><span class="tag ok">Todas as fontes ativas estão coletando normalmente</span></p>
 <% } %>
+<%
+  const _futuros = (oficiais || []).filter((c) => c.futuras.length);
+  const _sit = sondagemSituacao || {};
+%>
+<details class="grupo-fontes" id="sondagem" <%= _futuros.length ? 'open' : '' %>>
+  <summary>
+    <span class="pasta">📡</span>
+    <strong>Sondagem e comunicados oficiais</strong>
+    <small class="muted"><%= _sit.intervaloMin > 0 ? `sondagem a cada ${_sit.intervaloMin} min` : 'sondagem desligada' %><% if (_sit.ultimaRodada) { %> · última às <%= dataHora(_sit.ultimaRodada) %><% } %> · <%= (oficiais || []).length %> comunicado(s) recente(s)</small>
+    <% if (_futuros.length) { %><span class="tag warn"><%= _futuros.length === 1 ? '1 indisponibilidade programada' : _futuros.length + ' avisos com data futura' %></span><% } %>
+  </summary>
+  <div class="fora-fontes-corpo">
+    <p class="muted">A cada <%= _sit.intervaloMin %> min o robô faz uma consulta pequena em cada fonte, separada da coleta, e mede se responde e em quanto tempo
+      (lento acima de <%= Math.round((_sit.lentoMs || 0) / 1000) %> s; desiste em <%= Math.round((_sit.timeoutMs || 0) / 1000) %> s). Duas falhas seguidas acendem o aviso. A faixa de cada fonte mostra as últimas 24 h.
+      Os comunicados do PNCP e do Portal de Compras são relidos a cada 3 horas.</p>
+    <form method="post" action="/plataforma/fontes/sondar" data-em-execucao class="form-inline"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn">Sondar agora e reler comunicados</button></form>
+    <p><% for (const [k, o] of Object.entries(ORGAOS)) { const e = (oficiaisEstado || {})[k]; %>
+      <small><a href="<%= o.url %>" target="_blank" rel="noopener">Comunicados <%= o.nome %></a>:
+        <% if (!e) { %><span class="muted">ainda não lidos desde que o app subiu</span><% } else if (e.ok) { %><span class="ok">lidos às <%= dataHora(e.em) %></span><% } else { %><span class="perigo">falha ao ler (<%= e.erro %>)</span><% } %></small><br>
+    <% } %></p>
+    <% if ((oficiais || []).length) { %>
+    <table class="tabela">
+      <thead><tr><th>Publicado</th><th>Origem</th><th>Comunicado</th><th>Datas citadas</th></tr></thead>
+      <tbody>
+      <% for (const c of oficiais) { %>
+        <tr>
+          <td><small><%= data(c.publicado_em) %></small></td>
+          <td><span class="tag claro"><%= (ORGAOS[c.orgao] || {}).nome || c.orgao %></span></td>
+          <td><a href="<%= c.url %>" target="_blank" rel="noopener"><%= c.titulo %></a><% if (c.texto) { %><br><small class="muted"><%= resumo(c.texto.replace(/^Prezad[oa]s?\(?a?s?\)?\s*usu[aá]rios?,?\s*/i, '').replace(/^Prezad[oa]s?\(?a?s?\)?,?\s*/i, ''), 220) %></small><% } %></td>
+          <td><% if (c.futuras.length) { %><span class="tag warn"><%= c.futuras.map((d) => d.split('-').reverse().join('/')).join(', ') %></span><% } else { %><small class="muted">já passou</small><% } %></td>
+        </tr>
+      <% } %>
+      </tbody>
+    </table>
+    <% } else { %><p class="muted">Nenhum comunicado de indisponibilidade ou mudança técnica nos últimos 15 dias.</p><% } %>
+  </div>
+</details>
 <% if (previa) { %>
 <section class="card">
   <h2>Teste: <%= previa.fonte %></h2>

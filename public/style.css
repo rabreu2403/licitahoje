@@ -585,3 +585,12 @@ tr.inpi-acao td { background: #fdecea; }
 form.form-inline { display: block; margin: 0; }
 form.form-inline button.link { padding: 0; margin-top: 4px; }
 .passos-ia { margin: 4px 0 0 1.2em; padding: 0; }
+/* Sondagem das fontes (src/sondagem.js): faixa das últimas 24 h, um bloco por 30 min. */
+.sonda { margin-top: .25rem; white-space: nowrap; }
+.faixa { display: inline-flex; gap: 1px; vertical-align: middle; margin-left: .25rem; }
+.faixa b { display: inline-block; width: 3px; height: 14px; border-radius: 1px; background: #e4e7ec; }
+.faixa b.ok { background: #32d583; }
+.faixa b.lento { background: #fdb022; }
+.faixa b.fora, .faixa b.erro { background: #f04438; }
+.comunicados-mini { margin: .2rem 0 0 1rem; padding: 0; }
+@media (max-width: 640px) { .faixa b { width: 2px; } .sonda { white-space: normal; } }
