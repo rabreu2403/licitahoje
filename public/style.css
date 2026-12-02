@@ -114,6 +114,11 @@ details > summary { cursor: pointer; }
 .tabela tr.inativo td { color: var(--muted); }
 .acoes-tab { display: flex; gap: .8rem; flex-wrap: wrap; align-items: flex-start; }
 .acoes-tab form { display: inline; }
+/* Círculo girando ao lado do botão enquanto a ação roda (ex.: Testar fonte) — public/em-execucao.js */
+button.rodando { cursor: progress; }
+button.rodando::after { content: ''; display: inline-block; width: 12px; height: 12px; margin-left: .4em; vertical-align: -2px; box-sizing: border-box; border: 2px solid var(--borda); border-top-color: var(--verde); border-radius: 50%; animation: girar .8s linear infinite; }
+@keyframes girar { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { button.rodando::after { animation-duration: 2s; } }
 .paginacao { display: flex; justify-content: center; gap: 1.5rem; padding: 1rem; }
 .log { background: #0f172a; color: #d1e0ff; padding: .7rem; border-radius: 8px; font-size: .8rem; overflow-x: auto; white-space: pre-wrap; }
 

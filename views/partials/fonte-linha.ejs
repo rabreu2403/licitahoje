@@ -8,7 +8,7 @@
   <td><%= f.ativo ? 'Ativa' : 'Desativada' %><% if (porSlug[f.slug]) { %><br><span class="tag <%= porSlug[f.slug].nivel === 'erro' ? 'danger' : 'warn' %>" title="<%= porSlug[f.slug].detalhe %>"><%= porSlug[f.slug].titulo %></span><% } %></td>
   <td class="acoes-tab">
     <a class="link" href="/plataforma/fontes/<%= f.id %>">Editar</a>
-    <% if (f.tipo !== 'plataforma') { %><form method="post" action="/plataforma/fontes/<%= f.id %>/testar"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="link">Testar</button></form><% } %>
+    <% if (f.tipo !== 'plataforma') { %><form method="post" action="/plataforma/fontes/<%= f.id %>/testar" data-em-execucao><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="link">Testar</button></form><% } %>
     <form method="post" action="/plataforma/fontes/<%= f.id %>/ativo"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="link"><%= f.ativo ? 'Desativar' : 'Ativar' %></button></form>
   </td>
 </tr>
