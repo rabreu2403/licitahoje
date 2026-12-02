@@ -143,6 +143,14 @@ router.post('/plataforma/fontes/:id/testar', async (req, res, next) => {
 
 // ---------- Sincronização ----------
 let rodando = false;
+// API de diagnóstico somente leitura: situação e registro das consultas feitas com o token.
+router.get('/plataforma/api-diagnostico', async (req, res, next) => {
+  try {
+    const { rows } = await db.query('SELECT * FROM diag_consultas ORDER BY id DESC LIMIT 200');
+    res.render('api-diagnostico', { consultas: rows, situacao: require('../diag').situacao() });
+  } catch (e) { next(e); }
+});
+
 router.get('/plataforma/sincronizacao', async (req, res, next) => {
   try {
     const { rows } = await db.query('SELECT * FROM sync_runs ORDER BY id DESC LIMIT 50');

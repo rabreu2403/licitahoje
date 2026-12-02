@@ -251,3 +251,17 @@ A IA (Claude) lê as atividades (CNAE) de cada CNPJ, o perfil da empresa (UFs, m
 3. Em **API Keys**, clique em **Create Key**, dê um nome (ex.: `licitaok-replit`) e copie a chave (começa com `sk-ant-`; ela só aparece uma vez).
 4. No Replit, em **Secrets**, crie `ANTHROPIC_API_KEY` com a chave. Opcional: `ASSISTENTE_REVISAO_DIAS` (padrão 7; 0 desliga a revisão automática).
 5. Pare e rode o app (Stop/Run). Sem a chave, o assistente fica escondido e o resto do app funciona normalmente.
+
+## API de diagnóstico (somente leitura)
+
+Para o Claude consultar a base de produção ao investigar problemas, sem precisar pedir SQL na aba Database.
+
+- **Liga** com o secret `DIAG_API_TOKEN` (32+ caracteres aleatórios). Sem ele, `/diag` responde 404.
+- Cada chamada precisa do cabeçalho `Authorization: Bearer <token>` (nunca na URL).
+- Cada consulta roda numa conexão própria, em transação **READ ONLY** que sempre termina em ROLLBACK, com 15 s de tempo máximo e até 1.000 linhas.
+- Dentro da transação o app assume o papel `licitaok_diag`, que só lê as colunas permitidas: senhas, hashes, tokens, sessões, e-mails, WhatsApp, nomes de usuários e arquivos ficam de fora. Se o banco não deixar criar esse papel, a consulta SQL livre fica bloqueada e só os relatórios fixos funcionam.
+- Tudo fica registrado em **Plataforma → API de diagnóstico**.
+
+Rotas: `GET /diag` (ajuda), `/diag/tabelas`, `/diag/fontes`, `/diag/licitacao/:id`, `/diag/empresa/:id`, `POST /diag/sql` com `{"sql": "SELECT ...", "params": [], "limite": 200}`.
+
+Para desligar na hora: apague o secret e reinicie. Para trocar o token: mude o valor e reinicie.

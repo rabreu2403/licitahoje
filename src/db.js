@@ -10,11 +10,12 @@ if (!config.databaseUrl) {
 }
 
 const needsSsl = /sslmode=require|neon\.tech|replit/.test(config.databaseUrl);
-const pool = new Pool({
+// Mesma conexão do app; a API de diagnóstico (src/diag.js) abre conexões avulsas com ela.
+const conexao = {
   connectionString: config.databaseUrl,
   ssl: needsSsl ? { rejectUnauthorized: false } : undefined,
-  max: 10,
-});
+};
+const pool = new Pool({ ...conexao, max: 10 });
 
 async function query(text, params) {
   return pool.query(text, params);
@@ -42,4 +43,4 @@ async function migrate() {
   await pool.query(sql); // vários comandos numa só chamada = uma transação: se algo falhar, nada muda.
 }
 
-module.exports = { pool, query, tx, migrate };
+module.exports = { conexao, pool, query, tx, migrate };
