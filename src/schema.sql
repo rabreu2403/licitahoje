@@ -886,6 +886,37 @@ INSERT INTO fontes (slug, nome, tipo, config, site, ativo) VALUES
   ('doc-goiania', 'Diário Oficial de Goiânia (GO)', 'doe', '{"diario": "GO-GOIANIA"}', 'https://queridodiario.ok.org.br/pesquisa?territory_id=5208707', true)
 ON CONFLICT (slug) DO NOTHING;
 
+-- Sondagem leve das fontes a cada 5 min, separada da coleta (src/sondagem.js): mede se o site/API responde
+-- e em quanto tempo. Guardada por 15 dias; alimenta o aviso de fonte com problema e a faixa de 24 h em Fontes.
+CREATE TABLE IF NOT EXISTS fonte_sondagens (
+  id          BIGSERIAL PRIMARY KEY,
+  fonte       TEXT NOT NULL,
+  componente  TEXT NOT NULL,
+  em          TIMESTAMPTZ NOT NULL DEFAULT now(),
+  status      TEXT NOT NULL,           -- ok | lento | fora | erro
+  http        INTEGER,
+  ms          INTEGER,
+  erro        TEXT
+);
+CREATE INDEX IF NOT EXISTS fonte_sondagens_idx ON fonte_sondagens (fonte, componente, em DESC);
+CREATE INDEX IF NOT EXISTS fonte_sondagens_em_idx ON fonte_sondagens (em);
+
+-- Comunicados oficiais do PNCP e do Portal de Compras (indisponibilidades programadas, instabilidades,
+-- mudanças técnicas), lidos algumas vezes por dia (src/comunicados.js) e mostrados no aviso da fonte.
+CREATE TABLE IF NOT EXISTS comunicados_oficiais (
+  id            SERIAL PRIMARY KEY,
+  orgao         TEXT NOT NULL,          -- pncp | compras
+  numero        TEXT,
+  titulo        TEXT NOT NULL,
+  url           TEXT NOT NULL UNIQUE,
+  publicado_em  TIMESTAMPTZ,
+  texto         TEXT,
+  categoria     TEXT,                   -- indisponibilidade | tecnica | outro
+  datas         DATE[] NOT NULL DEFAULT '{}',
+  lido_em       TIMESTAMPTZ NOT NULL DEFAULT now(),
+  detalhe_em    TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS comunicados_oficiais_pub_idx ON comunicados_oficiais (publicado_em DESC);
 -- Diários Oficiais estaduais, lote 2: DF (DODF, vale para Brasília), RS e SC (PDF da edição, lido por src/sources/diario-pdf.js).
 INSERT INTO fontes (slug, nome, tipo, config, site, ativo) VALUES
   ('doe-df', 'Diário Oficial do Distrito Federal (DODF)', 'doe', '{"uf": "DF"}', 'https://dodf.df.gov.br', true),

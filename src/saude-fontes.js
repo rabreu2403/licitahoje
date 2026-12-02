@@ -33,7 +33,8 @@ function dica(msg, fonte) {
   if (/login|senha|credencia|401|unauthori/.test(m)) return 'O site recusou o login. Confira o usuário e a senha cadastrados para esta fonte.';
   if (/403|forbidden|rejected|bloque/.test(m)) return 'O site está recusando o acesso do robô (bloqueio). Tente "Testar" mais tarde; se continuar, o site pode ter mudado as regras de acesso.';
   if (/404|not found/.test(m)) return 'O endereço não existe mais. O site pode ter mudado; revise a configuração da fonte.';
-  if (/timeout|abort|econnreset|enotfound|eai_again|socket|fetch failed|http 5\d\d|50[0-4]/.test(m)) return 'O site parece fora do ar ou lento. Costuma voltar sozinho; o robô tenta de novo a cada sincronização.';
+  if (/\b429\b|limite de acessos/.test(m)) return 'O site está limitando os acessos do robô (HTTP 429). Costuma passar sozinho; se repetir muito, aumente o intervalo da sincronização.';
+  if (/tempo esgotado|timeout|abort|econnreset|enotfound|eai_again|socket|fetch failed|http 5\d\d|50[0-4]/.test(m)) return 'O site parece fora do ar ou lento. Costuma voltar sozinho; o robô tenta de novo a cada sincronização.';
   if (/json|unexpected token|inválid|formato/.test(m)) return 'O site mudou o formato das respostas. O conector precisa de ajuste.';
   if (fonte && fonte.tipo === 'api') return 'Fonte de API (geralmente criada pela IA): use "Testar"; se continuar falhando, desative-a e peça o mapeamento de novo em Plataforma > Fontes.';
   if (fonte && fonte.tipo === 'web') return 'Revise a URL e as palavras da configuração e use "Testar" para ver o que vem.';
@@ -130,14 +131,32 @@ const VALIDADE = 60 * 1000;
 async function problemas({ fresco = false } = {}) {
   if (!fresco && cache && Date.now() - cache.em < VALIDADE) return cache.lista;
   const { rows } = await db.query(SQL);
+  // Sondagem a cada 5 min (src/sondagem.js) e comunicados oficiais (src/comunicados.js): se falharem, o aviso
+  // continua só com as coletas.
+  const sondas = await require('./sondagem').resumo().catch((e) => { console.warn('[saude-fontes] sondagem:', e.message); return {}; });
+  const comunicados = require('./comunicados');
+  const avisosOficiais = await comunicados.recentes().catch((e) => { console.warn('[saude-fontes] comunicados:', e.message); return []; });
   const lista = [];
   for (const f of rows) {
-    const p = avaliar(f, f.runs);
-    if (p) lista.push({ id: f.id, slug: f.slug, nome: f.nome, tipo: f.tipo, ...p });
+    const p = combinar(avaliar(f, f.runs), require('./sondagem').avaliar(sondas[f.slug]));
+    if (p) lista.push({ id: f.id, slug: f.slug, nome: f.nome, tipo: f.tipo, ...p, comunicados: comunicados.paraFonte(avisosOficiais, f.tipo) });
   }
   lista.sort((a, b) => (a.nivel === b.nivel ? 0 : a.nivel === 'erro' ? -1 : 1));
   cache = { em: Date.now(), lista };
   return lista;
+}
+
+/**
+ * Junta o aviso das coletas com o da sondagem. A sondagem vê o problema em minutos; a coleta diz o efeito
+ * (o que deixou de chegar). Quando os dois existem, fica o mais grave como título e o outro como "agora".
+ */
+function combinar(coleta, sonda) {
+  if (!sonda) return coleta;
+  if (!coleta) return { ...sonda, dica: sonda.dica || dica(sonda.detalhe) };
+  const sondaPior = sonda.nivel === 'erro' && coleta.nivel !== 'erro';
+  const base = sondaPior ? { ...sonda, dica: dica(sonda.detalhe) } : coleta;
+  const outro = sondaPior ? coleta : sonda;
+  return { ...base, nivel: sondaPior || coleta.nivel === 'erro' ? 'erro' : base.nivel, agora: { titulo: outro.titulo, detalhe: outro.detalhe } };
 }
 
 const limpar = () => { cache = null; };
@@ -157,4 +176,4 @@ async function contador(req, res, next) {
 // Linhas de log da coleta que indicam falha parcial (a coleta segue, mas algo não veio).
 const FALHA_LOG = /falhou|n[ãa]o definid|bloquead|recusad|\berro\b/i;
 
-module.exports = { avaliar, problemas, contador, limpar, dica, FALHA_LOG, HORAS_SEM_ITENS };
+module.exports = { avaliar, combinar, problemas, contador, limpar, dica, FALHA_LOG, HORAS_SEM_ITENS };

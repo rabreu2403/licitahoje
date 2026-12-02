@@ -97,6 +97,8 @@ app.use((err, req, res, next) => {
   require('./inpi').iniciar();
   require('./base-dados').agendar();
   require('./mapeamento-ia').iniciar();
+  require('./sondagem').iniciar(); // sondagem leve das fontes a cada 5 min (separada da coleta)
+  require('./comunicados').iniciar(); // comunicados oficiais do PNCP e do Portal de Compras
   if (!require('./assistente').configurado()) console.warn('[aviso] Assistente de IA desligado: defina ANTHROPIC_API_KEY nos Secrets do Replit.');
 })().catch((e) => { console.error('Falha ao iniciar:', e); process.exit(1); });
 

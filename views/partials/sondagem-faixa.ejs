@@ -1,0 +1,13 @@
+<%
+  // Sondagem de uma fonte: um bloco por componente com o status atual, o tempo e a faixa das últimas 24 h.
+  const _rot = { ok: 'ok', lento: 'lento', fora: 'fora do ar', erro: 'recusando' };
+  const _cls = { ok: 'ok', lento: 'warn', fora: 'danger', erro: 'danger' };
+  const _seg = (ms) => (ms == null ? '' : ms < 1000 ? `${ms} ms` : `${(ms / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} s`);
+%>
+<% for (const c of comps) { const u = c.ultimas[0]; %>
+<div class="sonda">
+  <small><%= c.nome %>:</small>
+  <span class="tag <%= _cls[u.status] %>" title="<%= u.erro || '' %> · <%= dataHora(u.em) %>"><%= _rot[u.status] %><%= u.status === 'fora' || u.status === 'erro' ? '' : ` · ${_seg(u.ms)}` %></span>
+  <span class="faixa" title="Últimas 24 h, blocos de 30 min (mais antigo à esquerda)<%= c.disponibilidade != null ? ` · respondeu em ${c.disponibilidade}% das sondagens` : '' %><%= c.mediaMs != null ? ` · média ${_seg(c.mediaMs)}` : '' %>"><% for (const b of c.faixa) { %><b class="<%= b ? b.status : 'nada' %>"<% if (b) { %> title="<%= _rot[b.status] %> · <%= _seg(b.ms) %>"<% } %>></b><% } %></span>
+</div>
+<% } %>
