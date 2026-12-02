@@ -20,12 +20,14 @@ function criarDiarioPdf({ uf, nome, site, esfera = 'Estadual', municipio = null,
   async function* publicacoes({ de, ate, cfg = {}, log = () => {} }) {
     let lidos = 0;
     let falhas = 0;
+    let primeiraFalha = '';
     for (let dia = new Date(de); dia <= ate; dia = http.addDays(dia, 1)) {
       let lista;
       try {
         lista = await edicoes(new Date(dia), { cfg, log });
       } catch (e) {
         falhas++;
+        if (!primeiraFalha) primeiraFalha = e.message;
         log(`  ${dataBr(dia)}: falhou ao localizar a edição (${e.message})`);
         continue;
       }
@@ -40,6 +42,7 @@ function criarDiarioPdf({ uf, nome, site, esfera = 'Estadual', municipio = null,
         } catch (e) {
           if (e.semEdicao) { log(`  ${dataBr(dia)} (${rotulo}): sem edição`); continue; }
           falhas++;
+          if (!primeiraFalha) primeiraFalha = e.message;
           log(`  ${dataBr(dia)} (${rotulo}): falhou (${e.message})`);
           continue;
         }
@@ -57,7 +60,8 @@ function criarDiarioPdf({ uf, nome, site, esfera = 'Estadual', municipio = null,
         if (avisos.length) yield avisos;
       }
     }
-    if (falhas && !lidos) throw new Error(`nenhuma edição pôde ser lida (${falhas} falha(s))`);
+    // o motivo da primeira falha vai junto, para a tela Fontes mostrar o porquê (ex.: falha de conexão / certificado)
+    if (falhas && !lidos) throw new Error(`nenhuma edição pôde ser lida (${falhas} falha(s))${primeiraFalha ? `: ${String(primeiraFalha).slice(0, 300)}` : ''}`);
   }
   return {
     uf,

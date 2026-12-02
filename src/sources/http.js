@@ -1,5 +1,6 @@
 'use strict';
 // Cliente HTTP com timeout e novas tentativas (as APIs públicas oscilam bastante).
+const { buscar } = require('./rede');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function getJson(url, opts) {
@@ -33,7 +34,7 @@ async function getText(url, { retries = 3, timeoutMs = 45000, accept = '*/*', me
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), timeoutMs);
     try {
-      const res = await fetch(url, {
+      const res = await buscar(url, {
         method,
         body,
         headers: { Accept: accept, 'User-Agent': 'Mozilla/5.0 (compatible; licitaok-sync/1.0)', ...headers },
@@ -64,7 +65,7 @@ async function getBuffer(url, { timeoutMs = 45000, maxBytes = 25 * 1024 * 1024 }
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
-    const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; licitaok/1.0)' }, signal: ctrl.signal, redirect: 'follow' });
+    const res = await buscar(url, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; licitaok/1.0)' }, signal: ctrl.signal, redirect: 'follow' });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const tam = Number(res.headers.get('content-length') || 0);
     if (tam > maxBytes) throw new Error(`arquivo maior que ${Math.round(maxBytes / 1048576)} MB`);

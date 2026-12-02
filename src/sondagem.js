@@ -17,6 +17,7 @@
 const db = { query: (...a) => require('./db').query(...a) };
 const { ymd, addDays } = require('./sources/http');
 const { urlSegura } = require('./sources/url-segura');
+const { buscar } = require('./sources/rede');
 
 const INTERVALO_MIN = Number(process.env.SONDAGEM_MINUTOS || 5);
 const TIMEOUT_MS = 30_000;
@@ -85,7 +86,7 @@ function classificar({ http, ms, erro, site }) {
 }
 
 /** Faz uma sondagem. Não lê o corpo inteiro: só o começo (o tempo medido vai até o primeiro pedaço). */
-async function sondar(alvo, { fetchFn = fetch, timeoutMs = TIMEOUT_MS } = {}) {
+async function sondar(alvo, { fetchFn = buscar, timeoutMs = TIMEOUT_MS } = {}) {
   const inicio = Date.now();
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);

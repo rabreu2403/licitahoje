@@ -36,7 +36,7 @@ async function baixar(url, { timeoutMs = 90_000, maxBytes = MAX_POR_ARQUIVO } = 
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
-    const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; licitaok/1.0)' }, signal: ctrl.signal, redirect: 'follow' });
+    const res = await require('./sources/rede').buscar(url, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; licitaok/1.0)' }, signal: ctrl.signal, redirect: 'follow' });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const tam = Number(res.headers.get('content-length') || 0);
     if (tam && tam > maxBytes) throw new Error('arquivo grande demais');

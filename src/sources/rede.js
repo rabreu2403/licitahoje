@@ -1,0 +1,283 @@
+'use strict';
+/**
+ * fetch() mais tolerante com sites do governo que o navegador abre, mas o Node recusa.
+ *
+ * O fetch do Node só diz "fetch failed"; o motivo real fica em e.cause (código do OpenSSL ou da rede).
+ * Dois casos comuns em diários oficiais (vistos em 02/12/2026: MG, BA, CE, MA, TO, Manaus, Teresina):
+ *
+ *  1) Cadeia de certificado incompleta: o servidor manda só o certificado do site, sem o intermediário.
+ *     O navegador busca o intermediário sozinho (campo AIA do certificado); o Node não, e recusa com
+ *     UNABLE_TO_VERIFY_LEAF_SIGNATURE. Aqui buscamos o intermediário pelo AIA e refazemos a conexão com ele.
+ *     A verificação continua valendo: só confiamos no que fecha numa raiz conhecida do Node.
+ *  2) TLS antigo: servidor sem renegociação segura (RFC 5746), chave DH pequena ou cifra antiga, que o
+ *     OpenSSL 3 recusa por padrão. Aqui refazemos a conexão com essas opções liberadas para aquele site.
+ *
+ * Em qualquer outro caso a falha sobe com o motivo legível ("falha de conexão com host: ECONNRESET ...").
+ * Uso: const { buscar } = require('./rede'); await buscar(url, { method, headers, body, signal, redirect }).
+ */
+const tls = require('tls');
+const https = require('https');
+const httpMod = require('http');
+const crypto = require('crypto');
+const { Readable } = require('stream');
+
+const ERROS_CADEIA = new Set([
+  'UNABLE_TO_VERIFY_LEAF_SIGNATURE',
+  'UNABLE_TO_GET_ISSUER_CERT',
+  'UNABLE_TO_GET_ISSUER_CERT_LOCALLY',
+  'CERT_UNTRUSTED',
+]);
+const TLS_ANTIGO = /UNSAFE_LEGACY_RENEGOTIATION|DH_KEY_TOO_SMALL|HANDSHAKE_FAILURE|UNSUPPORTED_PROTOCOL|WRONG_VERSION_NUMBER|NO_PROTOCOLS_AVAILABLE|NO_SHARED_CIPHER|NO_CIPHERS_AVAILABLE|EE_KEY_TOO_SMALL|CA_MD_TOO_WEAK|CA_KEY_TOO_SMALL|legacy renegotiation|dh key too small|handshake failure|unsupported protocol/i;
+
+// Por site: o que foi preciso para conectar (para não descobrir de novo a cada chamada).
+const ajustes = new Map(); // host -> { ca?: string[], legado?: bool }
+
+function causa(e) {
+  let c = e && e.cause;
+  while (c && c.cause && !c.code) c = c.cause;
+  return c || null;
+}
+
+function codigoDe(e) {
+  const c = causa(e) || e || {};
+  return String(c.code || '');
+}
+
+/** Mensagem legível para "fetch failed": "falha de conexão com host: CODIGO (mensagem)". */
+function explicar(e, url) {
+  const c = causa(e);
+  if (!c || !e || e.message !== 'fetch failed') return e;
+  let host = url;
+  try { host = new URL(url).hostname; } catch { /* mantém */ }
+  const cod = c.code ? `${c.code}` : '';
+  const msg = c.message && c.message !== cod ? c.message : '';
+  const err = new Error(`falha de conexão com ${host}: ${[cod, msg && `(${msg})`].filter(Boolean).join(' ') || 'sem detalhe'}`);
+  err.cause = c;
+  err.code = c.code;
+  return err;
+}
+
+const ehErroCadeia = (cod) => ERROS_CADEIA.has(cod);
+const ehTlsAntigo = (cod, msg = '') => TLS_ANTIGO.test(cod) || TLS_ANTIGO.test(msg) || cod === 'EPROTO';
+
+function opcoesLegado() {
+  const c = crypto.constants;
+  return {
+    secureOptions: (c.SSL_OP_LEGACY_SERVER_CONNECT || 0) | (c.SSL_OP_ALLOW_UNSAFE_LEGACY_RENEGOTIATION || 0),
+    ciphers: 'DEFAULT@SECLEVEL=0',
+    minVersion: 'TLSv1',
+  };
+}
+
+// O AIA entrega um certificado (DER ou PEM) ou um pacote PKCS#7 (.p7c, comum na Sectigo) com vários.
+function certificadosDe(buf) {
+  const txt = buf.subarray(0, 64).toString('latin1');
+  if (txt.includes('-----BEGIN CERTIFICATE')) {
+    return (buf.toString('latin1').match(/-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g) || []).map((p) => new crypto.X509Certificate(p));
+  }
+  try { return [new crypto.X509Certificate(buf)]; } catch { /* pode ser PKCS#7 */ }
+  // PKCS#7: procura as SEQUENCEs (30 82 tt tt) que são certificados
+  const lista = [];
+  for (let i = 0; i + 4 < buf.length; i++) {
+    if (buf[i] !== 0x30 || buf[i + 1] !== 0x82) continue;
+    const tam = buf.readUInt16BE(i + 2) + 4;
+    if (i + tam > buf.length || tam < 300) continue;
+    try { lista.push(new crypto.X509Certificate(buf.subarray(i, i + tam))); i += tam - 1; } catch { /* não era */ }
+  }
+  return lista;
+}
+
+// O endereço do AIA vem do certificado do site: só endereços públicos (não deixa o site apontar para a rede interna).
+let conferirAia = (url) => require('./url-segura').urlSegura(url);
+
+async function baixarSimples(url, { timeoutMs = 15000, maxBytes = 1024 * 1024, saltos = 0 } = {}) {
+  if (saltos > 3) throw new Error('redirecionamentos demais');
+  await conferirAia(url);
+  return new Promise((resolve, reject) => {
+    const mod = url.startsWith('https:') ? https : httpMod;
+    const req = mod.get(url, { timeout: timeoutMs, headers: { 'User-Agent': 'Mozilla/5.0 (compatible; licitaok/1.0)' } }, (res) => {
+      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+        res.resume();
+        resolve(baixarSimples(new URL(res.headers.location, url).toString(), { timeoutMs, maxBytes, saltos: saltos + 1 }));
+        return;
+      }
+      if (res.statusCode !== 200) { res.resume(); reject(new Error(`HTTP ${res.statusCode}`)); return; }
+      const partes = [];
+      let tam = 0;
+      res.on('data', (d) => { tam += d.length; if (tam > maxBytes) req.destroy(new Error('arquivo grande demais')); else partes.push(d); });
+      res.on('end', () => resolve(Buffer.concat(partes)));
+      res.on('error', reject);
+    });
+    req.on('timeout', () => req.destroy(new Error('tempo esgotado')));
+    req.on('error', reject);
+  });
+}
+
+/** Certificado que o servidor apresenta (sem validar: só para ler o AIA). */
+function certificadoDoSite(host, porta, { legado = false, timeoutMs = 15000 } = {}) {
+  return new Promise((resolve, reject) => {
+    const s = tls.connect({ host, port: porta, servername: host, rejectUnauthorized: false, ...(legado ? opcoesLegado() : {}) }, () => {
+      const cert = s.getPeerCertificate(true);
+      s.end();
+      resolve(cert);
+    });
+    s.setTimeout(timeoutMs, () => s.destroy(new Error('tempo esgotado')));
+    s.on('error', reject);
+  });
+}
+
+function urlsAia(infoAccess) {
+  if (!infoAccess) return [];
+  return [].concat(infoAccess['CA Issuers - URI'] || []).filter((u) => /^https?:\/\//i.test(u));
+}
+
+let raizesExtras = [];
+const raizes = () => [...tls.rootCertificates, ...raizesExtras];
+
+let raizesX509 = null;
+function fechaNumaRaiz(x509) {
+  if (!raizesX509 || raizesX509.n !== raizes().length) {
+    raizesX509 = { n: raizes().length, lista: raizes().map((r) => { try { return new crypto.X509Certificate(r); } catch { return null; } }).filter(Boolean) };
+  }
+  return raizesX509.lista.some((r) => { try { return x509.checkIssued(r); } catch { return false; } });
+}
+
+/** Busca os intermediários pelo AIA, subindo até 4 níveis ou até achar uma raiz conhecida. */
+async function completarCadeia(host, porta, { legado = false } = {}) {
+  const cert = await certificadoDoSite(host, porta, { legado });
+  const pems = [];
+  let aia = urlsAia(cert && cert.infoAccess);
+  for (let nivel = 0; nivel < 4 && aia.length; nivel++) {
+    let certs = [];
+    for (const u of aia) {
+      try { certs = certificadosDe(await baixarSimples(u)); if (certs.length) break; } catch { /* tenta o próximo */ }
+    }
+    if (!certs.length) break;
+    // Só intermediários entram na lista: uma raiz (autoassinada) vinda do AIA NÃO é aceita, senão
+    // qualquer site poderia trazer a própria raiz. A cadeia tem de fechar numa raiz que o Node já conhece.
+    pems.push(...certs.filter((c) => c.issuer !== c.subject).map((c) => c.toString()));
+    // segue subindo pelo primeiro que ainda não fecha numa raiz conhecida
+    const x = certs.find((c) => !fechaNumaRaiz(c) && c.issuer !== c.subject);
+    if (!x || certs.some((c) => fechaNumaRaiz(c))) break;
+    const ia = x.infoAccess ? x.infoAccess.split('\n') : [];
+    aia = ia.filter((l) => l.startsWith('CA Issuers - URI:')).map((l) => l.slice('CA Issuers - URI:'.length).trim());
+  }
+  if (!pems.length) throw new Error('não foi possível completar a cadeia do certificado pelo AIA');
+  return pems;
+}
+
+function cabecalhosParaObjeto(h) {
+  if (!h) return {};
+  if (typeof h.forEach === 'function' && !Array.isArray(h)) { const o = {}; h.forEach((v, k) => { o[k] = v; }); return o; }
+  return { ...h };
+}
+
+/** Requisição pelo módulo https do Node, com as opções de TLS do site. Devolve um Response. */
+function requisitarNode(url, opts, ajuste, redirecoes = 0) {
+  return new Promise((resolve, reject) => {
+    const u = new URL(url);
+    const mod = u.protocol === 'https:' ? https : httpMod;
+    const tlsOpts = u.protocol === 'https:' ? {
+      servername: u.hostname,
+      ...(ajuste.ca ? { ca: [...raizes(), ...ajuste.ca] } : {}),
+      ...(ajuste.legado ? opcoesLegado() : {}),
+    } : {};
+    const req = mod.request(u, { method: opts.method || 'GET', headers: cabecalhosParaObjeto(opts.headers), signal: opts.signal, ...tlsOpts }, (res) => {
+      const st = res.statusCode;
+      if (st >= 300 && st < 400 && res.headers.location && (opts.redirect || 'follow') === 'follow') {
+        res.resume();
+        if (redirecoes >= 10) { reject(new Error('redirecionamentos demais')); return; }
+        const prox = new URL(res.headers.location, url).toString();
+        const mudaMetodo = st === 303 || ((st === 301 || st === 302) && (opts.method || 'GET') === 'POST');
+        const novo = mudaMetodo ? { ...opts, method: 'GET', body: undefined } : opts;
+        const hostProx = new URL(prox).host;
+        resolve(requisitarNode(prox, novo, ajustes.get(hostProx) || ajuste, redirecoes + 1));
+        return;
+      }
+      const headers = new Headers();
+      for (const [k, v] of Object.entries(res.headers)) [].concat(v).forEach((x) => headers.append(k, String(x)));
+      const semCorpo = st === 204 || st === 304 || (opts.method || 'GET') === 'HEAD';
+      const corpo = semCorpo ? null : Readable.toWeb(res);
+      if (semCorpo) res.resume();
+      const resp = new Response(corpo, { status: st < 200 ? 200 : st, statusText: res.statusMessage || '', headers });
+      Object.defineProperty(resp, 'url', { value: url });
+      resolve(resp);
+    });
+    req.on('error', reject);
+    if (opts.body !== undefined && opts.body !== null) req.write(typeof opts.body === 'string' || Buffer.isBuffer(opts.body) ? opts.body : String(opts.body));
+    req.end();
+  });
+}
+
+let fetchBase = (...a) => fetch(...a);
+
+/** Como fetch(), com os dois ajustes acima quando o site precisa. Erros de rede saem com o motivo. */
+async function buscar(url, opts = {}) {
+  let u;
+  try { u = new URL(url); } catch { return fetchBase(url, opts); }
+  const ajuste = ajustes.get(u.host);
+  if (ajuste && u.protocol === 'https:') {
+    try { return await requisitarNode(url, opts, ajuste); } catch (e) { throw explicarNode(e, u.hostname); }
+  }
+  try {
+    return await fetchBase(url, opts);
+  } catch (e) {
+    if (e && e.name === 'AbortError') throw e;
+    const cod = codigoDe(e);
+    const c = causa(e);
+    if (u.protocol !== 'https:' || !c) throw explicar(e, url);
+    const porta = Number(u.port) || 443;
+    const legado = ehTlsAntigo(cod, c.message);
+    let novo = null;
+    try {
+      if (ehErroCadeia(cod)) novo = { ca: await completarCadeia(u.hostname, porta) };
+      else if (legado) {
+        novo = { legado: true };
+        // TLS antigo costuma vir junto com cadeia incompleta: tenta primeiro só o legado
+      }
+    } catch (e2) {
+      throw explicar(e, url);
+    }
+    if (!novo) throw explicar(e, url);
+    try {
+      const r = await requisitarNode(url, opts, novo);
+      ajustes.set(u.host, novo);
+      return r;
+    } catch (e3) {
+      if (e3 && e3.name === 'AbortError') throw e3;
+      const cod3 = String((e3 && e3.code) || '');
+      // legado resolveu o TLS, mas a cadeia também está incompleta
+      if (novo.legado && !novo.ca && ehErroCadeia(cod3)) {
+        try {
+          const comCa = { legado: true, ca: await completarCadeia(u.hostname, porta, { legado: true }) };
+          const r = await requisitarNode(url, opts, comCa);
+          ajustes.set(u.host, comCa);
+          return r;
+        } catch (e4) {
+          if (e4 && e4.name === 'AbortError') throw e4;
+          throw explicarNode(e4, u.hostname);
+        }
+      }
+      throw explicarNode(e3, u.hostname);
+    }
+  }
+}
+
+function explicarNode(e, host) {
+  if (!e || e.name === 'AbortError' || /^falha de conexão/.test(e.message)) return e;
+  if (!e.code) return e;
+  const err = new Error(`falha de conexão com ${host}: ${e.code}${e.message && e.message !== e.code ? ` (${e.message})` : ''}`);
+  err.code = e.code;
+  err.cause = e;
+  return err;
+}
+
+module.exports = {
+  buscar,
+  explicar,
+  // para os testes
+  _ajustes: ajustes,
+  _setRaizesExtras(lista) { raizesExtras = lista || []; },
+  _setConferirAia(fn) { conferirAia = fn || ((url) => require('./url-segura').urlSegura(url)); },
+  _setFetchBase(fn) { fetchBase = fn || ((...a) => fetch(...a)); },
+};
