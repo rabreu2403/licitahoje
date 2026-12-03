@@ -95,3 +95,25 @@ test('sondagem: POST pequeno na busca do portal', () => {
 test('plataforma: link do portal da Cemig não é confundido com Licitar Digital', () => {
   assert.strictEqual(plataformas.porTexto('https://app2-compras.cemig.com.br/pesquisa/22131'), 'Portal de Compras da Cemig');
 });
+
+test('plataforma geral: "orgaos" guarda só as estatais escolhidas e "filtro" vai em toda busca', async (t) => {
+  const pedidos = [];
+  const orig = global.fetch;
+  t.after(() => { global.fetch = orig; });
+  global.fetch = async (url, opts) => {
+    pedidos.push(JSON.parse(opts.body));
+    const data = [
+      { ...ITEM, id: 5, platform: 'licitardigital', organizationName: 'COMPANHIA DE GÁS DE MINAS GERAIS - GASMIG', organizationUnitName: 'Gasmig' },
+      { ...ITEM, id: 6, platform: 'licitardigital', organizationName: 'Prefeitura Municipal de Uberaba', organizationUnitName: 'Secretaria de Saúde' },
+      { ...ITEM, id: 7, platform: 'licitardigital', organizationName: 'Codemge', organizationUnitName: 'Codemge' },
+    ];
+    return new Response(JSON.stringify({ data, meta: { count: 3, limit: 20, offset: 0 } }), { status: 201 });
+  };
+  const fonte = { slug: 'ld-estatais', nome: 'Licitar Digital', tipo: 'licitar',
+    config: { api: 'https://203.0.113.5', site: 'https://app2.licitardigital.com.br', filtro: { state: 'MG' }, orgaos: ['gasmig', 'codemge'] } };
+  const lotes = [];
+  for await (const l of licitar.fetchAll({ fonte, log: () => {} })) lotes.push(l);
+  assert.deepStrictEqual(lotes.flat().map((x) => x.chave), ['ld-estatais:5', 'ld-estatais:7']);
+  assert.ok(pedidos.every((b) => b.filter.state === 'MG'));
+  assert.strictEqual(lotes.flat()[0].link, 'https://app2.licitardigital.com.br/pesquisa/5');
+});
