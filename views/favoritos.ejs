@@ -10,7 +10,7 @@
   <% const pz = prazo(it.data_encerramento); %>
   <article class="item acomp">
     <div class="item-topo">
-      <span class="tag fav"><%= STATUS[it.status] %></span>
+      <% if (it.naoIniciada) { %><span class="tag danger" title="Etapa 1 · Análise Inicial ainda não começou">Análise não iniciada</span><% } else { %><span class="tag fav"><%= STATUS[it.status] %></span><% } %>
       <% if (pz) { %><span class="tag <%= pz.cls %>"><%= pz.txt %></span><% } %>
       <span class="tag claro"><%= it.modalidade || '' %></span>
       <% if (it.cnpj_numero) { %><span class="tag" title="CNPJ do acompanhamento">CNPJ <%= it.cnpj_razao || formatarCnpj(it.cnpj_numero) %></span><% } else { %><span class="tag verificar">Sem CNPJ vinculado</span><% } %>

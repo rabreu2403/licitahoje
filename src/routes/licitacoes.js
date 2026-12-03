@@ -274,7 +274,10 @@ router.get('/favoritos', requireLogin, async (req, res, next) => {
     for (const r of rows) {
       r.pct = r.total_etapas ? Math.round((r.feitas / r.total_etapas) * 100) : 0;
       r.atual = etapaAtual(r);
+      // Em análise, mas a Etapa 1 (Análise Inicial) nem começou: selo vermelho e vai para o topo da lista.
+      r.naoIniciada = r.status === 'em_analise' && !!r.atual && r.atual.etapa === 0 && r.atual.status === 'pendente';
     }
+    rows.sort((a, b) => Number(b.naoIniciada) - Number(a.naoIniciada)); // estável: mantém a ordem por encerramento
     // Quantidade em cada aba (todas as abas, não só a aberta). "Todas" soma tudo, como a lista dela.
     const { rows: grupos } = await db.query('SELECT status, count(*)::int AS n FROM favoritos WHERE company_id = $1 GROUP BY status', [req.user.company_id]);
     const qtdPorStatus = Object.fromEntries(Object.keys(STATUS).map((k) => [k, 0]));
