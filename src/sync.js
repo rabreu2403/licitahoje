@@ -181,6 +181,49 @@ async function posProcessar(log) {
   try { return await posRodando; } finally { posRodando = null; fimTarefa(); }
 }
 
+// ------------------------------------------------------------------------------------------------
+// Coleta num processo separado (src/coletor.js). Ligada na produção; COLETA_SEPARADA=0 desliga, =1 liga em
+// qualquer ambiente. Se o processo da coleta cair, as coletas em andamento dão erro e o próximo pedido abre outro.
+// ------------------------------------------------------------------------------------------------
+const coletaSeparada = () => (process.env.COLETA_SEPARADA ? process.env.COLETA_SEPARADA === '1' : config.isProd);
+let coletor = null;
+const pedidos = new Map(); // id -> { resolve, reject, log }
+let proximoId = 1;
+
+function abrirColetor() {
+  if (coletor) return coletor;
+  const { fork } = require('child_process');
+  const filho = fork(require('path').join(__dirname, 'coletor.js'), [], { stdio: 'inherit', env: process.env });
+  filho.on('message', (m) => {
+    const p = m && pedidos.get(m.id);
+    if (!p) return;
+    if ('log' in m) return p.log(m.log);
+    pedidos.delete(m.id);
+    if ('erro' in m) p.reject(new Error(m.erro)); else p.resolve(m.resultado);
+  });
+  const fim = (motivo) => {
+    if (coletor !== filho) return;
+    coletor = null;
+    for (const [id, p] of pedidos) { pedidos.delete(id); p.reject(new Error(`processo da coleta parou (${motivo})`)); }
+  };
+  filho.on('exit', (code, sinal) => fim(sinal || `código ${code}`));
+  filho.on('error', (e) => fim(e.message));
+  coletor = filho;
+  console.log(`[sync] processo da coleta aberto (pid ${filho.pid})`);
+  return filho;
+}
+
+function coletarNoColetor(fonte, { log }) {
+  return new Promise((resolve, reject) => {
+    const id = proximoId++;
+    pedidos.set(id, { resolve, reject, log });
+    try { abrirColetor().send({ id, fonteId: fonte.id }); } catch (e) { pedidos.delete(id); reject(e); }
+  });
+}
+
+/** Fecha o processo da coleta (testes; o próprio processo também fecha quando o site para). */
+function fecharColetor() { if (coletor) { coletor.disconnect(); coletor = null; } }
+
 async function runSync({ sources, log = console.log } = {}) {
   const { rows: todas } = await db.query('SELECT * FROM fontes ORDER BY id');
   const tag = plataformaTagger(todas);
@@ -193,7 +236,8 @@ async function runSync({ sources, log = console.log } = {}) {
     for (let f = fila.shift(); f; f = fila.shift()) {
       await pegarVaga();
       const fim = require('./desempenho').tarefa(`coleta ${f.slug}`);
-      const r = await coletarFonte(f, { tag, log }).catch((e) => { log(`[sync] ${f.nome}: ERRO ${e.message}`); return null; })
+      const coletar = coletaSeparada() ? coletarNoColetor(f, { log }) : coletarFonte(f, { tag, log });
+      const r = await coletar.catch((e) => { log(`[sync] ${f.nome}: ERRO ${e.message}`); return null; })
         .finally(() => { fim(); devolverVaga(); });
       resumo[f.slug] = r || { pulada: true };
     }
@@ -228,4 +272,4 @@ function startScheduler() {
   console.log(`[sync] sincronização automática a cada ${min} min`);
 }
 
-module.exports = { coletarFonte, limparOrfas, runSync, upsertBatch, startScheduler, plataformaTagger };
+module.exports = { fecharColetor, coletarFonte, limparOrfas, runSync, upsertBatch, startScheduler, plataformaTagger };
