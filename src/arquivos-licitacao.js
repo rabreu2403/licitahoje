@@ -90,6 +90,11 @@ async function executar(licitacaoId, forcar) {
     `SELECT id, raw, arquivos_em, fontes, numero_controle_pncp, link, link_origem, objeto, informacao_complementar
        FROM licitacoes WHERE id=$1`, [licitacaoId]);
   if (!l) return { baixados: [], ignorados: [], semPncp: true };
+  // Licitações CAIXA: o portal barra robôs, então nada é baixado; o usuário envia o TR (enviar()).
+  if (require('./sources/caixa').ehCaixa(l)) {
+    await db.query('UPDATE licitacoes SET arquivos_em=now(), arquivos_erro=NULL, arquivos_origem=NULL WHERE id=$1', [licitacaoId]);
+    return { baixados: [], ignorados: [], manual: true };
+  }
   if (!forcar && l.arquivos_em && Date.now() - new Date(l.arquivos_em).getTime() < RECENTE_MIN * 60_000) return { recente: true, baixados: [], ignorados: [] };
   let achado;
   try {
@@ -121,7 +126,8 @@ async function executar(licitacaoId, forcar) {
     linhas.push({ tipo: a.tipo, titulo: a.titulo, url: a.url, conteudo: null });
   }
   await db.tx(async (c) => {
-    await c.query('DELETE FROM licitacao_arquivos WHERE licitacao_id=$1', [licitacaoId]);
+    // Os arquivos enviados pelo usuário ficam (enviado_por preenchido).
+    await c.query('DELETE FROM licitacao_arquivos WHERE licitacao_id=$1 AND enviado_por IS NULL', [licitacaoId]);
     for (const [i, r] of linhas.entries()) {
       await c.query(
         `INSERT INTO licitacao_arquivos (licitacao_id, tipo, titulo, url_origem, tamanho, conteudo, ordem)
@@ -136,15 +142,49 @@ async function executar(licitacaoId, forcar) {
 // Lista para a tela (sem o conteúdo), na ordem Edital, TR, perguntas e respostas, anexos.
 async function listar(licitacaoId) {
   const { rows } = await db.query(
-    `SELECT id, tipo, titulo, url_origem, tamanho, (conteudo IS NOT NULL) AS guardado, criado_em
+    `SELECT id, tipo, titulo, url_origem, tamanho, (conteudo IS NOT NULL) AS guardado, criado_em, (enviado_por IS NOT NULL) AS enviado
        FROM licitacao_arquivos WHERE licitacao_id=$1
       ORDER BY CASE tipo WHEN 'edital' THEN 0 WHEN 'tr' THEN 1 WHEN 'qa' THEN 2 ELSE 3 END, ordem`, [licitacaoId]);
   return rows;
 }
 
 async function situacao(licitacaoId) {
-  const { rows: [l] } = await db.query('SELECT arquivos_em, arquivos_erro, arquivos_origem FROM licitacoes WHERE id=$1', [licitacaoId]);
-  return { baixando: emAndamento.has(licitacaoId), em: l && l.arquivos_em, erro: l && l.arquivos_erro, origem: l && l.arquivos_origem };
+  const { rows: [l] } = await db.query('SELECT arquivos_em, arquivos_erro, arquivos_origem, fontes, raw FROM licitacoes WHERE id=$1', [licitacaoId]);
+  // manual: a fonte não deixa baixar (Licitações CAIXA); a tela pede o envio do TR e aponta o portal.
+  const manual = require('./sources/caixa').ehCaixa(l);
+  return { baixando: emAndamento.has(licitacaoId), em: l && l.arquivos_em, erro: l && l.arquivos_erro, origem: l && l.arquivos_origem,
+    manual, portal: manual ? require('./sources/caixa').PORTAL : null };
+}
+
+const MAX_ENVIO = 30 * 1024 * 1024;
+/**
+ * Arquivo enviado pelo usuário (ex.: o Termo de Referência baixado no portal Licitações CAIXA). Aceita PDF, ou ZIP
+ * com PDFs. Fica guardado na licitação (vale para todas as empresas que a acompanham, como os baixados), e o
+ * "Baixar de novo" não apaga. tipo: 'tr' | 'edital' | 'anexo'. Devolve { guardados, ignorados }.
+ */
+async function enviar(licitacaoId, { nome, buf, tipo, usuarioId }) {
+  const t = ['tr', 'edital', 'anexo'].includes(tipo) ? tipo : 'tr';
+  if (!buf || !buf.length) throw new Error('arquivo vazio');
+  if (buf.length > MAX_ENVIO) throw new Error(`arquivo maior que ${MAX_ENVIO / 1048576} MB`);
+  const { pdfs, ignorados } = EA.extrairPdfs([{ titulo: nome || 'arquivo.pdf', tipoInformado: null, buf }]);
+  if (!pdfs.length) throw new Error(ignorados[0] ? `não foi possível ler: ${ignorados[0]}` : 'envie um PDF (ou um ZIP com PDFs)');
+  const { rows: [{ ordem }] } = await db.query('SELECT coalesce(max(ordem), 0) + 1 AS ordem FROM licitacao_arquivos WHERE licitacao_id=$1', [licitacaoId]);
+  await db.tx(async (c) => {
+    for (const [i, p] of pdfs.entries()) {
+      // Num ZIP, o TR é o que foi escolhido; os outros PDFs ficam como anexo, salvo se o nome disser que é o TR/edital.
+      const tp = pdfs.length === 1 ? t : (p.tipo === 'anexo' ? 'anexo' : p.tipo);
+      await c.query(
+        `INSERT INTO licitacao_arquivos (licitacao_id, tipo, titulo, url_origem, tamanho, conteudo, ordem, enviado_por)
+         VALUES ($1,$2,$3,NULL,$4,$5,$6,$7)`,
+        [licitacaoId, tp, String(p.titulo).slice(0, 500), p.buf.length, p.buf, ordem + i, usuarioId || 0]);
+    }
+  });
+  return { guardados: pdfs.length, ignorados };
+}
+
+async function removerEnviado(licitacaoId, arquivoId) {
+  const { rowCount } = await db.query('DELETE FROM licitacao_arquivos WHERE id=$1 AND licitacao_id=$2 AND enviado_por IS NOT NULL', [arquivoId, licitacaoId]);
+  return rowCount > 0;
 }
 
 async function conteudo(licitacaoId, arquivoId) {
@@ -152,4 +192,4 @@ async function conteudo(licitacaoId, arquivoId) {
   return a || null;
 }
 
-module.exports = { TIPOS, tipoDoArquivo, nomeDoCabecalho, guardar, listar, situacao, conteudo };
+module.exports = { TIPOS, tipoDoArquivo, nomeDoCabecalho, guardar, listar, situacao, conteudo, enviar, removerEnviado, MAX_ENVIO };

@@ -19,6 +19,7 @@ const EXEMPLOS = {
   doe: '{\n  "uf": "SP"\n}',
   web: '{\n  "url": "https://www.exemplo.sp.gov.br/licitacoes/rss",\n  "uf": "SP",\n  "orgao": "Diário Oficial do Estado",\n  "palavras": ["licitação", "pregão", "edital"]\n}',
   api: '{\n  "url": "https://exemplo.com/api/processos?inicio={data_inicio}&fim={data_fim}&pagina={pagina}",\n  "itens": "dados",\n  "campos": { "id": "id", "objeto": "objeto", "orgao_nome": "orgao.nome", "uf": "uf", "data_publicacao": "dataPublicacao" },\n  "link": "https://exemplo.com/processo/{id}"\n}',
+  caixa: '{\n  "dias": 45\n}',
   licitar: '{\n  "api": "https://api-manager-compras.cemig.com.br",\n  "site": "https://app2-compras.cemig.com.br",\n  "arquivos": "https://arquivos-compras.cemig.com.br",\n  "plataforma": "cemig",\n  "uf": "MG"\n}',
   pncp: '{}',
   comprasgov: '{}',
