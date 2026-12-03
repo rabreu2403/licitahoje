@@ -52,3 +52,10 @@ test('apelido: município/prefeitura/câmara abreviam só a primeira palavra (re
   const s = A.sugerirLocal({ orgao_nome: 'Município de São José dos Campos', objeto: 'Aquisição de medicamentos' });
   assert.ok(!/Medicament$/.test(s), s);
 });
+
+test('apelido: ministério abrevia só a palavra (Min. da Saúde); Ministério Público continua sigla', () => {
+  assert.strictEqual(A.siglaDeduzida('MINISTERIO DA SAUDE').sigla, 'Min. da Saúde');
+  assert.strictEqual(A.siglaDeduzida('MINISTERIO DA JUSTICA E SEGURANCA PUBLICA').sigla, 'Min. da Justiça e Segurança Pública');
+  assert.strictEqual(A.siglaDeduzida('MINISTERIO PUBLICO DO ESTADO DE SAO PAULO').sigla, 'MPSP');
+  assert.strictEqual(A.siglaDeduzida('MUNICIPIO DE JATAI').sigla, 'Mun. de Jataí');
+});

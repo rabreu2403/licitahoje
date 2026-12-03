@@ -22,7 +22,7 @@ const SISTEMA = [
   'Exemplos: Companhia de Saneamento Ambiental do Distrito Federal = CAESB; Advocacia Geral da União = AGU; Agência Nacional do Cinema = ANCINE;',
   'Instituto de Gestão Previdenciária do Estado do Pará = IGEPPS; Empresa de Assistência Técnica e Extensão Rural do DF = EMATER; Instituto Chico Mendes = ICMBio;',
   'Secretaria de Estado da Saúde (com UF CE) = SESA; Fundo Municipal de Saúde de Morrinhos = FMS Morrinhos.',
-  'Município, prefeitura e câmara municipal NÃO viram sigla: responda null para eles.',
+  'Município, prefeitura, câmara municipal e ministério NÃO viram sigla: responda null para eles (Ministério Público sim: MPF, MPSP).',
   'Use a cidade/UF informada para desambiguar órgãos de nome genérico. Use a grafia usual (ICMBio, Embrapa, Fiocruz).',
   'Se não houver sigla conhecida nem razoável, responda null para aquele órgão. Não invente siglas longas: até 15 caracteres.',
   'Responda SOMENTE com um JSON: [{"id": <id>, "sigla": "SIGLA" ou null}, ...], um item para cada órgão da lista, sem texto antes ou depois.',
@@ -62,7 +62,7 @@ async function preencher({ limite = POR_SYNC, log = () => {} } = {}) {
             (SELECT concat_ws('/', nullif(l.municipio, ''), nullif(l.uf, '')) FROM licitacoes l WHERE l.orgao_cnpj = o.cnpj LIMIT 1) AS local
        FROM orgaos o
       WHERE o.sigla IS NULL AND coalesce(o.nome, '') <> ''
-        AND o.nome !~* '^(munic[ií]pio|prefeitura|c[aâ]mara municipal) '  -- esses usam "Mun. de X" (apelido.nomeLocal), não sigla
+        AND (o.nome !~* '^(munic[ií]pio|prefeitura|c[aâ]mara municipal|minist[eé]rio) ' OR o.nome ~* '^minist[eé]rio p[uú]blico')  -- esses usam "Mun. de X" (apelido.nomeLocal), não sigla
         AND (o.sigla_ia_em IS NULL OR o.sigla_ia_em < now() - interval '60 days')
       ORDER BY EXISTS (SELECT 1 FROM favoritos f JOIN licitacoes l ON l.id = f.licitacao_id WHERE l.orgao_cnpj = o.cnpj) DESC,
                (SELECT count(*) FROM licitacoes l WHERE l.orgao_cnpj = o.cnpj) DESC, o.cnpj
