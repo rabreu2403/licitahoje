@@ -609,3 +609,5 @@ form.form-inline button.link { padding: 0; margin-top: 4px; }
 input.sugerindo { background-image: linear-gradient(90deg, transparent, rgba(200,241,105,.35), transparent); background-size: 200% 100%; animation: sugerindo 1.2s linear infinite; }
 @keyframes sugerindo { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 .acompanhar-cnpj input[name=apelido] { min-width: 260px; }
+.sigla-orgao { flex-wrap: nowrap; margin: 0; }
+.sigla-orgao input[name=sigla] { min-width: 0; width: 7.5rem; flex: 0 0 auto; }

@@ -54,12 +54,27 @@ function siglaDoNome(nome) {
   return null;
 }
 
-/** Como o órgão aparece no apelido, sem IA. */
+/**
+ * Sigla do órgão deduzida sem IA: tabela/regras de src/siglas-orgaos.js, depois a sigla escrita no próprio nome.
+ * Devolve { sigla, fonte: 'tabela' | 'nome' } ou null. Usada para preencher orgaos.sigla.
+ */
+function siglaDeduzida(nome) {
+  const t = require('./siglas-orgaos').siglaConhecida(nome);
+  if (t) return { sigla: t, fonte: 'tabela' };
+  const n = siglaDoNome(nome);
+  return n ? { sigla: n, fonte: 'nome' } : null;
+}
+
+/** Como o órgão aparece no apelido, sem IA. `l.orgao_sigla` = orgaos.sigla (Plataforma > Órgãos), quando houver. */
 function orgaoCurto(l) {
   const nome = String(l.orgao_nome || '').trim();
   const unidade = String(l.unidade_nome || '').trim();
-  const sigla = siglaDoNome(nome);
-  if (sigla) return sigla;
+  if (l.orgao_sigla) return limpar(l.orgao_sigla);
+  const ded = siglaDeduzida(nome);
+  if (ded) return ded.sigla;
+  // Órgão genérico ("ESTADO DO PIAUI") com unidade conhecida (Tribunal de Justiça...): a unidade é mais conhecida.
+  const daUnidadeConhecida = require('./siglas-orgaos').siglaConhecida(unidade);
+  if (daUnidadeConhecida) return daUnidadeConhecida;
   let m = nome.match(/^(?:munic[íi]pio|prefeitura(?: municipal)?)\s+(?:de|da|do)\s+(.+)$/i);
   if (m) return `Pref. ${titulo(m[1])}`;
   m = nome.match(/^c[âa]mara municipal\s+(?:de|da|do)\s+(.+)$/i);
@@ -143,8 +158,12 @@ const configurado = () => !!process.env.ANTHROPIC_API_KEY;
 
 const SISTEMA = [
   'Você cria apelidos curtos para editais de licitação no Brasil, para a equipe de uma empresa fornecedora se referir ao edital.',
-  `Formato: "<como o órgão comprador é conhecido no mercado> – <assunto em 1 a 3 palavras>", no máximo ${MAX} caracteres.`,
-  'O órgão: use a sigla ou o nome curto pelo qual ele é conhecido (ANS, ANCINE, ICMBio, AGU, CAESB, SERPRO, Epagri, TJPI, PMMG, Sabesp, Pref. Caxias do Sul).',
+  `Formato: "<órgão> – <assunto em 1 a 3 palavras>", no máximo ${MAX} caracteres.`,
+  'O órgão: SEMPRE QUE POSSÍVEL, a SIGLA pela qual ele é conhecido no mercado. Exemplos: Companhia de Saneamento Ambiental do Distrito Federal = CAESB;',
+  'Fundação Instituto Brasileiro de Geografia e Estatística = IBGE; Agência Nacional do Cinema = ANCINE; Agência Nacional de Saúde Suplementar = ANS;',
+  'Agência Amazonense de Desenvolvimento Econômico, Social e Ambiental = AADESAM; Advocacia-Geral da União = AGU; Serviço Federal de Processamento de Dados = SERPRO;',
+  'Empresa de Assistência Técnica e Extensão Rural do DF = EMATER-DF; Instituto Chico Mendes = ICMBio; Tribunal de Justiça do Piauí = TJPI.',
+  'Se for informada uma "Sigla já cadastrada", use exatamente ela. Só sem sigla conhecida use o nome curto.',
   'Para municípios use "Pref. <cidade>"; para câmaras, "Câmara <cidade>". Se a unidade compradora for mais conhecida (ex.: um tribunal dentro do "Estado do Piauí"), use ela.',
   'O assunto: o que está sendo comprado, sem "contratação de empresa especializada", "registro de preços" etc. Ex.: "Fábrica de software", "Dados e analytics", "Merenda escolar".',
   'Responda só com o apelido, sem aspas e sem explicação.',
@@ -157,7 +176,7 @@ async function sugerirIA(l) {
   const assistente = require('./assistente');
   const pedido = assistente.criarMensagem({
     model: MODELO, max_tokens: 60, system: SISTEMA,
-    messages: [{ role: 'user', content: `Órgão: ${l.orgao_nome || '—'}\nUnidade: ${l.unidade_nome || '—'}\nLocal: ${[l.municipio, l.uf].filter(Boolean).join('/') || '—'}\nObjeto: ${String(l.objeto || '').slice(0, 600)}` }],
+    messages: [{ role: 'user', content: `${l.orgao_sigla ? `Sigla já cadastrada: ${l.orgao_sigla}\n` : ''}Órgão: ${l.orgao_nome || '—'}\nUnidade: ${l.unidade_nome || '—'}\nLocal: ${[l.municipio, l.uf].filter(Boolean).join('/') || '—'}\nObjeto: ${String(l.objeto || '').slice(0, 600)}` }],
   });
   let tempo;
   const limite = new Promise((resolve) => { tempo = setTimeout(() => resolve(null), TEMPO_IA_MS); });
@@ -167,6 +186,7 @@ async function sugerirIA(l) {
     const texto = (r.content || []).filter((c) => c.type === 'text').map((c) => c.text).join(' ');
     const apelido = limpar(texto.replace(/^["'“”]+|["'“”.]+$/g, '').split('\n')[0]);
     if (!apelido) return null;
+    await guardarSiglaIA(l, apelido);
     if (cache.size >= 500) cache.delete(cache.keys().next().value);
     cache.set(l.id, apelido);
     return apelido;
@@ -176,4 +196,18 @@ async function sugerirIA(l) {
   } finally { clearTimeout(tempo); }
 }
 
-module.exports = { MAX, limpar, sugerirLocal, sugerirIA, configurado, _interno: { orgaoCurto, assuntoCurto, siglaDoNome } };
+/**
+ * A sigla que a IA usou no apelido ("ANCINE – Desenvolvimento" → ANCINE) fica guardada no cadastro do órgão
+ * (Plataforma > Órgãos) para os próximos editais dele. Só preenche quando o órgão ainda não tem sigla:
+ * nunca troca uma sigla da tabela, do nome ou corrigida à mão.
+ */
+async function guardarSiglaIA(l, apelido) {
+  if (!l.orgao_cnpj || l.orgao_sigla) return;
+  const sigla = apelido.split(/\s+[–-]\s+/)[0].trim();
+  if (!/^[A-Za-zÀ-ÿ0-9-]{2,14}$/.test(sigla) || (sigla.match(/[A-ZÀ-Ý]/g) || []).length < 2) return; // "Pref. Natal" não é sigla
+  try {
+    await require('./db').query("UPDATE orgaos SET sigla = $2, sigla_fonte = 'ia' WHERE cnpj = $1 AND sigla IS NULL", [l.orgao_cnpj, sigla]);
+  } catch (e) { console.error('[apelido] sigla:', e.message); }
+}
+
+module.exports = { MAX, limpar, sugerirLocal, sugerirIA, configurado, siglaDeduzida, _interno: { orgaoCurto, assuntoCurto, siglaDoNome, guardarSiglaIA } };

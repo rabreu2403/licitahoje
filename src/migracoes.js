@@ -140,6 +140,20 @@ MIGRACOES['2026-12-02-desfaz-casamentos-errados-e-recalcula'] = async () => {
   return `${r.desfeitos} de ${r.conferidos} ligação(ões) de aviso desfeita(s); recálculo das notas iniciado`;
 };
 
+// Sigla dos órgãos (Plataforma > Órgãos): preenche os já cadastrados pela tabela de siglas conhecidas e pelo nome.
+MIGRACOES['2026-12-03-siglas-orgaos'] = async () => {
+  const { siglaDeduzida } = require('./apelido');
+  const { rows } = await db.query('SELECT cnpj, nome FROM orgaos WHERE sigla IS NULL');
+  let n = 0;
+  for (const o of rows) {
+    const d = siglaDeduzida(o.nome);
+    if (!d) continue;
+    await db.query('UPDATE orgaos SET sigla = $2, sigla_fonte = $3 WHERE cnpj = $1 AND sigla IS NULL', [o.cnpj, d.sigla, d.fonte]);
+    n++;
+  }
+  return `${n} de ${rows.length} órgão(s) ganharam sigla`;
+};
+
 async function rodar() {
   await db.query('CREATE TABLE IF NOT EXISTS migracoes_dados (nome TEXT PRIMARY KEY, executada_em TIMESTAMPTZ NOT NULL DEFAULT now(), resultado TEXT)');
   let backupFeito = false;

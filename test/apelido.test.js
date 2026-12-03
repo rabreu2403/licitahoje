@@ -25,3 +25,21 @@ test('apelido: sugestão nunca passa de 40 caracteres', () => {
   const s = A.sugerirLocal({ orgao_nome: 'MUNICIPIO DE SAO JOAO DO PARAISO DO NORTE DE MINAS', objeto: 'Registro de preços para futura e eventual aquisição de materiais de construção civil' });
   assert.ok(s.length <= A.MAX, s);
 });
+
+test('apelido: siglas conhecidas no mercado (exemplos do Roberto e famílias de órgãos)', () => {
+  const casos = {
+    'Companhia de Saneamento Ambiental do Distrito Federal': 'CAESB', 'FUNDACAO INSTIT BRAS DE GEOGRAFIA E ESTATISTICA': 'IBGE',
+    'AGENCIA NACIONAL DO CINEMA': 'ANCINE', 'AGENCIA NACIONAL DE SAUDE SUPLEMENTAR': 'ANS',
+    'AGENCIA AMAZONENSE DE DESENVOLVIMENTO ECONOMICO, SOCIAL E AMBIENTAL': 'AADESAM', 'ADVOCACIA GERAL DA UNIAO': 'AGU',
+    'SERVICO FEDERAL DE PROCESSAMENTO DE DADOS ': 'SERPRO', 'Empresa de Assistência Técnica e Extensão Rural do Distrito Federal': 'EMATER-DF',
+    'UNIVERSIDADE FEDERAL DE MINAS GERAIS': 'UFMG', 'INSTITUTO FEDERAL DE EDUCACAO, CIENCIA E TECNOLOGIA DE SAO PAULO': 'IFSP',
+    'TRIBUNAL DE JUSTICA DO ESTADO DE MINAS GERAIS': 'TJMG', 'POLICIA MILITAR DA BAHIA': 'PMBA',
+  };
+  for (const [nome, sigla] of Object.entries(casos)) assert.match(A.sugerirLocal({ orgao_nome: nome, objeto: 'Aquisição de notebooks' }), new RegExp(`^${sigla} – `), nome);
+});
+
+test('apelido: sigla cadastrada no órgão (Plataforma > Órgãos) vem antes de tudo', () => {
+  assert.match(A.sugerirLocal({ orgao_nome: 'AGENCIA NACIONAL DO CINEMA', orgao_sigla: 'Ancine', objeto: 'x' }), /^Ancine/);
+  assert.strictEqual(A.siglaDeduzida('MUNICIPIO DE NATAL'), null);
+  assert.deepStrictEqual(A.siglaDeduzida('AGENCIA NACIONAL DO CINEMA'), { sigla: 'ANCINE', fonte: 'tabela' });
+});

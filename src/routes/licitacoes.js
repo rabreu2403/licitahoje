@@ -179,7 +179,7 @@ router.get('/licitacoes/:id', requireLogin, async (req, res, next) => {
     const arqSit = fav ? await AL.situacao(id) : null;
     // Na licitação acompanhada, a aderência só aparece depois de "Verificar regra de Aderência".
     const mostrarAderencia = !fav || req.query.aderencia === '1';
-    res.render('licitacao', { APELIDO_MAX, apelidoSugerido: AP.sugerirLocal(l), apelidoIA: AP.configurado(), l, fav, STATUS, nomesFontes: nomes, notas, formatarCnpj: perfil.formatarCnpj, orgao, meusCnpjs, cnpjSugerido: sugerido ? sugerido.id : null, parecer, VEREDITOS: parecerIA.VEREDITOS, compartilhar: require('../compartilhar'), arquivos, arqSit, mostrarAderencia });
+    res.render('licitacao', { APELIDO_MAX, apelidoSugerido: AP.sugerirLocal({ ...l, orgao_sigla: org && org.sigla }), apelidoIA: AP.configurado(), l, fav, STATUS, nomesFontes: nomes, notas, formatarCnpj: perfil.formatarCnpj, orgao, meusCnpjs, cnpjSugerido: sugerido ? sugerido.id : null, parecer, VEREDITOS: parecerIA.VEREDITOS, compartilhar: require('../compartilhar'), arquivos, arqSit, mostrarAderencia });
   } catch (e) { next(e); }
 });
 
@@ -218,7 +218,8 @@ router.get('/licitacoes/:id/apelido-sugerido', requireLogin, async (req, res, ne
   try {
     const id = Number(req.params.id);
     if (!Number.isSafeInteger(id)) return res.status(404).json({});
-    const { rows: [l] } = await db.query('SELECT id, orgao_nome, unidade_nome, municipio, uf, objeto FROM licitacoes WHERE id = $1', [id]);
+    const { rows: [l] } = await db.query(`SELECT l.id, l.orgao_nome, l.orgao_cnpj, l.unidade_nome, l.municipio, l.uf, l.objeto, o.sigla AS orgao_sigla
+         FROM licitacoes l LEFT JOIN orgaos o ON o.cnpj = l.orgao_cnpj WHERE l.id = $1`, [id]);
     if (!l) return res.status(404).json({});
     const ia = await AP.sugerirIA(l);
     res.json({ apelido: ia || AP.sugerirLocal(l), origem: ia ? 'ia' : 'regra' });
@@ -300,7 +301,7 @@ router.get('/favoritos', requireLogin, async (req, res, next) => {
     const values = [req.user.company_id];
     if (status) values.push(status);
     const { rows } = await db.query(
-      `SELECT f.status, f.notas, f.apelido, l.unidade_nome, f.updated_at, u.name AS autor, ec.cnpj AS cnpj_numero, ec.razao_social AS cnpj_razao, l.id, l.objeto, l.orgao_nome, l.uf, l.municipio,
+      `SELECT f.status, f.notas, f.apelido, l.unidade_nome, (SELECT o.sigla FROM orgaos o WHERE o.cnpj = l.orgao_cnpj) AS orgao_sigla, f.updated_at, u.name AS autor, ec.cnpj AS cnpj_numero, ec.razao_social AS cnpj_razao, l.id, l.objeto, l.orgao_nome, l.uf, l.municipio,
               l.valor_estimado, l.data_encerramento, l.modalidade,
               (SELECT count(*) FILTER (WHERE e.status = 'concluida') FROM processo_etapas e WHERE e.company_id = f.company_id AND e.licitacao_id = l.id)::int AS feitas,
               (SELECT nullif(count(*) FILTER (WHERE e.status <> 'nao_aplica'), 0) FROM processo_etapas e WHERE e.company_id = f.company_id AND e.licitacao_id = l.id)::int AS total_etapas,

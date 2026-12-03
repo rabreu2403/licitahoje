@@ -340,7 +340,7 @@ router.get('/plataforma/orgaos', async (req, res, next) => {
     const sem = req.query.sem === '1';
     const v = [];
     const w = [];
-    if (q) { v.push(`%${q}%`, q.replace(/\D/g, '') || '-'); w.push(`(o.nome ILIKE $1 OR o.cnpj = $2)`); }
+    if (q) { v.push(`%${q}%`, q.replace(/\D/g, '') || '-'); w.push(`(o.nome ILIKE $1 OR o.sigla ILIKE $1 OR o.cnpj = $2)`); }
     if (sem) w.push('o.classificacao IS NULL');
     const { rows } = await db.query(
       `SELECT o.*, (SELECT count(*)::int FROM licitacoes l WHERE l.orgao_cnpj = o.cnpj) AS licitacoes
@@ -366,6 +366,18 @@ router.post('/plataforma/orgaos/:cnpj', async (req, res, next) => {
     require('../aderencia').pontuar({}).catch((e) => console.error('[aderencia]', e.message));
     flash(req, 'ok', `Classificação de ${o.nome} salva.`);
     res.redirect(`/plataforma/orgaos?q=${encodeURIComponent(String(req.body.q || ''))}`);
+  } catch (e) { next(e); }
+});
+
+// Sigla do órgão (como ele é conhecido no mercado): usada na sugestão do apelido do edital acompanhado.
+router.post('/plataforma/orgaos/:cnpj/sigla', async (req, res, next) => {
+  try {
+    const sigla = String(req.body.sigla || '').replace(/\s+/g, ' ').trim().slice(0, 20) || null;
+    const { rows: [o] } = await db.query(
+      "UPDATE orgaos SET sigla = $2, sigla_fonte = CASE WHEN $2::text IS NULL THEN NULL ELSE 'manual' END, atualizado_em = now() WHERE cnpj = $1 RETURNING nome",
+      [req.params.cnpj, sigla]);
+    if (o) flash(req, 'ok', sigla ? `Sigla de ${o.nome}: ${sigla}.` : `Sigla de ${o.nome} apagada.`);
+    res.redirect(`/plataforma/orgaos?q=${encodeURIComponent(String(req.body.q || ''))}${req.body.sem === '1' ? '&sem=1' : ''}#o-${encodeURIComponent(req.params.cnpj)}`);
   } catch (e) { next(e); }
 });
 
