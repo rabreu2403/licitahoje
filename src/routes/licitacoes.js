@@ -288,8 +288,9 @@ router.post('/favoritos/:id/apelido', requireLogin, async (req, res, next) => {
         [req.user.company_id, id, apelido]);
       if (rowCount) flash(req, 'ok', `Apelido salvo: "${apelido}".`);
     }
-    const back = req.get('referer');
-    res.redirect(back && new URL(back, 'http://x').pathname.startsWith('/') ? back : `/licitacoes/${id}`);
+    // Volta para a página de onde veio (lista, detalhe ou fluxo), na altura do edital. O Referer não chega (helmet).
+    const voltar = String(req.body.voltar || '');
+    res.redirect(/^\/(?![\/\\])/.test(voltar) ? voltar : `/licitacoes/${id}`);
   } catch (e) { next(e); }
 });
 

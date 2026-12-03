@@ -6,6 +6,7 @@ const db = require('./db');
 async function loadUser(req, res, next) {
   res.locals.user = null;
   res.locals.path = req.path;
+  res.locals.urlAtual = req.originalUrl; // para formulários voltarem à mesma página (o helmet não envia Referer)
   if (!req.session.userId) return next();
   try {
     const { rows } = await db.query(
