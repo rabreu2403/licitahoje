@@ -170,6 +170,21 @@ MIGRACOES['2026-12-03-siglas-municipios'] = async () => {
   return `${n} órgão(s) municipais com a sigla trocada por "Mun./Pref./Câm. de <cidade>"`;
 };
 
+// Ministério também (Roberto): "Min. da Saúde" em vez de MS. Refaz municípios para pegar os acentos ("Mun. de Jataí").
+MIGRACOES['2026-12-03-siglas-ministerios'] = async () => {
+  const { siglaDeduzida } = require('./apelido');
+  const { rows } = await db.query(
+    "SELECT cnpj, nome FROM orgaos WHERE nome ~* '^(munic[ií]pio|prefeitura|c[aâ]mara municipal|minist[eé]rio) ' AND sigla_fonte IS DISTINCT FROM 'manual'");
+  let n = 0;
+  for (const o of rows) {
+    const d = siglaDeduzida(o.nome);
+    if (!d || d.fonte !== 'regra') continue;
+    await db.query("UPDATE orgaos SET sigla = $2, sigla_fonte = 'regra' WHERE cnpj = $1 AND sigla_fonte IS DISTINCT FROM 'manual'", [o.cnpj, d.sigla]);
+    n++;
+  }
+  return `${n} órgão(s) (ministérios e municipais) com "Min./Mun./Pref./Câm. de ..."`;
+};
+
 async function rodar() {
   await db.query('CREATE TABLE IF NOT EXISTS migracoes_dados (nome TEXT PRIMARY KEY, executada_em TIMESTAMPTZ NOT NULL DEFAULT now(), resultado TEXT)');
   let backupFeito = false;

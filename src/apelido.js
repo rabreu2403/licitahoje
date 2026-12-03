@@ -61,10 +61,24 @@ function siglaDoNome(nome) {
  */
 function nomeLocal(nome) {
   const s = String(nome || '').replace(/\s+/g, ' ').trim().replace(/\s*[-–/]\s*[A-Z]{2}$/, '');
-  const m = s.match(/^(munic[íi]pio|prefeitura(?: municipal)?|c[âa]mara municipal)\s+(de|da|do|das|dos)\s+(.+)$/i);
+  // Ministério também (Roberto): "MINISTERIO DA SAUDE" → "Min. da Saúde". Ministério Público não: é MPF, MPSP...
+  if (/^minist[ée]rio\s+p[úu]blico\b/i.test(s)) return null;
+  const m = s.match(/^(munic[íi]pio|prefeitura(?: municipal)?|c[âa]mara municipal|minist[ée]rio)\s+(de|da|do|das|dos)\s+(.+)$/i);
   if (!m) return null;
-  const tipo = /^munic/i.test(m[1]) ? 'Mun.' : /^pref/i.test(m[1]) ? 'Pref.' : 'Câm.';
-  return `${tipo} ${m[2].toLowerCase()} ${titulo(m[3])}`;
+  const tipo = /^munic/i.test(m[1]) ? 'Mun.' : /^pref/i.test(m[1]) ? 'Pref.' : /^minist/i.test(m[1]) ? 'Min.' : 'Câm.';
+  return `${tipo} ${m[2].toLowerCase()} ${comAcento(titulo(m[3].replace(/,/g, '')))}`;
+}
+
+// Nomes vêm do PNCP em maiúsculas e sem acento ("SAUDE"); volta o acento das palavras mais comuns.
+const ACENTOS = Object.fromEntries(['Saúde', 'Educação', 'Ciência', 'Inovação', 'Inovações', 'Justiça', 'Segurança', 'Pública', 'Públicos', 'Pecuária',
+  'Integração', 'Gestão', 'Serviços', 'Comunicações', 'Relações', 'Previdência', 'Assistência', 'Família', 'Agrário', 'Cultura', 'Turismo',
+  'Indústria', 'Comércio', 'Exteriores', 'Mudança', 'Igualdade', 'Racial', 'Povos', 'Indígenas', 'Esporte', 'Fazenda', 'Planejamento', 'Orçamento',
+  'Portos', 'Aeroportos', 'Defesa', 'Energia', 'Minas', 'Cidades', 'Mulheres', 'Desenvolvimento', 'Combate', 'Fome', 'Trabalho', 'Emprego',
+  'São', 'João', 'José', 'Goiânia', 'Brasília', 'Paraná', 'Pará', 'Amapá', 'Ceará', 'Piauí', 'Maranhão', 'Goiás', 'Rondônia', 'Espírito',
+  'Anápolis', 'Jataí', 'Florianópolis', 'Maceió', 'Vitória', 'Belém', 'Macapá', 'Petrópolis', 'Niterói', 'Uberlândia', 'Ribeirão', 'Bauru', 'Londrina']
+  .map((w) => [w.normalize('NFD').replace(/[\u0300-\u036f]/g, ''), w]));
+function comAcento(s) {
+  return s.split(' ').map((p) => ACENTOS[p] || p).join(' ');
 }
 
 /**
@@ -180,7 +194,7 @@ const SISTEMA = [
   'Agência Amazonense de Desenvolvimento Econômico, Social e Ambiental = AADESAM; Advocacia-Geral da União = AGU; Serviço Federal de Processamento de Dados = SERPRO;',
   'Empresa de Assistência Técnica e Extensão Rural do DF = EMATER; Instituto de Gestão Previdenciária do Estado do Pará = IGEPPS; Instituto Chico Mendes = ICMBio; Tribunal de Justiça do Piauí = TJPI.',
   'Se for informada uma "Sigla já cadastrada", use exatamente ela. Só sem sigla conhecida use o nome curto.',
-  'Município, prefeitura e câmara NÃO viram sigla: abrevie só a primeira palavra ("Mun. do Rio de Janeiro", "Pref. de Campinas", "Câm. de Recife").'
+  'Município, prefeitura, câmara e ministério NÃO viram sigla: abrevie só a primeira palavra ("Mun. do Rio de Janeiro", "Pref. de Campinas", "Câm. de Recife", "Min. da Saúde"). Ministério Público continua sigla (MPF, MPSP).'
   + ' Se a sigla já cadastrada for assim, use-a como está. Se a unidade compradora for mais conhecida (ex.: um tribunal dentro do "Estado do Piauí"), use ela.',
   'O assunto: o que está sendo comprado, sem "contratação de empresa especializada", "registro de preços" etc. Ex.: "Fábrica de software", "Dados e analytics", "Merenda escolar".',
   'Responda só com o apelido, sem aspas e sem explicação.',
