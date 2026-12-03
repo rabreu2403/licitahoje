@@ -84,7 +84,7 @@ function avaliar(fonte, runs, { agora = Date.now(), intervaloMin = config.sync.i
     const primeira = concluidas[n - 1];
     return {
       nivel: 'erro', titulo: n > 1 ? `Falhou nas últimas ${n} coletas` : 'A última coleta falhou',
-      detalhe: String(fim.mensagem || 'erro sem mensagem'), dica: dica(fim.mensagem, fonte), desde: primeira.started_at,
+      detalhe: String(fim.mensagem || 'erro sem mensagem'), dica: dica(fim.mensagem, fonte), desde: primeira.started_at, falhas: n,
     };
   }
   if (fim && fim.status === 'ok' && !Number(fim.recebidos) && fim.mensagem) {
@@ -119,7 +119,8 @@ const SQL = `
          COALESCE((SELECT json_agg(r) FROM (SELECT status, started_at, finished_at, recebidos, mensagem
                      FROM sync_runs s WHERE s.fonte = f.slug ORDER BY s.id DESC LIMIT 15) r), '[]') AS runs,
          (SELECT max(started_at) FROM sync_runs s WHERE s.fonte = f.slug AND s.status = 'ok' AND s.recebidos > 0) AS ult_com_itens,
-         (SELECT min(started_at) FROM sync_runs s WHERE s.fonte = f.slug) AS primeira_coleta
+         (SELECT min(started_at) FROM sync_runs s WHERE s.fonte = f.slug) AS primeira_coleta,
+         (SELECT max(started_at) FROM sync_runs s WHERE s.fonte = f.slug AND s.status = 'ok') AS ult_ok
     FROM fontes f
    WHERE f.ativo AND f.tipo <> 'plataforma'
    ORDER BY f.id`;
@@ -136,10 +137,15 @@ async function problemas({ fresco = false } = {}) {
   const sondas = await require('./sondagem').resumo().catch((e) => { console.warn('[saude-fontes] sondagem:', e.message); return {}; });
   const comunicados = require('./comunicados');
   const avisosOficiais = await comunicados.recentes().catch((e) => { console.warn('[saude-fontes] comunicados:', e.message); return []; });
+  // Revisão do modelo de acesso pela IA (src/revisao-acesso-ia.js): depois de 4 falhas seguidas, o aviso diz que a IA vai revisar.
+  const revisaoIa = require('./revisao-acesso-ia');
+  const revisoes = await revisaoIa.porFonte().catch((e) => { console.warn('[saude-fontes] revisões IA:', e.message); return {}; });
   const lista = [];
   for (const f of rows) {
     const p = combinar(avaliar(f, f.runs), require('./sondagem').avaliar(sondas[f.slug]));
-    if (p) lista.push({ id: f.id, slug: f.slug, nome: f.nome, tipo: f.tipo, ...p, comunicados: comunicados.paraFonte(avisosOficiais, f.tipo) });
+    if (!p) continue;
+    const ia = revisaoIa.linhaAviso(p.falhas || 0, revisoes[f.id], { ultimoOk: f.ult_ok });
+    lista.push({ id: f.id, slug: f.slug, nome: f.nome, tipo: f.tipo, ...p, revisaoIa: ia, comunicados: comunicados.paraFonte(avisosOficiais, f.tipo) });
   }
   lista.sort((a, b) => (a.nivel === b.nivel ? 0 : a.nivel === 'erro' ? -1 : 1));
   cache = { em: Date.now(), lista };

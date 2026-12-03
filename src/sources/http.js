@@ -1,6 +1,26 @@
 'use strict';
 // Cliente HTTP com timeout e novas tentativas (as APIs públicas oscilam bastante).
+const { AsyncLocalStorage } = require('async_hooks');
 const { buscar } = require('./rede');
+
+// Cabeçalhos próprios da fonte que está sendo coletada (config.cabecalhos, ex.: "User-Agent" de navegador para um
+// site que bloqueia robôs). A revisão do modelo de acesso pela IA (src/revisao-acesso-ia.js) pode ajustá-los, e eles
+// valem para todos os pedidos dos adaptadores durante a coleta, sem mexer em cada adaptador.
+const contexto = new AsyncLocalStorage();
+function cabecalhosValidos(c) {
+  if (!c || typeof c !== 'object' || Array.isArray(c)) return {};
+  const out = {};
+  for (const [k, v] of Object.entries(c)) {
+    if (/^[A-Za-z0-9-]{1,60}$/.test(k) && v != null && String(v).length <= 1000) out[k] = String(v);
+  }
+  return out;
+}
+/** Roda fn() com os cabeçalhos da fonte valendo para todos os pedidos (getText, getJson, postForm, getBuffer). */
+function comFonte(fonte, fn) {
+  return contexto.run({ cabecalhos: cabecalhosValidos(fonte && fonte.config && fonte.config.cabecalhos) }, fn);
+}
+const daFonte = () => (contexto.getStore() || {}).cabecalhos || {};
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function getJson(url, opts) {
@@ -37,7 +57,7 @@ async function getText(url, { retries = 3, timeoutMs = 45000, accept = '*/*', me
       const res = await buscar(url, {
         method,
         body,
-        headers: { Accept: accept, 'User-Agent': 'Mozilla/5.0 (compatible; licitaok-sync/1.0)', ...headers },
+        headers: { Accept: accept, 'User-Agent': 'Mozilla/5.0 (compatible; licitaok-sync/1.0)', ...headers, ...daFonte() },
         signal: ctrl.signal,
       });
       if (res.status === 204) return null; // sem conteúdo
@@ -65,7 +85,7 @@ async function getBuffer(url, { timeoutMs = 45000, maxBytes = 25 * 1024 * 1024 }
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
-    const res = await buscar(url, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; licitaok/1.0)' }, signal: ctrl.signal, redirect: 'follow' });
+    const res = await buscar(url, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; licitaok/1.0)', ...daFonte() }, signal: ctrl.signal, redirect: 'follow' });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const tam = Number(res.headers.get('content-length') || 0);
     if (tam > maxBytes) throw new Error(`arquivo maior que ${Math.round(maxBytes / 1048576)} MB`);
@@ -105,4 +125,4 @@ function pick(obj, ...paths) {
   return null;
 }
 
-module.exports = { postForm, tempoEsgotado, getBuffer, getJson, getText, sleep, ymd, addDays, toDate, toNum, pick };
+module.exports = { comFonte, cabecalhosValidos, postForm, tempoEsgotado, getBuffer, getJson, getText, sleep, ymd, addDays, toDate, toNum, pick };

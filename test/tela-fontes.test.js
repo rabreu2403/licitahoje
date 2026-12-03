@@ -37,6 +37,18 @@ test('tela Plataforma > Fontes renderiza (com plataforma não mapeada e pedido d
                           now() - interval '1 day', 'Prezados usuários, o PNCP ficará indisponível.', 'indisponibilidade', ARRAY[current_date + 5], now())
                   ON CONFLICT (url) DO NOTHING`);
 
+  // Diário do Ceará com 5 coletas seguidas falhando (HTTP 403): aviso diz que a IA vai revisar o modelo de acesso;
+  // a fonte mostra quantas vezes a IA já revisou.
+  await db.query("DELETE FROM sync_runs WHERE fonte = 'doe-ce'");
+  await db.query("INSERT INTO sync_runs (fonte, status, started_at, finished_at, recebidos) VALUES ('doe-ce', 'ok', now() - interval '6 hours', now() - interval '6 hours', 3)");
+  for (const h of [5, 4, 3, 2, 1]) {
+    await db.query(`INSERT INTO sync_runs (fonte, status, started_at, finished_at, mensagem) VALUES ('doe-ce', 'erro', now() - $1 * interval '1 hour',
+                    now() - $1 * interval '1 hour', 'nenhuma edição pôde ser lida: HTTP 403: The requested URL was rejected.')`, [h]);
+  }
+  const { rows: [ce] } = await db.query("SELECT id FROM fontes WHERE slug = 'doe-ce'");
+  await db.query(`INSERT INTO revisoes_acesso_ia (fonte_id, serie_desde, status, solicitado_em, concluido_em, erro, passos)
+                  VALUES ($1, now() - interval '30 days', 'sem_correcao', now() - interval '30 days', now() - interval '30 days', 'teste antigo', '[{"texto":"Consultou https://www.ce.gov.br"}]')`, [ce.id]);
+
   const app = express();
   app.set('view engine', 'ejs');
   app.set('views', path.join(__dirname, '..', 'views'));
@@ -61,6 +73,9 @@ test('tela Plataforma > Fontes renderiza (com plataforma não mapeada e pedido d
     const r = await fetch(`http://127.0.0.1:${port}/plataforma/fontes`);
     const html = await r.text();
     assert.strictEqual(r.status, 200, erro ? erro.stack : html.slice(0, 500));
+    assert.match(html, /Modelo de Acesso será revisado automaticamente pela AI\./);
+    assert.match(html, /Modelo de Acesso revisado por AI pela 1ª vez/);
+    assert.match(html, /Revisar acesso com IA/);
     assert.match(html, /Plataforma Tela A/);
     assert.match(html, /Solicitar mapeamento/);
     assert.match(html, /Falha no Mapeamento via AI/);
@@ -100,6 +115,8 @@ test('tela Plataforma > Fontes renderiza (com plataforma não mapeada e pedido d
   } finally {
     servidor.close();
     await db.query("DELETE FROM avisos_diario WHERE chave IN ('tela-fontes-1', 'tela-fontes-2', 'tela-fontes-3')");
+    await db.query("DELETE FROM revisoes_acesso_ia");
+    await db.query("DELETE FROM sync_runs WHERE fonte = 'doe-ce'");
     await db.query("DELETE FROM mapeamentos_ia WHERE plataforma IN ('Plataforma Tela B', 'Plataforma Tela C')");
     await db.pool.end();
   }

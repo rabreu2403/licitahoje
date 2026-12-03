@@ -1,5 +1,14 @@
 <tr class="<%= f.ativo ? '' : 'inativo' %>">
-  <td><strong><%= f.nome %></strong><br><% if (f.config && f.config.gerada_por_ia) { %><span class="tag ia" title="Configuração descoberta pela IA. Revise com Editar/Testar; pode desativar a qualquer momento.">criada pela IA</span><br><% } %><small class="muted"><%= f.slug %><% if (f.site) { %> · <a href="<%= f.site %>" target="_blank" rel="noopener">site</a><% } %></small></td>
+  <td><strong><%= f.nome %></strong><br><% if (f.config && f.config.gerada_por_ia) { %><span class="tag ia" title="Configuração descoberta pela IA. Revise com Editar/Testar; pode desativar a qualquer momento.">criada pela IA</span><br><% } %><% const _rv = typeof revisoesIa !== 'undefined' && revisoesIa ? revisoesIa[f.id] : null; %>
+    <% if (_rv && _rv.aberta) { %><span class="tag info"><%= _rv.aberta.status === 'revisando' ? 'AI revisando o Modelo de Acesso…' : 'Modelo de Acesso será revisado pela AI' %></span><br><% } %>
+    <% if (_rv && _rv.vezes) { %><span class="tag ia" title="<%= _rv.ultima.resumo || _rv.ultima.erro || '' %>">Modelo de Acesso revisado por AI pela <%= _rv.vezes %>ª vez</span><br><% } %>
+    <small class="muted"><%= f.slug %><% if (f.site) { %> · <a href="<%= f.site %>" target="_blank" rel="noopener">site</a><% } %></small>
+    <% if (_rv && _rv.ultima && _rv.ultima.passos && _rv.ultima.passos.length && !_rv.aberta) { const u = _rv.ultima; %>
+    <details><summary class="muted"><small>última revisão pela AI (<%= dataHora(u.concluido_em || u.iniciado_em) %>)</small></summary>
+      <p><small><strong><%= u.status === 'corrigida' ? 'Corrigido:' : u.status === 'sem_correcao' ? 'Sem correção:' : 'Não terminou:' %></strong> <%= u.resumo || u.erro || '' %></small></p>
+      <% if (u.status === 'corrigida' && u.config_anterior) { %><p><small class="muted">Configuração anterior (para desfazer em Editar): <code><%= JSON.stringify(u.config_anterior) %></code></small></p><% } %>
+      <ol class="passos-ia"><% for (const p of u.passos) { %><li><small><%= p.texto %></small></li><% } %></ol>
+    </details><% } %></td>
   <td><small><%= TIPOS[f.tipo] %></small></td>
   <td><%= f.total.toLocaleString('pt-BR') %></td>
   <td><small><%= f.tipo === 'plataforma' ? 'via PNCP' : dataHora(f.ult_fim) %>
@@ -11,6 +20,7 @@
   <td class="acoes-tab">
     <a class="link" href="/plataforma/fontes/<%= f.id %>">Editar</a>
     <% if (f.tipo !== 'plataforma') { %><form method="post" action="/plataforma/fontes/<%= f.id %>/testar" data-em-execucao><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="link">Testar</button></form><% } %>
+    <% if (f.tipo !== 'plataforma' && typeof iaLigada !== 'undefined' && iaLigada && !(_rv && _rv.aberta)) { %><form method="post" action="/plataforma/fontes/<%= f.id %>/revisar-ia" data-em-execucao><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="link" title="A IA revisa como o robô acessa esta fonte e corrige a configuração se achar o problema">Revisar acesso com IA</button></form><% } %>
     <form method="post" action="/plataforma/fontes/<%= f.id %>/ativo"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="link"><%= f.ativo ? 'Desativar' : 'Ativar' %></button></form>
   </td>
 </tr>
