@@ -283,10 +283,15 @@ router.post('/favoritos/:id/apelido', requireLogin, async (req, res, next) => {
     const id = Number(req.params.id);
     if (!Number.isSafeInteger(id)) return res.status(404).end();
     const apelido = limparApelido(req.body.apelido);
-    if (!apelido) flash(req, 'erro', 'O apelido não pode ficar vazio.');
-    else {
+    // Pedido em segundo plano (public/apelido.js): responde em JSON e a página troca o texto na hora, sem recarregar.
+    const json = /application\/json/.test(req.get('accept') || '');
+    if (!apelido) {
+      if (json) return res.status(400).json({ erro: 'O apelido não pode ficar vazio.' });
+      flash(req, 'erro', 'O apelido não pode ficar vazio.');
+    } else {
       const { rowCount } = await db.query('UPDATE favoritos SET apelido=$3, updated_at=now() WHERE company_id=$1 AND licitacao_id=$2',
         [req.user.company_id, id, apelido]);
+      if (json) return rowCount ? res.json({ apelido }) : res.status(404).json({ erro: 'Edital não está sendo acompanhado.' });
       if (rowCount) flash(req, 'ok', `Apelido salvo: "${apelido}".`);
     }
     // Volta para a página de onde veio (lista, detalhe ou fluxo), na altura do edital. O Referer não chega (helmet).

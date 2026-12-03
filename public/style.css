@@ -599,6 +599,7 @@ form.form-inline button.link { padding: 0; margin-top: 4px; }
 /* Apelido curto do edital acompanhado (favoritos.apelido): selo verde-mata com letra lima, em destaque nas listas. */
 .apelido-linha { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; margin: 0 0 .55rem; }
 .apelido { display: inline-block; background: var(--pri); color: var(--lima); font-family: var(--serif); font-size: 1.45rem; line-height: 1.1; padding: .2rem .8rem .25rem; border-radius: 10px; letter-spacing: .005em; max-width: 100%; overflow-wrap: anywhere; }
+.apelido.salvo { box-shadow: 0 0 0 3px var(--lima); transition: box-shadow .3s; }
 .apelido.vazio { background: transparent; color: var(--muted); border: 1px dashed var(--borda); font-family: inherit; font-size: .85rem; padding: .2rem .6rem; }
 .apelido.pequeno { font-size: 1.1rem; padding: .1rem .6rem .15rem; margin: .1rem 0 .3rem; }
 .apelido-editar summary { font-size: .85rem; list-style: none; }
