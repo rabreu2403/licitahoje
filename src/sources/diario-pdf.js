@@ -9,8 +9,7 @@
  * problema percebe); se nenhum PDF do período puder ser lido, a coleta dá erro.
  */
 const http = require('./http');
-const { separarAvisos } = require('./diario-texto');
-const { textoDoPdf } = require('./pdf-texto');
+const { avisosDoPdf } = require('./pdf-texto');
 
 const pad = (n) => String(n).padStart(2, '0');
 const dataBr = (d) => `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
@@ -34,11 +33,12 @@ function criarDiarioPdf({ uf, nome, site, esfera = 'Estadual', municipio = null,
       if (!lista || !lista.length) { log(`  ${dataBr(dia)}: sem edição`); continue; }
       for (const ed of lista) {
         const rotulo = ed.rotulo || 'edição';
-        let texto;
+        let lido;
         try {
           // ed.baixar(): o adaptador baixa sozinho (ex.: PDF assinado dentro de JSON, como no MG)
           const buf = ed.baixar ? await ed.baixar() : (await http.getBuffer(ed.url, { timeoutMs: 5 * 60 * 1000, maxBytes })).buf;
-          texto = await textoDoPdf(buf);
+          // Leitura do PDF e separação dos avisos numa thread separada (não trava o site).
+          lido = await avisosDoPdf(buf, { base: `${uf}|${municipio || ''}|${dataIso(dia)}` });
         } catch (e) {
           if (e.semEdicao) { log(`  ${dataBr(dia)} (${rotulo}): sem edição`); continue; }
           falhas++;
@@ -47,8 +47,8 @@ function criarDiarioPdf({ uf, nome, site, esfera = 'Estadual', municipio = null,
           continue;
         }
         lidos++;
-        if (!texto.replace(/\s/g, '').length) { log(`  ${dataBr(dia)} (${rotulo}): PDF sem texto (escaneado?)`); continue; }
-        const avisos = separarAvisos(texto, { base: `${uf}|${municipio || ''}|${dataIso(dia)}` }).map((a) => ({
+        if (!lido.temTexto) { log(`  ${dataBr(dia)} (${rotulo}): PDF sem texto (escaneado?)`); continue; }
+        const avisos = lido.avisos.map((a) => ({
           id: a.id,
           title: a.titulo,
           excerpt: a.texto,
