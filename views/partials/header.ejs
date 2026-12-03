@@ -18,6 +18,7 @@
       <% if (locals.ehSuporte) { %><a href="/suporte" class="<%= path.startsWith('/suporte') ? 'on' : '' %>">Suporte<% if (locals.suporteNovas) { %> <span class="badge" title="chamados com mensagem nova"><%= suporteNovas %></span><% } %></a><% } %>
       <% if (user.is_platform_admin) { %><a href="<%= (locals.inpiPendentes && !locals.fontesProblema) ? '/plataforma/inpi' : '/plataforma/fontes' %>" class="<%= path.startsWith('/plataforma') ? 'on' : '' %>">Plataforma<% if (locals.fontesProblema) { %> <span class="badge alerta" title="<%= fontesProblema === 1 ? 'uma fonte de licitações com problema' : fontesProblema + ' fontes de licitações com problema' %>">!</span><% } %><% if (locals.inpiPendentes) { %> <span class="badge<%= locals.inpiAcao ? ' alerta' : '' %>" title="movimentação nova no INPI (registro da marca)"><%= inpiPendentes %></span><% } %></a><% } %>
     </nav>
+    <script src="/static/menu-ativo.js"></script>
     <div class="quem">
       <span class="nome"><a href="/conta"><%= user.name %></a><small><%= user.company_name %><%= user.role === 'admin' ? ' · administrador' : '' %></small></span>
       <a class="avatar" href="/conta" title="Minha conta"><%= (user.name || '?').trim().charAt(0).toUpperCase() %></a>
