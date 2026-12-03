@@ -340,7 +340,7 @@ router.get('/plataforma/orgaos', async (req, res, next) => {
     const sem = req.query.sem === '1';
     const v = [];
     const w = [];
-    if (q) { v.push(`%${q}%`, q.replace(/\D/g, '') || '-'); w.push(`(o.nome ILIKE $1 OR o.cnpj = $2)`); }
+    if (q) { v.push(`%${q}%`, q.replace(/\D/g, '') || '-'); w.push(`(o.nome ILIKE $1 OR o.sigla ILIKE $1 OR o.cnpj = $2)`); }
     if (sem) w.push('o.classificacao IS NULL');
     const { rows } = await db.query(
       `SELECT o.*, (SELECT count(*)::int FROM licitacoes l WHERE l.orgao_cnpj = o.cnpj) AS licitacoes
@@ -349,7 +349,8 @@ router.get('/plataforma/orgaos', async (req, res, next) => {
       `SELECT count(*)::int AS n, count(*) FILTER (WHERE fonte = 'receita')::int AS receita,
               count(*) FILTER (WHERE fonte = 'manual')::int AS manual, count(*) FILTER (WHERE classificacao IS NULL)::int AS sem
          FROM orgaos`);
-    res.render('orgaos', { orgaos: rows, q, sem, tot });
+    const SI = require('../siglas-ia');
+    res.render('orgaos', { orgaos: rows, q, sem, tot, siglas: { ...(await SI.pendentes()), ia: SI.configurado(), rodando: SI.emAndamento() } });
   } catch (e) { next(e); }
 });
 
@@ -366,6 +367,29 @@ router.post('/plataforma/orgaos/:cnpj', async (req, res, next) => {
     require('../aderencia').pontuar({}).catch((e) => console.error('[aderencia]', e.message));
     flash(req, 'ok', `Classificação de ${o.nome} salva.`);
     res.redirect(`/plataforma/orgaos?q=${encodeURIComponent(String(req.body.q || ''))}`);
+  } catch (e) { next(e); }
+});
+
+// Sigla do órgão (como ele é conhecido no mercado): usada na sugestão do apelido do edital acompanhado.
+router.post('/plataforma/orgaos/:cnpj/sigla', async (req, res, next) => {
+  try {
+    const sigla = String(req.body.sigla || '').replace(/\s+/g, ' ').trim().slice(0, 20) || null;
+    const { rows: [o] } = await db.query(
+      "UPDATE orgaos SET sigla = $2, sigla_fonte = CASE WHEN $2::text IS NULL THEN NULL ELSE 'manual' END, atualizado_em = now() WHERE cnpj = $1 RETURNING nome",
+      [req.params.cnpj, sigla]);
+    if (o) flash(req, 'ok', sigla ? `Sigla de ${o.nome}: ${sigla}.` : `Sigla de ${o.nome} apagada.`);
+    res.redirect(`/plataforma/orgaos?q=${encodeURIComponent(String(req.body.q || ''))}${req.body.sem === '1' ? '&sem=1' : ''}#o-${encodeURIComponent(req.params.cnpj)}`);
+  } catch (e) { next(e); }
+});
+
+// Busca com a IA a sigla de todos os órgãos ainda sem sigla (em segundo plano).
+router.post('/plataforma/orgaos-siglas-ia', async (req, res, next) => {
+  try {
+    const SI = require('../siglas-ia');
+    if (!SI.configurado()) flash(req, 'erro', 'A IA está desligada (falta ANTHROPIC_API_KEY nos Secrets). Sem ela valem a lista de siglas e a sigla escrita no nome do órgão; dá para preencher à mão aqui.');
+    else if (SI.preencherTodos()) flash(req, 'ok', 'Buscando com a IA a sigla dos órgãos sem sigla, em lotes de 50. Leva alguns minutos; atualize a página para acompanhar.');
+    else flash(req, 'aviso', 'A busca de siglas já está rodando.');
+    res.redirect('/plataforma/orgaos');
   } catch (e) { next(e); }
 });
 

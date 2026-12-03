@@ -117,16 +117,18 @@ function dentroDoPerfil(o, pref) {
 async function salvar(cnpj, nome, c, extra = {}) {
   const { rows: [antes] } = await db.query('SELECT classificacao, esfera, administracao FROM orgaos WHERE cnpj=$1', [cnpj]);
   await db.query(
-    `INSERT INTO orgaos (cnpj, nome, classificacao, esfera, administracao, fonte, natureza_codigo, natureza_descricao, consultado_em, tentativas)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, coalesce($10, 0))
+    `INSERT INTO orgaos (cnpj, nome, classificacao, esfera, administracao, fonte, natureza_codigo, natureza_descricao, consultado_em, tentativas, sigla, sigla_fonte)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, coalesce($10, 0), $11, $12)
      ON CONFLICT (cnpj) DO UPDATE SET nome = coalesce(EXCLUDED.nome, orgaos.nome),
        classificacao = EXCLUDED.classificacao, esfera = EXCLUDED.esfera, administracao = EXCLUDED.administracao,
        fonte = EXCLUDED.fonte, natureza_codigo = coalesce(EXCLUDED.natureza_codigo, orgaos.natureza_codigo),
        natureza_descricao = coalesce(EXCLUDED.natureza_descricao, orgaos.natureza_descricao),
        consultado_em = coalesce(EXCLUDED.consultado_em, orgaos.consultado_em),
-       tentativas = coalesce($10, orgaos.tentativas), atualizado_em = now()`,
+       tentativas = coalesce($10, orgaos.tentativas), atualizado_em = now(),
+       sigla = coalesce(orgaos.sigla, EXCLUDED.sigla), sigla_fonte = CASE WHEN orgaos.sigla IS NULL THEN EXCLUDED.sigla_fonte ELSE orgaos.sigla_fonte END`,
     [cnpj, nome, c.classificacao, c.esfera, c.administracao, c.fonte, extra.natureza_codigo || null,
-      extra.natureza_descricao || null, extra.consultado_em || null, extra.tentativas == null ? null : extra.tentativas]);
+      extra.natureza_descricao || null, extra.consultado_em || null, extra.tentativas == null ? null : extra.tentativas,
+      ...(() => { const d = require('./apelido').siglaDeduzida(nome); return d ? [d.sigla, d.fonte] : [null, null]; })()]);
   const mudou = !antes || antes.classificacao !== c.classificacao || antes.esfera !== c.esfera || antes.administracao !== c.administracao;
   // Mudou a classificação: marca as licitações do órgão para a nota ser recalculada.
   if (mudou && antes) await db.query('UPDATE licitacoes SET updated_at = now() WHERE orgao_cnpj = $1', [cnpj]);
