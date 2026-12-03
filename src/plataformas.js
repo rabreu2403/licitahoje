@@ -21,6 +21,8 @@ const PLATAFORMAS = [
   { nome: 'Licitanet', re: /licitanet/ },
   { nome: 'ComprasBR', re: /comprasbr/ },
   { nome: 'Petronect', re: /petronect/ },
+  // Portal próprio da Caixa (estatal, Lei 13.303): os pregões dela não vão para o Compras.gov.br nem para o PNCP.
+  { nome: 'Licitações CAIXA', re: /licitacoes\.caixa\.gov\.br|licitacoes caixa\b/ },
   { nome: 'Compras.gov.br', re: /compras\.gov\.br|comprasnet|gov\.br\/compras|comprasgovernamentais|sistema de compras do governo federal|\bsiasg\b|\buasg\b/ },
 ];
 

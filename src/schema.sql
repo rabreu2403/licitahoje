@@ -133,7 +133,7 @@ CREATE TABLE IF NOT EXISTS fontes (
   id          SERIAL PRIMARY KEY,
   slug        TEXT NOT NULL UNIQUE,
   nome        TEXT NOT NULL,
-  tipo        TEXT NOT NULL CHECK (tipo IN ('pncp', 'comprasgov', 'plataforma', 'dou', 'doe', 'web', 'api', 'licitar')),
+  tipo        TEXT NOT NULL CHECK (tipo IN ('pncp', 'comprasgov', 'plataforma', 'dou', 'doe', 'web', 'api', 'licitar', 'caixa')),
   config      JSONB NOT NULL DEFAULT '{}',
   ativo       BOOLEAN NOT NULL DEFAULT true,
   site        TEXT,
@@ -151,7 +151,7 @@ ON CONFLICT (slug) DO NOTHING;
 
 -- Diários Oficiais dos Estados (começando por SP). Só amplia a regra de tipos e cadastra a fonte nova.
 ALTER TABLE fontes DROP CONSTRAINT IF EXISTS fontes_tipo_check;
-ALTER TABLE fontes ADD CONSTRAINT fontes_tipo_check CHECK (tipo IN ('pncp', 'comprasgov', 'plataforma', 'dou', 'doe', 'web', 'api', 'licitar'));
+ALTER TABLE fontes ADD CONSTRAINT fontes_tipo_check CHECK (tipo IN ('pncp', 'comprasgov', 'plataforma', 'dou', 'doe', 'web', 'api', 'licitar', 'caixa'));
 INSERT INTO fontes (slug, nome, tipo, config, site, ativo) VALUES
   ('doe-sp', 'Diário Oficial do Estado de São Paulo', 'doe',
      '{"uf": "SP"}', 'https://doe.sp.gov.br', true)
@@ -1027,3 +1027,13 @@ ON CONFLICT (slug) DO NOTHING;
 INSERT INTO fontes (slug, nome, tipo, config, site, ativo) VALUES
   ('cemig', 'Portal de Compras da Cemig', 'licitar', '{"api": "https://api-manager-compras.cemig.com.br", "site": "https://app2-compras.cemig.com.br", "arquivos": "https://arquivos-compras.cemig.com.br", "plataforma": "cemig", "uf": "MG", "municipio": "Belo Horizonte", "codigo_ibge": "3106200", "esfera": "Estadual", "cnpjs": {"Cia Energética de Minas Gerais": "17155730000164", "Cemig Distribuição S/A": "06981180000116", "Cemig Geração e Transm S/A": "06981176000158"}}', 'https://app2-compras.cemig.com.br/pesquisa', true)
 ON CONFLICT (slug) DO NOTHING;
+
+-- Licitações CAIXA (tipo 'caixa', src/sources/caixa.js). A Caixa só publica dispensas e inexigibilidades no PNCP; os
+-- pregões ficam no portal próprio, que barra robôs. Exceção pedida pelo Roberto (2026-12-03): os avisos da Caixa no
+-- DOU viram licitação desta fonte; o Termo de Referência é enviado pelo usuário depois de acompanhar o edital.
+INSERT INTO fontes (slug, nome, tipo, config, site, ativo) VALUES
+  ('caixa', 'Licitações CAIXA', 'caixa', '{"dias": 45}', 'https://www.licitacoes.caixa.gov.br', true)
+ON CONFLICT (slug) DO NOTHING;
+
+-- Arquivos do edital enviados pelo usuário (ex.: TR das licitações da Caixa): "Baixar de novo" não apaga.
+ALTER TABLE licitacao_arquivos ADD COLUMN IF NOT EXISTS enviado_por INTEGER;

@@ -207,6 +207,40 @@ router.post('/licitacoes/:id/arquivos/baixar', requireLogin, async (req, res, ne
   } catch (e) { next(e); }
 });
 
+// Envio manual (ex.: Termo de Referência das Licitações CAIXA, cujo portal barra robôs). Só para quem acompanha.
+const uploadArq = require('multer')({ storage: require('multer').memoryStorage(), limits: { fileSize: require('../arquivos-licitacao').MAX_ENVIO, files: 1 } });
+const voltarDocs = (req, res, id) => {
+  const back = req.get('referer');
+  const p = back ? new URL(back, 'http://x').pathname : '';
+  res.redirect(`${p.startsWith('/') ? p : `/licitacoes/${id}`}#documentos-edital`);
+};
+router.post('/licitacoes/:id/arquivos/enviar', requireLogin, (req, res, next) => {
+  uploadArq.single('arquivo')(req, res, async (err) => {
+    const id = Number(req.params.id) || 0;
+    try {
+      const { rows } = await db.query('SELECT 1 FROM favoritos WHERE company_id=$1 AND licitacao_id=$2', [req.user.company_id, id]);
+      if (!rows.length) { flash(req, 'aviso', 'Acompanhe a licitação para enviar o Termo de Referência.'); return res.redirect(`/licitacoes/${id}`); }
+      if (err) { flash(req, 'erro', err.code === 'LIMIT_FILE_SIZE' ? 'Arquivo maior que 30 MB.' : `Falha no envio: ${err.message}`); return voltarDocs(req, res, id); }
+      if (!req.file) { flash(req, 'erro', 'Selecione o arquivo (PDF ou ZIP).'); return voltarDocs(req, res, id); }
+      const nome = Buffer.from(req.file.originalname, 'latin1').toString('utf8');
+      const r = await require('../arquivos-licitacao').enviar(id, { nome, buf: req.file.buffer, tipo: req.body.tipo, usuarioId: req.user.id })
+        .catch((e) => ({ erro: e.message }));
+      if (r.erro) flash(req, 'erro', `Arquivo não guardado: ${r.erro}.`);
+      else flash(req, 'ok', `${r.guardados === 1 ? 'Arquivo guardado' : `${r.guardados} PDFs guardados`} na licitação.${r.ignorados.length ? ` Ignorados: ${r.ignorados.join('; ')}.` : ''}`);
+      voltarDocs(req, res, id);
+    } catch (e) { next(e); }
+  });
+});
+
+router.post('/licitacoes/:id/arquivos/:aid/excluir', requireLogin, async (req, res, next) => {
+  try {
+    const id = Number(req.params.id) || 0;
+    const { rows } = await db.query('SELECT 1 FROM favoritos WHERE company_id=$1 AND licitacao_id=$2', [req.user.company_id, id]);
+    if (rows.length && await require('../arquivos-licitacao').removerEnviado(id, Number(req.params.aid) || 0)) flash(req, 'ok', 'Arquivo removido.');
+    voltarDocs(req, res, id);
+  } catch (e) { next(e); }
+});
+
 // ---------- Favoritos (acompanhamento da empresa) ----------
 // Apelido curto do edital acompanhado (src/apelido.js): uma linha, até APELIDO_MAX caracteres.
 const AP = require('../apelido');
