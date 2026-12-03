@@ -259,6 +259,7 @@ router.get('/diag', (req, res) => {
       'GET /diag/tabelas': 'tabelas, linhas estimadas e colunas (visivel=false: escondida)',
       'GET /diag/fontes': 'fontes e as últimas coletas de cada uma',
       'GET /diag/saida-br': 'saída pelo Brasil (VPN/proxy): ligada?, último teste (IP/país) e sites que só abriram por ela; ?testar=1 testa agora',
+      'GET /diag/buscar?url=...': 'lê uma página pública pelo servidor (com a saída pelo Brasil se o site recusar; &br=1 força o Brasil; &max=caracteres). POST com {url, metodo, corpo, cabecalhos, br} para formulários de busca',
       'GET /diag/licitacao/:id': 'licitação, notas de aderência por CNPJ, avisos de diário ligados e arquivos',
       'GET /diag/empresa/:id': 'perfil da empresa, CNPJs e distribuição das notas',
       'POST /diag/sql': 'corpo JSON {"sql": "SELECT ...", "params": [], "limite": 200}; um comando de leitura',
@@ -280,6 +281,32 @@ router.get('/diag/saida-br', async (req, res) => {
   registrar(req, `${req.method} /diag/saida-br`, null, null, Date.now() - t0, null);
   res.json(br.situacao());
 });
+
+// Lê uma página pública pelo servidor, para conferir o formato de um portal que só abre do Brasil (ex.: Licitações
+// CAIXA) antes de escrever o adaptador. Só endereços públicos (url-segura), até 5 MB, 30 s; nada é gravado.
+async function buscarPagina(req, res) {
+  const t0 = Date.now();
+  const p = req.method === 'POST' ? (req.body || {}) : req.query;
+  const url = String(p.url || '');
+  const max = Math.max(1000, Math.min(1_000_000, parseInt(p.max, 10) || 100_000));
+  try {
+    if (!url) throw Object.assign(new Error('informe url'), { status: 400 });
+    const metodo = String(p.metodo || req.method || 'GET').toUpperCase();
+    if (!['GET', 'POST', 'HEAD'].includes(metodo)) throw Object.assign(new Error('metodo: GET, POST ou HEAD'), { status: 400 });
+    const cab = p.cabecalhos && typeof p.cabecalhos === 'object' ? p.cabecalhos : {};
+    const br = require('./sources/proxy-br');
+    const pedir = () => require('./sources/url-segura').requisitar(url, { metodo, corpo: p.corpo, cabecalhos: cab, timeoutMs: 30000 });
+    const forcar = p.br === true || p.br === '1' || p.br === 'true';
+    const r = forcar ? await br.comFonte({ config: { proxy_br: true } }, pedir) : await pedir();
+    registrar(req, `${req.method} /diag/buscar ${url.slice(0, 300)}`, null, { status: r.status }, Date.now() - t0, null);
+    res.json({ status: r.status, tipo: r.tipo, url_final: r.url, tamanho: r.texto.length, cortado: r.texto.length > max, ms: Date.now() - t0, texto: r.texto.slice(0, max) });
+  } catch (e) {
+    registrar(req, `${req.method} /diag/buscar ${url.slice(0, 300)}`, null, null, Date.now() - t0, e.message);
+    res.status(e.status || 502).json({ erro: e.message });
+  }
+}
+router.get('/diag/buscar', buscarPagina);
+router.post('/diag/buscar', buscarPagina);
 
 router.get('/diag/tabelas', relatorio('tabelas', () => ({
   tabelas: [`
