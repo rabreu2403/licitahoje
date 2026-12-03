@@ -3,6 +3,7 @@
 <p><a href="/licitacoes" class="muted">« Licitações</a><% if (l.numero) { %> <span class="muted">/ <%= l.numero %></span><% } %></p>
 <div class="det-grade">
 <div>
+  <% if (fav) { %><%- include('partials/apelido', { lid: l.id, apelido: fav.apelido, sugestao: apelidoSugerido }) %><% } %>
   <div class="item-topo">
     <span class="tag"><%= l.modalidade || 'Modalidade não informada' %></span>
     <% if (l.situacao) { %><span class="tag claro"><%= l.situacao %></span><% } %>
@@ -59,6 +60,10 @@
           <% for (const c of meusCnpjs) { %><option value="<%= c.id %>" <%= !variosCnpjs ? 'selected' : '' %>><%= formatarCnpj(c.cnpj) %><%= c.razao_social ? ' · ' + c.razao_social : '' %></option><% } %>
         </select>
       </label>
+      <label>Apelido curto
+        <input type="text" name="apelido" maxlength="<%= APELIDO_MAX %>" required value="<%= apelidoSugerido %>" placeholder="ex.: CAESB – Dados" title="Nome curto para a equipe se referir a este edital. Já vem com uma sugestão; troque se quiser (dá para mudar depois)."<% if (apelidoIA) { %> data-sugerir="/licitacoes/<%= l.id %>/apelido-sugerido"<% } %>>
+      </label>
+      <% if (apelidoIA) { %><script src="/static/apelido-sugerido.js" defer></script><% } %>
       <button class="btn sec"<%= variosCnpjs ? ' disabled' : '' %>>★ Acompanhar</button>
     </form>
     <% if (variosCnpjs) { %><script src="/static/acompanhar-cnpj.js" defer></script><% } %>

@@ -95,7 +95,7 @@ router.get('/licitacoes', requireLogin, async (req, res, next) => {
          SELECT l.id, l.objeto, l.modalidade, l.situacao, l.orgao_nome, l.unidade_nome, l.uf, l.municipio, l.valor_estimado,
                 l.data_publicacao, l.data_abertura, l.data_encerramento, l.fontes, l.link, l.numero,
                 coalesce(l.plataforma, '') AS plataforma, l.link_origem, l.informacao_complementar,
-                f.status AS fav_status, ${ACOMPANHADO_SQL} AS acompanhado, ${NOTA_SQL(ci)} AS nota, ${ESPECIAL_SQL(ci)} AS especial,
+                f.status AS fav_status, f.apelido AS fav_apelido, ${ACOMPANHADO_SQL} AS acompanhado, ${NOTA_SQL(ci)} AS nota, ${ESPECIAL_SQL(ci)} AS especial,
                 o.classificacao AS org_classificacao, coalesce(o.esfera, l.esfera) AS org_esfera, o.administracao AS org_administracao
            FROM licitacoes l
            LEFT JOIN favoritos f ON f.licitacao_id = l.id AND f.company_id = $${ci}
@@ -179,7 +179,7 @@ router.get('/licitacoes/:id', requireLogin, async (req, res, next) => {
     const arqSit = fav ? await AL.situacao(id) : null;
     // Na licitação acompanhada, a aderência só aparece depois de "Verificar regra de Aderência".
     const mostrarAderencia = !fav || req.query.aderencia === '1';
-    res.render('licitacao', { l, fav, STATUS, nomesFontes: nomes, notas, formatarCnpj: perfil.formatarCnpj, orgao, meusCnpjs, cnpjSugerido: sugerido ? sugerido.id : null, parecer, VEREDITOS: parecerIA.VEREDITOS, compartilhar: require('../compartilhar'), arquivos, arqSit, mostrarAderencia });
+    res.render('licitacao', { APELIDO_MAX, apelidoSugerido: AP.sugerirLocal(l), apelidoIA: AP.configurado(), l, fav, STATUS, nomesFontes: nomes, notas, formatarCnpj: perfil.formatarCnpj, orgao, meusCnpjs, cnpjSugerido: sugerido ? sugerido.id : null, parecer, VEREDITOS: parecerIA.VEREDITOS, compartilhar: require('../compartilhar'), arquivos, arqSit, mostrarAderencia });
   } catch (e) { next(e); }
 });
 
@@ -208,6 +208,23 @@ router.post('/licitacoes/:id/arquivos/baixar', requireLogin, async (req, res, ne
 });
 
 // ---------- Favoritos (acompanhamento da empresa) ----------
+// Apelido curto do edital acompanhado (src/apelido.js): uma linha, até APELIDO_MAX caracteres.
+const AP = require('../apelido');
+const APELIDO_MAX = AP.MAX;
+const limparApelido = AP.limpar;
+
+// Sugestão de apelido da IA ("como o órgão é conhecido no mercado – assunto"); a página já vem com a sugestão simples.
+router.get('/licitacoes/:id/apelido-sugerido', requireLogin, async (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isSafeInteger(id)) return res.status(404).json({});
+    const { rows: [l] } = await db.query('SELECT id, orgao_nome, unidade_nome, municipio, uf, objeto FROM licitacoes WHERE id = $1', [id]);
+    if (!l) return res.status(404).json({});
+    const ia = await AP.sugerirIA(l);
+    res.json({ apelido: ia || AP.sugerirLocal(l), origem: ia ? 'ia' : 'regra' });
+  } catch (e) { next(e); }
+});
+
 // Acompanhar exige escolher um dos CNPJs em que o usuário está habilitado; "Deixar de acompanhar" manda acao=deixar.
 router.post('/licitacoes/:id/favorito', requireLogin, async (req, res, next) => {
   try {
@@ -223,11 +240,16 @@ router.post('/licitacoes/:id/favorito', requireLogin, async (req, res, next) => 
       flash(req, 'erro', 'Escolha por qual CNPJ a empresa vai acompanhar este edital. Só aparecem os CNPJs em que você está habilitado (Minha conta).');
       return res.redirect(`/licitacoes/${id}`);
     }
+    const apelido = limparApelido(req.body.apelido);
+    if (!apelido) {
+      flash(req, 'erro', 'Dê um apelido curto ao edital (ex.: "Notebooks UFMG") para a equipe se referir a ele.');
+      return res.redirect(`/licitacoes/${id}`);
+    }
     // Quem começa a acompanhar e é "Gerente do bid" já fica como gerente (pode delegar depois).
     const { rowCount } = await db.query(
-      `INSERT INTO favoritos (company_id, licitacao_id, created_by, gerente_id, cnpj_id) VALUES ($1, $2, $3, $4, $5)
+      `INSERT INTO favoritos (company_id, licitacao_id, created_by, gerente_id, cnpj_id, apelido) VALUES ($1, $2, $3, $4, $5, $6)
        ON CONFLICT (company_id, licitacao_id) DO NOTHING`,
-      [req.user.company_id, id, req.user.id, req.user.gerente_bid ? req.user.id : null, Number(req.body.cnpj_id)]);
+      [req.user.company_id, id, req.user.id, req.user.gerente_bid ? req.user.id : null, Number(req.body.cnpj_id), apelido]);
     // Licitação acompanhada ganha o parecer de IA do edital (em segundo plano).
     const parecerIA = require('../parecer');
     // ...e o Edital e o Termo de Referência são baixados e guardados na hora (o parecer também os guarda).
@@ -254,13 +276,30 @@ router.post('/favoritos/:id/cnpj', requireLogin, async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+// Troca o apelido do edital acompanhado (qualquer usuário da empresa; vale para toda a equipe).
+router.post('/favoritos/:id/apelido', requireLogin, async (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isSafeInteger(id)) return res.status(404).end();
+    const apelido = limparApelido(req.body.apelido);
+    if (!apelido) flash(req, 'erro', 'O apelido não pode ficar vazio.');
+    else {
+      const { rowCount } = await db.query('UPDATE favoritos SET apelido=$3, updated_at=now() WHERE company_id=$1 AND licitacao_id=$2',
+        [req.user.company_id, id, apelido]);
+      if (rowCount) flash(req, 'ok', `Apelido salvo: "${apelido}".`);
+    }
+    const back = req.get('referer');
+    res.redirect(back && new URL(back, 'http://x').pathname.startsWith('/') ? back : `/licitacoes/${id}`);
+  } catch (e) { next(e); }
+});
+
 router.get('/favoritos', requireLogin, async (req, res, next) => {
   try {
     const status = STATUS[req.query.status] ? req.query.status : null;
     const values = [req.user.company_id];
     if (status) values.push(status);
     const { rows } = await db.query(
-      `SELECT f.status, f.notas, f.updated_at, u.name AS autor, ec.cnpj AS cnpj_numero, ec.razao_social AS cnpj_razao, l.id, l.objeto, l.orgao_nome, l.uf, l.municipio,
+      `SELECT f.status, f.notas, f.apelido, l.unidade_nome, f.updated_at, u.name AS autor, ec.cnpj AS cnpj_numero, ec.razao_social AS cnpj_razao, l.id, l.objeto, l.orgao_nome, l.uf, l.municipio,
               l.valor_estimado, l.data_encerramento, l.modalidade,
               (SELECT count(*) FILTER (WHERE e.status = 'concluida') FROM processo_etapas e WHERE e.company_id = f.company_id AND e.licitacao_id = l.id)::int AS feitas,
               (SELECT nullif(count(*) FILTER (WHERE e.status <> 'nao_aplica'), 0) FROM processo_etapas e WHERE e.company_id = f.company_id AND e.licitacao_id = l.id)::int AS total_etapas,
@@ -274,6 +313,7 @@ router.get('/favoritos', requireLogin, async (req, res, next) => {
     for (const r of rows) {
       r.pct = r.total_etapas ? Math.round((r.feitas / r.total_etapas) * 100) : 0;
       r.atual = etapaAtual(r);
+      if (!r.apelido) r.apelidoSugerido = AP.sugerirLocal(r); // edital acompanhado antes do apelido existir
       // Em análise, mas a Etapa 1 (Análise Inicial) nem começou: selo vermelho e vai para o topo da lista.
       r.naoIniciada = r.status === 'em_analise' && !!r.atual && r.atual.etapa === 0 && r.atual.status === 'pendente';
     }
@@ -283,7 +323,7 @@ router.get('/favoritos', requireLogin, async (req, res, next) => {
     const qtdPorStatus = Object.fromEntries(Object.keys(STATUS).map((k) => [k, 0]));
     let qtdTodas = 0;
     for (const g of grupos) { qtdTodas += g.n; if (g.status in qtdPorStatus) qtdPorStatus[g.status] = g.n; }
-    res.render('favoritos', { itens: rows, STATUS, status, qtdPorStatus, qtdTodas, formatarCnpj: perfil.formatarCnpj });
+    res.render('favoritos', { APELIDO_MAX, itens: rows, STATUS, status, qtdPorStatus, qtdTodas, formatarCnpj: perfil.formatarCnpj });
   } catch (e) { next(e); }
 });
 

@@ -9,6 +9,7 @@
 <% for (const it of itens) { %>
   <% const pz = prazo(it.data_encerramento); %>
   <article class="item acomp">
+    <%- include('partials/apelido', { lid: it.id, apelido: it.apelido, sugestao: it.apelidoSugerido }) %>
     <div class="item-topo">
       <% if (it.naoIniciada) { %><span class="tag danger" title="Etapa 1 · Análise Inicial ainda não começou">Análise não iniciada</span><% } else { %><span class="tag fav"><%= STATUS[it.status] %></span><% } %>
       <% if (pz) { %><span class="tag <%= pz.cls %>"><%= pz.txt %></span><% } %>
