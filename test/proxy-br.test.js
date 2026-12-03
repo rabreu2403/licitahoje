@@ -204,3 +204,8 @@ test('WireGuard do Proton colado numa linha só (Secret do Replit) ou com \\n li
   assert.strictEqual(br._normalizarConf(PROTON.replace(/\n+/g, ' ')), ESPERADO);
   assert.strictEqual(br._normalizarConf(PROTON.replace(/\n/g, '\\n')), ESPERADO);
 });
+
+test('mostra o servidor e o endereço do arquivo do Proton (para conferir o país)', () => {
+  assert.deepStrictEqual(br._servidorWireguard(PROTON), { servidor: 'BR#15', endpoint: '146.70.1.2:51820' });
+  assert.deepStrictEqual(br._servidorWireguard(PROTON.replace('BR#15', 'US-FL#110').replace(/\n+/g, ' ')), { servidor: 'US-FL#110', endpoint: '146.70.1.2:51820' });
+});

@@ -108,6 +108,14 @@ function normalizarConf(bruto) {
   return linhas.join('\n');
 }
 
+/** Servidor e endereço do arquivo WireGuard (para conferir o país): { servidor: "BR#15", endpoint: "146.70.1.2:51820" }. */
+function servidorWireguard(bruto = process.env.WIREGUARD_BR_CONF) {
+  const t = String(bruto || '').replace(/\\n/g, '\n');
+  const servidor = (t.match(/#\s*([A-Z]{2}(?:-[A-Z]{2})?#\d+)/) || [])[1] || null;
+  const endpoint = (normalizarConf(t).match(/^Endpoint = (.+)$/m) || [])[1] || null;
+  return { servidor, endpoint };
+}
+
 /** Texto do arquivo WireGuard do secret, já arrumado; null se não houver ou não parecer WireGuard. */
 function confWireguard() {
   if (!String(process.env.WIREGUARD_BR_CONF || '').trim()) return null;
@@ -359,7 +367,12 @@ async function testar() {
     });
     const json = JSON.parse(corpo.slice(corpo.indexOf('{'), corpo.lastIndexOf('}') + 1));
     estado.teste = { ok: json.country === 'BR', ip: json.ip, pais: json.country, cidade: json.city, org: json.org, em };
-    if (json.country !== 'BR') estado.teste.erro = `a saída está em ${json.country || '?'}, não no Brasil: escolha um servidor no Brasil`;
+    if (json.country !== 'BR') {
+      const w = estado.modo === 'wireguard' ? servidorWireguard() : {};
+      const onde = [json.ip, json.city, json.country, json.org].filter(Boolean).join(', ');
+      estado.teste.erro = `a saída está fora do Brasil (${onde})${w.servidor ? `; o arquivo do Secret é do servidor ${w.servidor}` : ''}. `
+        + (estado.modo === 'wireguard' ? 'Baixe no Proton um arquivo WireGuard de um servidor do Brasil (nome começando com BR#) e troque o WIREGUARD_BR_CONF.' : 'Use um proxy com IP no Brasil.');
+    }
   } catch (e) {
     estado.teste = { ok: false, em, erro: e.message };
   }
@@ -371,7 +384,7 @@ function situacao() {
   return {
     configurada: configurada(),
     modo: estado.modo,
-    descricao: estado.modo === 'wireguard' ? 'VPN WireGuard (secret WIREGUARD_BR_CONF)' : estado.modo === 'proxy' ? `proxy ${proxy.tipo} em ${proxy.host}:${proxy.porta} (secret PROXY_BR_URL)` : null,
+    descricao: estado.modo === 'wireguard' ? (() => { const w = servidorWireguard(); return `VPN WireGuard (secret WIREGUARD_BR_CONF${w.servidor ? `, servidor ${w.servidor}` : ''}${w.endpoint ? `, ${w.endpoint}` : ''})`; })() : estado.modo === 'proxy' ? `proxy ${proxy.tipo} em ${proxy.host}:${proxy.porta} (secret PROXY_BR_URL)` : null,
     pronta: disponivel(),
     erro: estado.erro,
     desde: estado.desde,
@@ -401,6 +414,7 @@ module.exports = {
   // para os testes
   _lerUrl: lerUrl,
   _normalizarConf: normalizarConf,
+  _servidorWireguard: servidorWireguard,
   _definir(p) { proxy = p; estado.modo = p ? 'proxy' : null; estado.pronto = !!p; aprendidos.clear(); },
   _aprendidos: aprendidos,
 };
