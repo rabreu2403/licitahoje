@@ -17,8 +17,8 @@ test('apelido: sugestão usa a sigla do órgão e o assunto do objeto', () => {
 });
 
 test('apelido: município vira "Pref. <cidade>" (cidade não é confundida com sigla)', () => {
-  assert.match(A.sugerirLocal({ orgao_nome: 'MUNICIPIO DE NATAL', objeto: 'AQUISIÇÃO DE MEDICAMENTOS' }), /^Pref\. Natal – Medicamentos/);
-  assert.match(A.sugerirLocal({ orgao_nome: 'MUNICIPIO DE TRES BARRAS', unidade_nome: 'SVOS - OBRAS', objeto: 'x' }), /^Pref\. Tres Barras/);
+  assert.match(A.sugerirLocal({ orgao_nome: 'MUNICIPIO DE NATAL', objeto: 'AQUISIÇÃO DE MEDICAMENTOS' }), /^Mun\. de Natal – Medicamentos/);
+  assert.match(A.sugerirLocal({ orgao_nome: 'MUNICIPIO DE TRES BARRAS', unidade_nome: 'SVOS - OBRAS', objeto: 'x' }), /^Mun\. de Tres Barras/);
 });
 
 test('apelido: sugestão nunca passa de 40 caracteres', () => {
@@ -40,6 +40,15 @@ test('apelido: siglas conhecidas no mercado (exemplos do Roberto e famílias de 
 
 test('apelido: sigla cadastrada no órgão (Plataforma > Órgãos) vem antes de tudo', () => {
   assert.match(A.sugerirLocal({ orgao_nome: 'AGENCIA NACIONAL DO CINEMA', orgao_sigla: 'Ancine', objeto: 'x' }), /^Ancine/);
-  assert.strictEqual(A.siglaDeduzida('MUNICIPIO DE NATAL'), null);
+  assert.strictEqual(A.siglaDeduzida('FUNDO MUNICIPAL DE SAUDE'), null);
   assert.deepStrictEqual(A.siglaDeduzida('AGENCIA NACIONAL DO CINEMA'), { sigla: 'ANCINE', fonte: 'tabela' });
+});
+
+test('apelido: município/prefeitura/câmara abreviam só a primeira palavra (regra do Roberto)', () => {
+  assert.deepStrictEqual(A.siglaDeduzida('MUNICIPIO DO RIO DE JANEIRO'), { sigla: 'Mun. do Rio de Janeiro', fonte: 'regra' });
+  assert.strictEqual(A.siglaDeduzida('PREFEITURA MUNICIPAL DE CAMPINAS').sigla, 'Pref. de Campinas');
+  assert.strictEqual(A.siglaDeduzida('CAMARA MUNICIPAL DE RECIFE').sigla, 'Câm. de Recife');
+  // Palavra que não cabe não é cortada pela metade.
+  const s = A.sugerirLocal({ orgao_nome: 'Município de São José dos Campos', objeto: 'Aquisição de medicamentos' });
+  assert.ok(!/Medicament$/.test(s), s);
 });

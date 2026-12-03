@@ -55,10 +55,25 @@ function siglaDoNome(nome) {
 }
 
 /**
+ * Município, prefeitura e câmara não viram sigla (regra do Roberto, 2026-12-03): abrevia só a primeira palavra.
+ * "MUNICIPIO DO RIO DE JANEIRO" → "Mun. do Rio de Janeiro"; "PREFEITURA MUNICIPAL DE CAMPINAS" → "Pref. de Campinas";
+ * "CAMARA MUNICIPAL DE RECIFE" → "Câm. de Recife". Outros nomes: null.
+ */
+function nomeLocal(nome) {
+  const s = String(nome || '').replace(/\s+/g, ' ').trim().replace(/\s*[-–/]\s*[A-Z]{2}$/, '');
+  const m = s.match(/^(munic[íi]pio|prefeitura(?: municipal)?|c[âa]mara municipal)\s+(de|da|do|das|dos)\s+(.+)$/i);
+  if (!m) return null;
+  const tipo = /^munic/i.test(m[1]) ? 'Mun.' : /^pref/i.test(m[1]) ? 'Pref.' : 'Câm.';
+  return `${tipo} ${m[2].toLowerCase()} ${titulo(m[3])}`;
+}
+
+/**
  * Sigla do órgão deduzida sem IA: tabela/regras de src/siglas-orgaos.js, depois a sigla escrita no próprio nome.
  * Devolve { sigla, fonte: 'tabela' | 'nome' } ou null. Usada para preencher orgaos.sigla.
  */
 function siglaDeduzida(nome) {
+  const loc = nomeLocal(nome);
+  if (loc) return { sigla: loc, fonte: 'regra' };
   const t = require('./siglas-orgaos').siglaConhecida(nome);
   if (t) return { sigla: t, fonte: 'tabela' };
   const n = siglaDoNome(nome);
@@ -75,11 +90,7 @@ function orgaoCurto(l) {
   // Órgão genérico ("ESTADO DO PIAUI") com unidade conhecida (Tribunal de Justiça...): a unidade é mais conhecida.
   const daUnidadeConhecida = require('./siglas-orgaos').siglaConhecida(unidade);
   if (daUnidadeConhecida) return daUnidadeConhecida;
-  let m = nome.match(/^(?:munic[íi]pio|prefeitura(?: municipal)?)\s+(?:de|da|do)\s+(.+)$/i);
-  if (m) return `Pref. ${titulo(m[1])}`;
-  m = nome.match(/^c[âa]mara municipal\s+(?:de|da|do)\s+(.+)$/i);
-  if (m) return `Câmara ${titulo(m[1])}`;
-  m = nome.match(/^(?:estado|governo do estado)\s+(?:de|da|do)\s+(.+)$/i);
+  let m = nome.match(/^(?:estado|governo do estado)\s+(?:de|da|do)\s+(.+)$/i);
   if (m) return `Estado ${titulo(m[1])}`;
   // Sigla da unidade compradora (ex.: "SERPRO - SEDE BRASILIA") só quando o nome do órgão não ajudou.
   const daUnidade = siglaDoNome(unidade);
@@ -143,7 +154,12 @@ function juntar(orgao, assunto) {
   const resto = MAX - orgao.length - 3;
   if (resto < 6) return orgao;
   let a = assunto;
-  if (a.length > resto) a = a.slice(0, resto).replace(/\s+\S*$/, '').replace(/\s+(?:de|da|do|das|dos|e|em|para)$/i, '');
+  if (a.length > resto) {
+    // Só palavras inteiras que cabem (nunca "Medicament").
+    let cabe = '';
+    for (const p of a.split(' ')) { if ((cabe + ' ' + p).trim().length > resto) break; cabe = (cabe + ' ' + p).trim(); }
+    a = cabe.replace(/\s+(?:de|da|do|das|dos|e|em|para)$/i, '');
+  }
   return limpar(a ? `${orgao} – ${a}` : orgao);
 }
 
@@ -164,7 +180,8 @@ const SISTEMA = [
   'Agência Amazonense de Desenvolvimento Econômico, Social e Ambiental = AADESAM; Advocacia-Geral da União = AGU; Serviço Federal de Processamento de Dados = SERPRO;',
   'Empresa de Assistência Técnica e Extensão Rural do DF = EMATER; Instituto de Gestão Previdenciária do Estado do Pará = IGEPPS; Instituto Chico Mendes = ICMBio; Tribunal de Justiça do Piauí = TJPI.',
   'Se for informada uma "Sigla já cadastrada", use exatamente ela. Só sem sigla conhecida use o nome curto.',
-  'Para municípios use "Pref. <cidade>"; para câmaras, "Câmara <cidade>". Se a unidade compradora for mais conhecida (ex.: um tribunal dentro do "Estado do Piauí"), use ela.',
+  'Município, prefeitura e câmara NÃO viram sigla: abrevie só a primeira palavra ("Mun. do Rio de Janeiro", "Pref. de Campinas", "Câm. de Recife").'
+  + ' Se a sigla já cadastrada for assim, use-a como está. Se a unidade compradora for mais conhecida (ex.: um tribunal dentro do "Estado do Piauí"), use ela.',
   'O assunto: o que está sendo comprado, sem "contratação de empresa especializada", "registro de preços" etc. Ex.: "Fábrica de software", "Dados e analytics", "Merenda escolar".',
   'Responda só com o apelido, sem aspas e sem explicação.',
 ].join('\n');
