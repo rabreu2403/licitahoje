@@ -22,7 +22,7 @@
           <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="q" value="<%= q %>"><input type="hidden" name="sem" value="<%= sem ? '1' : '' %>">
           <input name="sigla" value="<%= o.sigla || '' %>" maxlength="20" placeholder="—" aria-label="Sigla do órgão">
           <button class="btn sec pequeno">Salvar</button></form>
-          <% if (o.sigla) { %><small class="muted"><%= { tabela: 'lista de siglas', nome: 'tirada do nome', ia: 'sugerida pela IA', manual: 'manual' }[o.sigla_fonte] || '' %></small><% } %></td>
+          <% if (o.sigla) { %><small class="muted"><%= { tabela: 'lista de siglas', regra: 'regra (município)', nome: 'tirada do nome', ia: 'sugerida pela IA', manual: 'manual' }[o.sigla_fonte] || '' %></small><% } %></td>
         <td><%= o.licitacoes %></td>
         <td><form method="post" action="/plataforma/orgaos/<%= o.cnpj %>" class="form inline">
           <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="q" value="<%= q %>">
