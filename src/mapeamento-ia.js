@@ -54,9 +54,11 @@ Tipos de fonte e configuração:
   "cabecalhos": {...} (opcional), "formato_data": "AAAA-MM-DD"|"DD/MM/AAAA"|"AAAAMMDD"|"ISO", "pagina_inicial": 1, "max_paginas": 5,
   "itens": "caminho.ate.a.lista" ("" se a resposta já é a lista),
   "campos": {"id","objeto","numero","processo","orgao_nome","unidade_nome","orgao_cnpj","uf","municipio","modalidade","situacao",
-             "valor_estimado","data_publicacao","data_abertura","link"} (cada um é um caminho no item, ex.: "orgao.nome" ou "itens.0.x";
-             pode ser lista de caminhos alternativos; "objeto" é obrigatório),
-  "link": "https://site/processo/{id}" (opcional; modelo com campos do item entre chaves), "uf"/"esfera" (opcionais, fixos)}.
+             "valor_estimado","data_publicacao","data_abertura","data_encerramento","link","informacao_complementar"}
+             (cada um é um caminho no item, ex.: "orgao.nome" ou "itens.0.x"; "itens.*.descricao" pega de todos os itens;
+             pode ser lista de caminhos alternativos; em "informacao_complementar" a lista junta todos, use para
+             descrição dos itens/famílias do edital, que ajudam a nota de aderência; "objeto" é obrigatório),
+  "link": "https://site/processo/{id}" (opcional; modelo com campos do item entre chaves), "uf"/"esfera" (opcionais, fixos; esfera: "Federal", "Estadual", "Distrital" ou "Municipal")}.
   Marcadores: {data_inicio} {data_fim} {hoje} {pagina}. A coleta pede os últimos dias (data_inicio..data_fim).
 - "web": {"url": "...", "palavras": ["pregão", "licitação", ...]} (feed RSS ou página com links para os editais).
 - "plataforma": {"dominios": ["exemplo.com.br"]}.
