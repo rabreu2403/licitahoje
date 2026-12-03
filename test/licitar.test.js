@@ -77,12 +77,32 @@ test('fetchAll: formato mudado vira erro claro (aviso de fonte com problema)', a
   await assert.rejects(async () => { for await (const _ of licitar.fetchAll({ fonte: FONTE, log: () => {} })) { /* nada */ } }, /JSON/);
 });
 
-test('documentos: o ZIP do edital vem do próprio portal', async () => {
+test('documentos: lista da API do processo (PDF gerado) e, por último, o ZIP do edital', async (t) => {
+  const orig = global.fetch;
+  t.after(() => { global.fetch = orig; });
+  const pedidos = [];
+  global.fetch = async (url, opts) => {
+    pedidos.push({ url, corpo: JSON.parse(opts.body), origin: opts.headers.Origin });
+    const data = /listPublicGeneratedDocuments/.test(url)
+      ? [{ type: 1, fileDescription: 'Edital / Projeto básico', url: 'https://licitar-generated-documents.s3.sa-east-1.amazonaws.com/786/x.pdf' }]
+      : [];
+    return new Response(JSON.stringify({ status: 'success', data }), { status: 201 });
+  };
   const n = licitar.normalizar(ITEM, FONTE);
   const r = await localizar({ ...n, fontes: ['cemig'] });
   assert.strictEqual(r.origem, 'portal de compras da fonte');
-  assert.strictEqual(r.lista[0].url, n.raw._edital);
-  assert.deepStrictEqual(licitar.documentos({ raw: { id: 1 } }), []);
+  assert.deepStrictEqual(r.lista.map((x) => x.url), ['https://licitar-generated-documents.s3.sa-east-1.amazonaws.com/786/x.pdf', n.raw._edital]);
+  assert.strictEqual(r.lista[0].titulo, 'Edital / Projeto básico');
+  assert.deepStrictEqual(pedidos[0].corpo, { params: { auctionId: 22131 } });
+  assert.deepStrictEqual(pedidos[1].corpo, { auctionNoticeId: 22131 });
+  assert.strictEqual(pedidos[0].origin, 'https://app2-compras.cemig.com.br');
+  assert.deepStrictEqual(await licitar.documentos({ raw: { id: 1 } }), []);
+});
+
+test('documentos: API fora do ar ainda devolve o ZIP do edital', async () => {
+  const n = licitar.normalizar(ITEM, FONTE);
+  const lista = await licitar.documentos(n, { postJson: async () => { throw new Error('HTTP 503'); } });
+  assert.deepStrictEqual(lista.map((x) => x.url), [n.raw._edital]);
 });
 
 test('sondagem: POST pequeno na busca do portal', () => {
@@ -96,7 +116,7 @@ test('plataforma: link do portal da Cemig não é confundido com Licitar Digital
   assert.strictEqual(plataformas.porTexto('https://app2-compras.cemig.com.br/pesquisa/22131'), 'Portal de Compras da Cemig');
 });
 
-test('plataforma geral: "orgaos" guarda só as estatais escolhidas e "filtro" vai em toda busca', async (t) => {
+test('plataforma geral: busca pelo nome de cada órgão e guarda só as estatais escolhidas', async (t) => {
   const pedidos = [];
   const orig = global.fetch;
   t.after(() => { global.fetch = orig; });
@@ -114,6 +134,7 @@ test('plataforma geral: "orgaos" guarda só as estatais escolhidas e "filtro" va
   const lotes = [];
   for await (const l of licitar.fetchAll({ fonte, log: () => {} })) lotes.push(l);
   assert.deepStrictEqual(lotes.flat().map((x) => x.chave), ['ld-estatais:5', 'ld-estatais:7']);
-  assert.ok(pedidos.every((b) => b.filter.state === 'MG'));
+  assert.deepStrictEqual(pedidos.map((b) => b.filter.search), ['gasmig', 'codemge']);
+  assert.ok(pedidos.every((b) => b.filter.state === undefined), 'a busca por nome não leva o filtro fixo');
   assert.strictEqual(lotes.flat()[0].link, 'https://app2.licitardigital.com.br/pesquisa/5');
 });

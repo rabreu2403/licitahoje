@@ -228,7 +228,7 @@ router.post('/plataforma/fontes/:id/testar', async (req, res, next) => {
       });
     } catch (e) { logs.push(`ERRO: ${e.message}`); }
     req.session.previa = { fonte: f.nome, logs: logs.slice(0, 20), itens: itens.slice(0, 5).map((i) => ({ objeto: (i.objeto || '').slice(0, 300), orgao: i.orgao_nome, uf: i.uf, link: i.link })) };
-    res.redirect('/plataforma/fontes');
+    res.redirect('/plataforma/fontes#teste');
   } catch (e) { next(e); }
 });
 

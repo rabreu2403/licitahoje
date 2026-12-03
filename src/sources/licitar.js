@@ -25,8 +25,9 @@
  *   "uf": "MG", "municipio": "Belo Horizonte", "codigo_ibge": "3106200", "esfera": "Estadual",
  *   "cnpjs": { "Cemig Distribuição S/A": "06981180000116" },   (CNPJ por unidade, quando se sabe)
  *   "paginas_abertas": 15, "paginas_recentes": 3,
- *   "filtro": { "state": "MG" },           (opcional: somado a toda busca; "state" = UF do órgão)
- *   "orgaos": ["gasmig", "codemge"]        (opcional: só guarda processos cujo órgão/unidade contém um destes nomes)
+ *   "filtro": { "state": "MG" },           (opcional: somado às buscas sem "orgaos"/"buscas"; "state" = UF do órgão)
+ *   "orgaos": ["gasmig", "codemge"],       (opcional: só guarda processos cujo órgão/unidade contém um destes nomes)
+ *   "buscas": ["gasmig"], "paginas_busca": 3   (opcional: termos da busca; sem isso, usa "orgaos")
  * }
  *
  * Plataforma geral da Licitar Digital (app2.licitardigital.com.br): a maioria dos clientes são prefeituras que já
@@ -38,10 +39,10 @@ const { urlSegura } = require('./url-segura');
 const { detectarModalidade, stripHtml } = require('./text');
 
 const TEMPO_MAX_MS = 4 * 60_000;
-const TIMEOUT_MS = 30_000;
+const TIMEOUT_MS = 60_000; // a busca por nome na plataforma geral às vezes leva 20-30 s
 const POR_PAGINA = 20;
 const ETAPAS = { 8: 'Recebendo propostas', 9: 'Em disputa', 10: 'Em julgamento', 11: 'Em contratação' };
-const TIPOS_PROCESSO = { E: 'Pregão Eletrônico', C: 'Concorrência', D: 'Dispensa', L: 'Leilão', R: 'Credenciamento' };
+const TIPOS_PROCESSO = { E: 'Pregão Eletrônico', C: 'Concorrência', D: 'Dispensa', L: 'Leilão', R: 'Licitação (regulamento próprio)' };
 
 const sem = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const semBarra = (u) => String(u || '').replace(/\/+$/, '');
@@ -101,7 +102,8 @@ function normalizar(it, fonte) {
     plataforma: cfg.nome_plataforma || fonte.nome,
     // _edital: endereço do ZIP do edital, usado por src/fontes-documentos.js (a página do processo é um app
     // JavaScript, sem os links no HTML).
-    raw: { ...it, _origem: 'licitar', _edital: edital },
+    // _api e _site: para listar os documentos do processo depois (documentos(), abaixo).
+    raw: { ...it, _origem: 'licitar', _edital: edital, _api: semBarra(cfg.api) || null, _site: site || null },
   };
 }
 
@@ -140,17 +142,25 @@ async function* fetchAll({ fonte, testar = false, log = console.log }) {
   const vistos = new Set();
   let recebidos = 0;
   let outraPlataforma = 0;
+  let lidos = 0;
   const orgaos = (Array.isArray(cfg.orgaos) ? cfg.orgaos : []).map(sem).filter(Boolean);
   const doOrgao = (it) => !orgaos.length || orgaos.some((o) => sem(`${it.organizationName || ''} | ${it.organizationUnitName || ''}`).includes(o));
-  const passos = [
-    { nome: 'recebendo propostas', filtro: { biddingStageId: 8 }, paginas: testar ? 1 : Number(cfg.paginas_abertas) || 15 },
-    { nome: 'mais recentes', filtro: {}, paginas: testar ? 0 : Number(cfg.paginas_recentes) || 3 },
-  ];
+  // Com lista de órgãos (plataforma geral, milhares de processos de prefeituras): busca pelo nome de cada órgão
+  // (o campo "search" da API acha pelo nome do órgão; dez/2026: Gasmig 445 processos, Codemge 72) e lê as
+  // primeiras páginas, que são as mais recentes. Sem lista: todos os abertos + as mudanças recentes.
+  const termos = [...new Set((Array.isArray(cfg.buscas) && cfg.buscas.length ? cfg.buscas : cfg.orgaos || []).map((x) => String(x).trim()).filter(Boolean))];
+  const passos = termos.length
+    ? termos.map((t) => ({ nome: `busca "${t}"`, filtro: { search: t }, semFiltroFixo: true, paginas: testar ? 1 : Number(cfg.paginas_busca) || 3 }))
+    : [
+      { nome: 'recebendo propostas', filtro: { biddingStageId: 8 }, paginas: testar ? 1 : Number(cfg.paginas_abertas) || 15 },
+      { nome: 'mais recentes', filtro: {}, paginas: testar ? 0 : Number(cfg.paginas_recentes) || 3 },
+    ];
   for (const passo of passos) {
     for (let p = 0; p < passo.paginas; p++) {
       if (Date.now() > ate) { log(`  [${fonte.slug}] tempo limite da coleta atingido (${passo.nome}, página ${p + 1})`); break; }
-      const { lista, total } = await buscar(cfg, passo.filtro, p * POR_PAGINA);
+      const { lista, total } = await buscar(passo.semFiltroFixo ? { ...cfg, filtro: {} } : cfg, passo.filtro, p * POR_PAGINA);
       const itens = [];
+      lidos += lista.length;
       for (const it of lista) {
         if (cfg.plataforma && it.platform && it.platform !== cfg.plataforma) { outraPlataforma++; continue; }
         if (!doOrgao(it)) continue;
@@ -166,14 +176,52 @@ async function* fetchAll({ fonte, testar = false, log = console.log }) {
   if (!recebidos && outraPlataforma) {
     throw new Error(`a API devolveu só processos de outra plataforma (${outraPlataforma}); o portal pode ter mudado o endereço da API`);
   }
-  log(`  [${fonte.slug}] portal: ${recebidos} processos`);
+  log(orgaos.length
+    ? `  [${fonte.slug}] plataforma respondeu: ${lidos} processos lidos, ${recebidos} de ${cfg.orgaos.join(', ')}${recebidos ? '' : ' (nenhum aberto agora nas páginas lidas)'}`
+    : `  [${fonte.slug}] portal: ${recebidos} processos`);
 }
 
-/** Documentos do processo para src/fontes-documentos.js: o ZIP do edital, se houver. */
-function documentos(l) {
+/**
+ * Documentos do processo para src/fontes-documentos.js. A página do processo é um app JavaScript, então os
+ * arquivos vêm da API pública que ela mesma usa:
+ *   POST {api}/documents/generated/listPublicGeneratedDocuments  { "params": { "auctionId": id } }
+ *     → { data: [{ fileDescription: "Edital / Projeto básico", url, type }] }   (na plataforma geral, PDFs no S3)
+ *   POST {api}/auction-notice-files/listAuctionNoticeFiles  { "auctionNoticeId": id }   → anexos avulsos
+ * Se a API falhar, usa o ZIP de "auctionFile" (portais com "arquivos" na configuração, como o da Cemig).
+ */
+async function documentos(l, { postJson = postarJson } = {}) {
   const raw = (l && l.raw) || {};
-  if (raw._origem !== 'licitar' || !raw._edital) return [];
-  return [{ titulo: 'Edital / Projeto básico e anexos (ZIP)', tipoInformado: 'Edital', tipoId: null, url: raw._edital, seq: 1 }];
+  if (raw._origem !== 'licitar') return [];
+  const lista = [];
+  const vistos = new Set();
+  const add = (titulo, url) => {
+    if (!url || !/^https?:\/\//i.test(url) || vistos.has(url)) return;
+    vistos.add(url);
+    lista.push({ titulo: String(titulo || 'Documento').slice(0, 300), tipoInformado: titulo || null, tipoId: null, url, seq: lista.length + 1 });
+  };
+  if (raw._api && raw.id) {
+    const cfg = { site: raw._site };
+    const chamadas = [
+      ['/documents/generated/listPublicGeneratedDocuments', { params: { auctionId: Number(raw.id) } }],
+      ['/auction-notice-files/listAuctionNoticeFiles', { auctionNoticeId: Number(raw.id) }],
+    ];
+    for (const [caminho, corpoDoc] of chamadas) {
+      try {
+        const j = await postJson(`${raw._api}${caminho}`, corpoDoc, cabecalhos(cfg));
+        for (const d of (j && Array.isArray(j.data) ? j.data : [])) {
+          add(d.fileDescription || d.description || d.descriptionFile || d.name || d.originalName, d.url || d.urlFile || d.fileUrl || d.link);
+        }
+      } catch { /* usa o que tiver (ZIP do edital) */ }
+    }
+  }
+  if (raw._edital) add('Edital / Projeto básico e anexos (ZIP)', raw._edital);
+  return lista;
+}
+
+async function postarJson(url, corpoDoc, headers) {
+  await urlSegura(url);
+  const txt = await getText(url, { method: 'POST', body: JSON.stringify(corpoDoc), headers, accept: 'application/json', timeoutMs: TIMEOUT_MS, retries: 1 });
+  return JSON.parse(txt || 'null');
 }
 
 /** Sondagem (src/sondagem.js): uma busca pequena na API. */
