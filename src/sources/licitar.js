@@ -24,8 +24,14 @@
  *   "plataforma": "cemig",                 (campo "platform" dos processos; o que vier de outra é descartado)
  *   "uf": "MG", "municipio": "Belo Horizonte", "codigo_ibge": "3106200", "esfera": "Estadual",
  *   "cnpjs": { "Cemig Distribuição S/A": "06981180000116" },   (CNPJ por unidade, quando se sabe)
- *   "paginas_abertas": 15, "paginas_recentes": 3
+ *   "paginas_abertas": 15, "paginas_recentes": 3,
+ *   "filtro": { "state": "MG" },           (opcional: somado a toda busca; "state" = UF do órgão)
+ *   "orgaos": ["gasmig", "codemge"]        (opcional: só guarda processos cujo órgão/unidade contém um destes nomes)
  * }
+ *
+ * Plataforma geral da Licitar Digital (app2.licitardigital.com.br): a maioria dos clientes são prefeituras que já
+ * publicam no PNCP (vêm pela fonte "Licitar Digital" do tipo 'plataforma'). Por isso a fonte de lá usa "orgaos":
+ * só as estatais que ficam fora do PNCP (Gasmig e Codemge, dez/2026), sem duplicar o resto.
  */
 const { getText } = require('./http');
 const { urlSegura } = require('./url-segura');
@@ -100,8 +106,8 @@ function normalizar(it, fonte) {
 }
 
 /** Corpo da busca. */
-function corpo(filtro, offset) {
-  return JSON.stringify({ filter: { isMarketplace: 0, ...filtro }, offset });
+function corpo(filtro, offset, cfg = {}) {
+  return JSON.stringify({ filter: { isMarketplace: 0, ...(cfg.filtro || {}), ...filtro }, offset });
 }
 
 /** Cabeçalhos: a API identifica o portal pela origem (getPlatformByOrigin), então mandamos a do site. */
@@ -113,7 +119,7 @@ function cabecalhos(cfg) {
 async function buscar(cfg, filtro, offset, { retries = 1 } = {}) {
   const url = `${semBarra(cfg.api)}/auction-notice/doSearchAuctionNotice`;
   await urlSegura(url);
-  const txt = await getText(url, { method: 'POST', body: corpo(filtro, offset), headers: cabecalhos(cfg), accept: 'application/json', timeoutMs: TIMEOUT_MS, retries });
+  const txt = await getText(url, { method: 'POST', body: corpo(filtro, offset, cfg), headers: cabecalhos(cfg), accept: 'application/json', timeoutMs: TIMEOUT_MS, retries });
   let j;
   try { j = JSON.parse(txt || 'null'); } catch { throw new Error(`a busca do portal não respondeu JSON (formato mudou?): ${String(txt).slice(0, 120)}`); }
   if (!j || !Array.isArray(j.data)) throw new Error(`a busca do portal mudou o formato (sem "data"): ${String(txt).slice(0, 120)}`);
@@ -134,6 +140,8 @@ async function* fetchAll({ fonte, testar = false, log = console.log }) {
   const vistos = new Set();
   let recebidos = 0;
   let outraPlataforma = 0;
+  const orgaos = (Array.isArray(cfg.orgaos) ? cfg.orgaos : []).map(sem).filter(Boolean);
+  const doOrgao = (it) => !orgaos.length || orgaos.some((o) => sem(`${it.organizationName || ''} | ${it.organizationUnitName || ''}`).includes(o));
   const passos = [
     { nome: 'recebendo propostas', filtro: { biddingStageId: 8 }, paginas: testar ? 1 : Number(cfg.paginas_abertas) || 15 },
     { nome: 'mais recentes', filtro: {}, paginas: testar ? 0 : Number(cfg.paginas_recentes) || 3 },
@@ -145,6 +153,7 @@ async function* fetchAll({ fonte, testar = false, log = console.log }) {
       const itens = [];
       for (const it of lista) {
         if (cfg.plataforma && it.platform && it.platform !== cfg.plataforma) { outraPlataforma++; continue; }
+        if (!doOrgao(it)) continue;
         if (vistos.has(it.id)) continue;
         vistos.add(it.id);
         const n = normalizar(it, fonte);
@@ -173,7 +182,7 @@ function alvoSondagem(fonte) {
   if (validar(cfg)) return [];
   return [{
     componente: 'api', nome: 'Busca do portal', url: `${semBarra(cfg.api)}/auction-notice/doSearchAuctionNotice`,
-    metodo: 'POST', corpo: corpo({ biddingStageId: 8 }, 0), cabecalhos: cabecalhos(cfg),
+    metodo: 'POST', corpo: corpo({ biddingStageId: 8 }, 0, cfg), cabecalhos: cabecalhos(cfg),
   }];
 }
 

@@ -1037,3 +1037,10 @@ ON CONFLICT (slug) DO NOTHING;
 
 -- Arquivos do edital enviados pelo usuário (ex.: TR das licitações da Caixa): "Baixar de novo" não apaga.
 ALTER TABLE licitacao_arquivos ADD COLUMN IF NOT EXISTS enviado_por INTEGER;
+
+-- Estatais que disputam na plataforma geral da Licitar Digital e ficam fora do PNCP (Gasmig e Codemge, dez/2026).
+-- Mesmo conector da Cemig (tipo 'licitar'), filtrando MG e só os órgãos listados: o resto da plataforma são
+-- prefeituras que já vêm pelo PNCP. Alerta de "sem itens" só depois de 30 dias (as duas publicam pouco).
+INSERT INTO fontes (slug, nome, tipo, config, site, ativo) VALUES
+  ('licitardigital-estatais', 'Licitar Digital - estatais de MG (Gasmig e Codemge)', 'licitar', '{"api": "https://manager-api.licitardigital.com.br", "site": "https://app2.licitardigital.com.br", "filtro": {"state": "MG"}, "orgaos": ["gasmig", "gas de minas", "codemge"], "uf": "MG", "esfera": "Estadual", "paginas_abertas": 40, "paginas_recentes": 10, "alerta_horas": 720, "nome_plataforma": "Licitar Digital"}', 'https://app2.licitardigital.com.br/pesquisa', true)
+ON CONFLICT (slug) DO NOTHING;
