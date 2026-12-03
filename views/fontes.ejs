@@ -19,6 +19,7 @@
       <br><small><%= resumo(p.detalhe, 240) %></small>
       <% if (p.agora) { %><br><small><strong><%= p.agora.titulo %>:</strong> <%= resumo(p.agora.detalhe, 200) %></small><% } %>
       <br><small><strong>O que fazer:</strong> <%= p.dica %></small>
+      <% if (p.revisaoIa) { %><br><small class="linha-ia"><% if (['solicitado', 'revisando'].includes(p.revisaoIa.estado)) { %><span class="girando" role="img" aria-label="Em processamento"></span><% } %><span class="tag ia">AI</span> <%= p.revisaoIa.texto %></small><% } %>
       <% if (p.tipo === 'pncp' || p.tipo === 'comprasgov') { %>
         <% if (p.comunicados && p.comunicados.length) { %>
         <br><small><strong>Comunicados oficiais recentes:</strong></small>

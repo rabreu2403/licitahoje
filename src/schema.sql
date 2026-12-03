@@ -848,6 +848,28 @@ CREATE TABLE IF NOT EXISTS mapeamentos_ia (
   tentativas     INTEGER NOT NULL DEFAULT 0
 );
 
+-- Revisão do modelo de acesso de uma fonte pela IA (src/revisao-acesso-ia.js). Disparada sozinha depois de 4 coletas
+-- seguidas com erro (no máximo uma por série de falhas: serie_desde = início da primeira coleta da série) ou pelo
+-- botão "Revisar acesso com IA". Guarda a configuração de antes e a de depois, para desfazer pela tela de edição.
+CREATE TABLE IF NOT EXISTS revisoes_acesso_ia (
+  id              SERIAL PRIMARY KEY,
+  fonte_id        INTEGER NOT NULL REFERENCES fontes(id) ON DELETE CASCADE,
+  serie_desde     TIMESTAMPTZ,
+  falhas          INTEGER NOT NULL DEFAULT 0,
+  motivo          TEXT,
+  status          TEXT NOT NULL DEFAULT 'solicitado' CHECK (status IN ('solicitado', 'revisando', 'corrigida', 'sem_correcao', 'falha')),
+  solicitado_por  INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  solicitado_em   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  iniciado_em     TIMESTAMPTZ,
+  concluido_em    TIMESTAMPTZ,
+  config_anterior JSONB,
+  config_nova     JSONB,
+  resumo          TEXT,
+  erro            TEXT,
+  passos          JSONB NOT NULL DEFAULT '[]',
+  UNIQUE (fonte_id, serie_desde)
+);
+
 -- Plataforma > Base de Dados (src/base-dados.js): opções de limpeza (todas desligadas por padrão) e o registro de cada limpeza.
 CREATE TABLE IF NOT EXISTS base_dados_config (
   id                     INTEGER PRIMARY KEY DEFAULT 1 CHECK (id = 1),

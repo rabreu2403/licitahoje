@@ -87,7 +87,15 @@ const ESGOTOU = Symbol('esgotou');
  * que em dez/2026 levava horas) não segura as outras, e as próximas sincronizações coletam as demais fontes
  * enquanto ela continua. Devolve null se a fonte já está sendo coletada.
  */
-async function coletarFonte(fonte, { tag, log }) {
+async function coletarFonte(fonte, opcoes) {
+  // Os cabeçalhos próprios da fonte (config.cabecalhos) valem para todos os pedidos do adaptador.
+  const r = await require('./sources/http').comFonte(fonte, () => coletar(fonte, opcoes));
+  // 4 falhas seguidas: a IA revisa o modelo de acesso da fonte (uma vez por série de falhas; src/revisao-acesso-ia.js).
+  if (r) require('./revisao-acesso-ia').aposColeta(fonte).catch((e) => console.warn('[revisao-acesso-ia]', e.message));
+  return r;
+}
+
+async function coletar(fonte, { tag, log }) {
   const conector = CONECTORES[fonte.tipo];
   // A trava fica numa conexão própria, fora do pool do site: a coleta do PNCP pode levar horas, e antes ela
   // segurava uma das 10 conexões que as páginas usam (com 2 sincronizações sobrepostas, até 6 ficavam presas).

@@ -34,7 +34,7 @@ const ymdHifen = (d) => ymd(d, '-');
  */
 function alvos(fonte, hoje = new Date()) {
   const cfg = fonte.config || {};
-  const site = fonte.site ? [{ componente: 'site', nome: 'Site', url: fonte.site, site: true, livre: true }] : [];
+  const site = fonte.site ? [{ componente: 'site', nome: 'Site', url: fonte.site, site: true, livre: true, cabecalhos: cfg.cabecalhos }] : [];
   switch (fonte.tipo) {
     case 'pncp':
       return [
@@ -73,7 +73,7 @@ function alvos(fonte, hoje = new Date()) {
     case 'licitar':
       return require('./sources/licitar').alvoSondagem(fonte);
     case 'web':
-      return cfg.url ? [{ componente: 'site', nome: 'Página', url: cfg.url, site: true, livre: true }] : site;
+      return cfg.url ? [{ componente: 'site', nome: 'Página', url: cfg.url, site: true, livre: true, cabecalhos: cfg.cabecalhos }] : site;
     default:
       return [];
   }

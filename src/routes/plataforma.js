@@ -68,13 +68,15 @@ router.get('/plataforma/fontes', async (req, res, next) => {
     const mapeamento = require('../mapeamento-ia');
     const mapeamentos = await mapeamento.porPlataforma();
     const iaLigada = mapeamento.configurado();
+    // Revisões do modelo de acesso pela IA (depois de 4 falhas seguidas ou pelo botão "Revisar acesso com IA").
+    const revisoesIa = await require('../revisao-acesso-ia').porFonte().catch(() => ({}));
     // Sondagem a cada 5 min (tempo de resposta e faixa de 24 h) e comunicados oficiais do PNCP e do Portal de Compras.
     const sondagem = require('../sondagem');
     const comunicados = require('../comunicados');
     const sondagens = await sondagem.resumo().catch(() => ({}));
     const oficiais = await comunicados.recentes().catch(() => []);
     res.render('fontes', {
-      fontes, TIPOS, EXEMPLOS, editar: null, previa, problemas, porSlug, naoLocalizados, duplicatas, remocao, sincronizando, mapeamentos, iaLigada,
+      fontes, TIPOS, EXEMPLOS, editar: null, previa, problemas, porSlug, naoLocalizados, duplicatas, remocao, sincronizando, mapeamentos, iaLigada, revisoesIa,
       semAcento: require('../sources/text').sem,
       sondagens, sondagemSituacao: sondagem.situacao(), oficiais, oficiaisEstado: comunicados.estado, ORGAOS: comunicados.ORGAOS,
     });
@@ -140,6 +142,17 @@ router.post('/plataforma/mapeamento', async (req, res, next) => {
 });
 
 // Andamento da remoção em JSON (a tela consulta a cada 1 segundo enquanto roda). Não marca o resultado como visto.
+// Pede à IA a revisão do modelo de acesso de uma fonte (a mesma que roda sozinha depois de 4 falhas seguidas).
+router.post('/plataforma/fontes/:id/revisar-ia', async (req, res, next) => {
+  try {
+    const r = await require('../revisao-acesso-ia').solicitar(Number(req.params.id), req.user.id);
+    if (!r.ok) flash(req, 'erro', r.erro);
+    else flash(req, 'ok', r.jaEmAndamento ? 'A revisão do Modelo de Acesso desta fonte já está em andamento.'
+      : 'Revisão do Modelo de Acesso pedida à IA. Ela roda em segundo plano; recarregue a página para acompanhar.');
+    res.redirect('/plataforma/fontes');
+  } catch (e) { next(e); }
+});
+
 // Andamento dos mapeamentos via IA (a tela consulta a cada 1,5 s enquanto houver plataforma sendo mapeada).
 router.get('/plataforma/mapeamento.json', async (req, res, next) => {
   try {
@@ -196,8 +209,10 @@ router.post('/plataforma/fontes/:id/testar', async (req, res, next) => {
     const logs = [];
     const itens = [];
     try {
-      const it = conector.fetchAll({ fonte: f, daysBack: 1, maxPages: 1, testar: true, log: (m) => logs.push(m) });
-      for await (const lote of it) { itens.push(...lote); if (itens.length >= 5) break; }
+      await require('../sources/http').comFonte(f, async () => {
+        const it = conector.fetchAll({ fonte: f, daysBack: 1, maxPages: 1, testar: true, log: (m) => logs.push(m) });
+        for await (const lote of it) { itens.push(...lote); if (itens.length >= 5) break; }
+      });
     } catch (e) { logs.push(`ERRO: ${e.message}`); }
     req.session.previa = { fonte: f.nome, logs: logs.slice(0, 20), itens: itens.slice(0, 5).map((i) => ({ objeto: (i.objeto || '').slice(0, 300), orgao: i.orgao_nome, uf: i.uf, link: i.link })) };
     res.redirect('/plataforma/fontes');
