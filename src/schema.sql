@@ -593,6 +593,8 @@ CREATE TABLE IF NOT EXISTS usuario_cnpjs (
 CREATE INDEX IF NOT EXISTS usuario_cnpjs_cnpj ON usuario_cnpjs (cnpj_id);
 -- CNPJ pelo qual a empresa acompanha o edital (pode ser trocado depois).
 ALTER TABLE favoritos ADD COLUMN IF NOT EXISTS cnpj_id INTEGER REFERENCES empresa_cnpjs(id) ON DELETE SET NULL;
+-- Apelido curto do edital acompanhado, para a equipe se referir a ele (pode ser trocado a qualquer momento).
+ALTER TABLE favoritos ADD COLUMN IF NOT EXISTS apelido TEXT;
 
 -- Parecer de IA do edital (só para licitações acompanhadas; ver src/parecer.js).
 CREATE TABLE IF NOT EXISTS pareceres_ia (

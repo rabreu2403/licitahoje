@@ -13,6 +13,7 @@
       <% if (it.org_classificacao) { %><span class="tag claro" title="Perfil do licitante"><%= LICITANTE.rotulo({ classificacao: it.org_classificacao, esfera: it.org_esfera, administracao: it.org_administracao }) %></span><% } %>
       <% if (it.fav_status) { %><span class="tag fav">★ <%= STATUS[it.fav_status] %></span><% } %>
     </div>
+    <% if (it.fav_apelido) { %><span class="apelido pequeno" title="Apelido do edital acompanhado"><%= it.fav_apelido %></span><% } %>
     <h3><a href="/licitacoes/<%= it.id %>"><%= resumo(it.objeto, 260) || 'Sem descrição' %></a></h3>
     <p class="muted"><%= it.orgao_nome || '' %><%= it.unidade_nome && it.unidade_nome !== it.orgao_nome ? ' · ' + it.unidade_nome : '' %> · publicado em <%= data(it.data_publicacao) %></p>
   </div>

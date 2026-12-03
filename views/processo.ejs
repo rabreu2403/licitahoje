@@ -6,6 +6,7 @@
    const vencido = (d) => d && new Date(d) < new Date(new Date().toDateString()); %>
 <p><a href="/favoritos" class="muted">« Acompanhamento</a></p>
 <section class="card">
+  <%- include('partials/apelido', { lid: L.licitacao_id, apelido: L.apelido, sugestao: L.apelidoSugerido }) %>
   <div class="item-topo">
     <span class="tag"><%= L.modalidade || '' %></span>
     <% if (pz) { %><span class="tag <%= pz.cls %>"><%= pz.txt %></span><% } %>

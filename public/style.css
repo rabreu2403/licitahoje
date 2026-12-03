@@ -595,3 +595,17 @@ form.form-inline button.link { padding: 0; margin-top: 4px; }
 .faixa b.fora, .faixa b.erro { background: #f04438; }
 .comunicados-mini { margin: .2rem 0 0 1rem; padding: 0; }
 @media (max-width: 640px) { .faixa b { width: 2px; } .sonda { white-space: normal; } }
+
+/* Apelido curto do edital acompanhado (favoritos.apelido): selo verde-mata com letra lima, em destaque nas listas. */
+.apelido-linha { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; margin: 0 0 .55rem; }
+.apelido { display: inline-block; background: var(--pri); color: var(--lima); font-family: var(--serif); font-size: 1.45rem; line-height: 1.1; padding: .2rem .8rem .25rem; border-radius: 10px; letter-spacing: .005em; max-width: 100%; overflow-wrap: anywhere; }
+.apelido.vazio { background: transparent; color: var(--muted); border: 1px dashed var(--borda); font-family: inherit; font-size: .85rem; padding: .2rem .6rem; }
+.apelido.pequeno { font-size: 1.1rem; padding: .1rem .6rem .15rem; margin: .1rem 0 .3rem; }
+.apelido-editar summary { font-size: .85rem; list-style: none; }
+.apelido-editar summary::-webkit-details-marker { display: none; }
+.apelido-editar[open] { flex-basis: 100%; }
+.apelido-editar .form.inline { margin-top: .35rem; max-width: 460px; }
+.acompanhar-cnpj label { display: inline-flex; flex-direction: column; gap: .2rem; }
+input.sugerindo { background-image: linear-gradient(90deg, transparent, rgba(200,241,105,.35), transparent); background-size: 200% 100%; animation: sugerindo 1.2s linear infinite; }
+@keyframes sugerindo { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+.acompanhar-cnpj input[name=apelido] { min-width: 260px; }
