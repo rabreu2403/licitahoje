@@ -11,6 +11,11 @@
  *
  * Mensagens: pai -> { id, fonteId }   filho -> { id, log } | { id, resultado } | { id, erro }
  */
+// Prioridade baixa (nice 19): na produção o Replit dá pouco processador (medido em dez/2026: com a coleta
+// num processo separado, o site continuava 0,5–3,7 s atrasado durante os diários, porque os dois disputavam
+// o mesmo núcleo). Assim o sistema operacional atende o site primeiro e a coleta usa o que sobrar.
+// As threads abertas depois (leitura de PDF) herdam essa prioridade.
+try { require('os').setPriority(0, 19); } catch { /* sem permissão: segue com a prioridade normal */ }
 const db = require('./db');
 const sync = require('./sync');
 

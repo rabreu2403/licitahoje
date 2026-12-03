@@ -41,11 +41,16 @@ function lerFonte(body) {
 
 router.get('/plataforma/fontes', async (req, res, next) => {
   try {
+    // Total por fonte: duas contagens agrupadas (uma leitura de cada tabela), em vez de uma leitura da tabela
+    // licitacoes inteira para cada fonte (eram ~14 leituras, ~0,8 s por abertura da página em dez/2026).
     const { rows: fontes } = await db.query(`
-      SELECT f.*, CASE WHEN f.tipo IN ('dou', 'doe') THEN (SELECT count(*)::int FROM avisos_diario a WHERE a.fonte = f.slug)
-                       ELSE (SELECT count(*)::int FROM licitacoes l WHERE f.slug = ANY(l.fontes) AND NOT l.oculta) END AS total,
+      WITH tot_lic AS (SELECT s.slug, count(*)::int AS n FROM licitacoes l, unnest(l.fontes) AS s(slug) WHERE NOT l.oculta GROUP BY 1),
+           tot_av AS (SELECT fonte AS slug, count(*)::int AS n FROM avisos_diario GROUP BY 1)
+      SELECT f.*, coalesce(CASE WHEN f.tipo IN ('dou', 'doe') THEN ta.n ELSE tl.n END, 0) AS total,
              r.status AS ult_status, r.finished_at AS ult_fim, r.recebidos AS ult_recebidos, r.novos AS ult_novos, r.mensagem AS ult_msg, r.caminho AS ult_caminho
         FROM fontes f
+        LEFT JOIN tot_lic tl ON tl.slug = f.slug
+        LEFT JOIN tot_av ta ON ta.slug = f.slug
         LEFT JOIN LATERAL (SELECT * FROM sync_runs s WHERE s.fonte = f.slug ORDER BY s.id DESC LIMIT 1) r ON true
        ORDER BY f.id`);
     const problemas = await require('../saude-fontes').problemas({ fresco: true });

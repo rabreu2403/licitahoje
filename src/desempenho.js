@@ -94,6 +94,8 @@ function situacao() {
   return {
     sobre: 'Atraso do servidor = tempo em que o Node ficou ocupado sem atender ninguém (acima de 200 ms já parece lento). Uma amostra por minuto, últimas 3 horas, só em memória.',
     no_ar_desde: new Date(Date.now() - process.uptime() * 1000).toISOString(),
+    processadores: (require('os').availableParallelism || (() => require('os').cpus().length))(),
+    carga_media: require('os').loadavg().map((n) => Math.round(n * 100) / 100),
     agora: {
       atraso_ms: { p50: ms(atraso.percentile(50)), p99: ms(atraso.percentile(99)), max: ms(atraso.max) },
       memoria_mb: memoria(),
