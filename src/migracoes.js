@@ -225,6 +225,39 @@ MIGRACOES['2026-12-03-petronect-esfera-e-itens'] = async () => {
   return `${fontes.length} fonte(s) Petronect ajustada(s), ${editais} edital(is) regravado(s), ${rowCount} esfera(s) corrigida(s)`;
 };
 
+// Petronect ganha conector próprio (tipo 'petronect', src/sources/petronect.js) no lugar da fonte genérica criada
+// pela IA: link que funciona (lista pública; a busca por número do portal não acha nada), horários, CNPJ da
+// empresa, modalidade da Lei 13.303, itens e nomes dos anexos. Mesmo slug, então a chave dos editais não muda.
+MIGRACOES['2026-12-03-petronect-conector-proprio'] = async () => {
+  const PN = require('./sources/petronect');
+  const { rows: fontes } = await db.query(
+    "SELECT id, slug FROM fontes WHERE slug = 'ia-petronect' OR (tipo = 'api' AND config->>'url' ILIKE '%petronect.com.br%')");
+  let editais = 0;
+  for (const f of fontes) {
+    await db.query("UPDATE fontes SET tipo = 'petronect', nome = 'Petronect', site = $2, config = $3 WHERE id = $1",
+      [f.id, PN.LISTA, { max_cabecalhos: 60, plataforma: PN.PLATAFORMA }]);
+    const { rows } = await db.query('SELECT id, raw FROM licitacoes WHERE fontes @> ARRAY[$1]::text[] AND raw IS NOT NULL', [f.slug]);
+    for (const r of rows) {
+      const n = PN.normalizar(r.raw, { slug: f.slug });
+      if (!n) continue;
+      await db.query(
+        `UPDATE licitacoes SET link = $2, link_origem = $2, informacao_complementar = $3, orgao_cnpj = coalesce($4, orgao_cnpj),
+           data_abertura = coalesce($5, data_abertura), data_encerramento = coalesce($6, data_encerramento),
+           plataforma = $7, updated_at = now() WHERE id = $1`,
+        [r.id, n.link, n.informacao_complementar, n.orgao_cnpj, n.data_abertura, n.data_encerramento, n.plataforma]);
+      editais++;
+    }
+  }
+  // Editais da Petronect já acompanhados: lista os anexos pelo nome (download manual, o portal pede reCAPTCHA).
+  const { rows: acomp } = await db.query(
+    `SELECT DISTINCT l.id FROM licitacoes l JOIN favoritos f ON f.licitacao_id = l.id
+      WHERE l.plataforma = 'Petronect' OR l.fontes && ARRAY['ia-petronect']::text[]`);
+  for (const a of acomp) {
+    try { await require('./arquivos-licitacao').guardar(a.id, { forcar: true }); } catch (e) { console.error('[petronect]', e.message); }
+  }
+  return `${fontes.length} fonte(s) Petronect com conector próprio, ${editais} edital(is) atualizado(s), ${acomp.length} acompanhado(s) com a lista de anexos`;
+};
+
 async function rodar() {
   await db.query('CREATE TABLE IF NOT EXISTS migracoes_dados (nome TEXT PRIMARY KEY, executada_em TIMESTAMPTZ NOT NULL DEFAULT now(), resultado TEXT)');
   let backupFeito = false;

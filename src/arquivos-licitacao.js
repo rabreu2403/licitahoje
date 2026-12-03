@@ -87,12 +87,29 @@ function guardar(licitacaoId, { forcar = false } = {}) {
 
 async function executar(licitacaoId, forcar) {
   const { rows: [l] } = await db.query(
-    `SELECT id, raw, arquivos_em, fontes, numero_controle_pncp, link, link_origem, objeto, informacao_complementar
+    `SELECT id, raw, arquivos_em, fontes, plataforma, numero_controle_pncp, link, link_origem, objeto, informacao_complementar
        FROM licitacoes WHERE id=$1`, [licitacaoId]);
   if (!l) return { baixados: [], ignorados: [], semPncp: true };
   // Licitações CAIXA: o portal barra robôs, então nada é baixado; o usuário envia o TR (enviar()).
   if (require('./sources/caixa').ehCaixa(l)) {
     await db.query('UPDATE licitacoes SET arquivos_em=now(), arquivos_erro=NULL, arquivos_origem=NULL WHERE id=$1', [licitacaoId]);
+    return { baixados: [], ignorados: [], manual: true };
+  }
+  // Petronect: o download dos anexos pede reCAPTCHA no portal (não contornar). Guarda só os nomes, com o link
+  // para a lista pública, e o usuário envia o edital/TR baixado lá.
+  const PN = require('./sources/petronect');
+  if (PN.ehPetronect(l)) {
+    const nomes = PN.anexos(l);
+    await db.tx(async (c) => {
+      await c.query('DELETE FROM licitacao_arquivos WHERE licitacao_id=$1 AND enviado_por IS NULL', [licitacaoId]);
+      for (const [i, nome] of nomes.entries()) {
+        await c.query(
+          `INSERT INTO licitacao_arquivos (licitacao_id, tipo, titulo, url_origem, tamanho, conteudo, ordem)
+           VALUES ($1,$2,$3,$4,NULL,NULL,$5)`,
+          [licitacaoId, tipoDoArquivo(null, nome), `${nome} (no portal Petronect)`.slice(0, 500), PN.LISTA, 1000 + i]);
+      }
+      await c.query('UPDATE licitacoes SET arquivos_em=now(), arquivos_erro=NULL, arquivos_origem=NULL WHERE id=$1', [licitacaoId]);
+    });
     return { baixados: [], ignorados: [], manual: true };
   }
   if (!forcar && l.arquivos_em && Date.now() - new Date(l.arquivos_em).getTime() < RECENTE_MIN * 60_000) return { recente: true, baixados: [], ignorados: [] };
@@ -149,11 +166,18 @@ async function listar(licitacaoId) {
 }
 
 async function situacao(licitacaoId) {
-  const { rows: [l] } = await db.query('SELECT arquivos_em, arquivos_erro, arquivos_origem, fontes, raw FROM licitacoes WHERE id=$1', [licitacaoId]);
-  // manual: a fonte não deixa baixar (Licitações CAIXA); a tela pede o envio do TR e aponta o portal.
-  const manual = require('./sources/caixa').ehCaixa(l);
+  const { rows: [l] } = await db.query('SELECT arquivos_em, arquivos_erro, arquivos_origem, fontes, plataforma, numero, raw FROM licitacoes WHERE id=$1', [licitacaoId]);
+  // manual: a fonte não deixa baixar (Licitações CAIXA; Petronect, com reCAPTCHA); a tela pede o envio e aponta o portal.
+  const caixa = require('./sources/caixa').ehCaixa(l);
+  const petronect = !caixa && require('./sources/petronect').ehPetronect(l);
+  const manual = caixa || petronect;
+  const num = l && (l.numero || (l.raw && l.raw.OPPORT_NUM) || '');
   return { baixando: emAndamento.has(licitacaoId), em: l && l.arquivos_em, erro: l && l.arquivos_erro, origem: l && l.arquivos_origem,
-    manual, portal: manual ? require('./sources/caixa').PORTAL : null };
+    manual,
+    portal: caixa ? require('./sources/caixa').PORTAL : petronect ? require('./sources/petronect').LISTA : null,
+    portalNome: caixa ? 'Licitações CAIXA' : petronect ? 'Petronect' : null,
+    motivo: caixa ? 'Esta licitação é da Caixa. O portal' : petronect ? `Esta oportunidade é da Petronect (número ${num}). O portal pede uma verificação "não sou um robô" para baixar os anexos, e o` : null,
+    paginaOficial: caixa ? 'Abrir o aviso no Diário Oficial da União' : petronect ? `Abrir a lista da Petronect (procure o número ${num})` : null };
 }
 
 const MAX_ENVIO = 30 * 1024 * 1024;

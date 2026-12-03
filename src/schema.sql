@@ -151,7 +151,7 @@ ON CONFLICT (slug) DO NOTHING;
 
 -- Diários Oficiais dos Estados (começando por SP). Só amplia a regra de tipos e cadastra a fonte nova.
 ALTER TABLE fontes DROP CONSTRAINT IF EXISTS fontes_tipo_check;
-ALTER TABLE fontes ADD CONSTRAINT fontes_tipo_check CHECK (tipo IN ('pncp', 'comprasgov', 'plataforma', 'dou', 'doe', 'web', 'api', 'licitar', 'caixa'));
+ALTER TABLE fontes ADD CONSTRAINT fontes_tipo_check CHECK (tipo IN ('pncp', 'comprasgov', 'plataforma', 'dou', 'doe', 'web', 'api', 'licitar', 'caixa', 'petronect'));
 INSERT INTO fontes (slug, nome, tipo, config, site, ativo) VALUES
   ('doe-sp', 'Diário Oficial do Estado de São Paulo', 'doe',
      '{"uf": "SP"}', 'https://doe.sp.gov.br', true)
