@@ -4,12 +4,14 @@
 <section class="card">
   <h2>Órgãos licitantes (<%= tot.n %>)</h2>
   <p class="muted">Sigla (como o órgão é conhecido no mercado; vira a sugestão do apelido dos editais acompanhados), classificação jurídica, esfera e administração de cada órgão. <%= tot.receita %> pela natureza jurídica na Receita, <%= tot.manual %> corrigido(s) manualmente, <%= tot.sem %> sem classificação. A cada sincronização, novos órgãos são classificados e até 40 são consultados na Receita.</p>
+  <p class="muted"><small><strong><%= siglas.sem.toLocaleString('pt-BR') %></strong> órgão(s) sem sigla<% if (siglas.ia) { %>, <%= siglas.nao_perguntados.toLocaleString('pt-BR') %> ainda não perguntado(s) à IA. A cada sincronização a IA busca a sigla de até 200 órgãos; o botão busca de todos<% } else { %>. IA desligada: valem a lista de siglas, as regras (UFxx, IFxx, TJxx…) e a sigla escrita no nome<% } %>.</small></p>
   <div class="linha">
     <form method="get" action="/plataforma/orgaos" class="form inline">
       <input name="q" value="<%= q %>" placeholder="Nome, sigla ou CNPJ do órgão">
       <label class="chip"><input type="checkbox" name="sem" value="1" <%= sem ? 'checked' : '' %>> só sem classificação</label>
       <button class="btn sec">Buscar</button>
     </form>
+    <form method="post" action="/plataforma/orgaos-siglas-ia" title="<%= siglas.ia ? 'Pergunta à IA a sigla de cada órgão ainda sem sigla e grava aqui' : 'IA desligada (falta ANTHROPIC_API_KEY)' %>"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn sec<%= siglas.rodando ? ' rodando' : '' %>"<%= siglas.rodando ? ' disabled' : '' %>><%= siglas.rodando ? 'Buscando siglas…' : 'Buscar siglas com a IA' %></button></form>
     <form method="post" action="/plataforma/orgaos-classificar"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn sec">Classificar agora</button></form>
   </div>
   <table class="tabela">

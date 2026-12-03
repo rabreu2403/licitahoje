@@ -168,6 +168,8 @@ async function posProcessar(log) {
       resumo.diarios = await diarios.casarPendentes({ log }).catch((e) => { log(`[diarios] ${e.message}`); return null; });
       try {
         resumo.licitantes = await require('./licitante').enriquecer({ log }).catch((e) => { log(`[licitante] ${e.message}`); return null; });
+        // Sigla de órgãos novos ou ainda sem sigla, pela IA (até 200 por coleta; sem a chave da IA não faz nada).
+        resumo.siglas = await require('./siglas-ia').preencher({ log }).catch((e) => { log(`[siglas] ${e.message}`); return null; });
         resumo.aderencias = await aderencia.pontuar({ log });
         resumo.alertas = await alertas.enviarAlertas({ log });
       } catch (e) {
