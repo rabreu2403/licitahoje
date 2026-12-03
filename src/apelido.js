@@ -162,7 +162,7 @@ const SISTEMA = [
   'O órgão: SEMPRE QUE POSSÍVEL, a SIGLA pela qual ele é conhecido no mercado. Exemplos: Companhia de Saneamento Ambiental do Distrito Federal = CAESB;',
   'Fundação Instituto Brasileiro de Geografia e Estatística = IBGE; Agência Nacional do Cinema = ANCINE; Agência Nacional de Saúde Suplementar = ANS;',
   'Agência Amazonense de Desenvolvimento Econômico, Social e Ambiental = AADESAM; Advocacia-Geral da União = AGU; Serviço Federal de Processamento de Dados = SERPRO;',
-  'Empresa de Assistência Técnica e Extensão Rural do DF = EMATER-DF; Instituto Chico Mendes = ICMBio; Tribunal de Justiça do Piauí = TJPI.',
+  'Empresa de Assistência Técnica e Extensão Rural do DF = EMATER; Instituto de Gestão Previdenciária do Estado do Pará = IGEPPS; Instituto Chico Mendes = ICMBio; Tribunal de Justiça do Piauí = TJPI.',
   'Se for informada uma "Sigla já cadastrada", use exatamente ela. Só sem sigla conhecida use o nome curto.',
   'Para municípios use "Pref. <cidade>"; para câmaras, "Câmara <cidade>". Se a unidade compradora for mais conhecida (ex.: um tribunal dentro do "Estado do Piauí"), use ela.',
   'O assunto: o que está sendo comprado, sem "contratação de empresa especializada", "registro de preços" etc. Ex.: "Fábrica de software", "Dados e analytics", "Merenda escolar".',
