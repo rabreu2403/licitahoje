@@ -79,6 +79,7 @@ router.get('/plataforma/fontes', async (req, res, next) => {
       fontes, TIPOS, EXEMPLOS, editar: null, previa, problemas, porSlug, naoLocalizados, duplicatas, remocao, sincronizando, mapeamentos, iaLigada, revisoesIa,
       semAcento: require('../sources/text').sem,
       sondagens, sondagemSituacao: sondagem.situacao(), oficiais, oficiaisEstado: comunicados.estado, ORGAOS: comunicados.ORGAOS,
+      saidaBr: require('../sources/proxy-br').situacao(),
     });
   } catch (e) { next(e); }
 });
@@ -87,7 +88,7 @@ router.get('/plataforma/fontes/:id', async (req, res, next) => {
   try {
     const { rows: [f] } = await db.query('SELECT * FROM fontes WHERE id=$1', [Number(req.params.id)]);
     if (!f) return res.redirect('/plataforma/fontes');
-    res.render('fonte-editar', { f, TIPOS, EXEMPLOS });
+    res.render('fonte-editar', { f, TIPOS, EXEMPLOS, saidaBr: require('../sources/proxy-br').situacao() });
   } catch (e) { next(e); }
 });
 
@@ -109,8 +110,19 @@ router.post('/plataforma/fontes/:id', async (req, res, next) => {
   try {
     const r = lerFonte(req.body);
     if (r.erro) { flash(req, 'erro', r.erro); return res.redirect(`/plataforma/fontes/${Number(req.params.id)}`); }
+    // Caixa "Acessar sempre pelo Brasil": vale sobre o que estiver no JSON.
+    if (req.body.proxy_br_form) { if (req.body.proxy_br) r.cfg.proxy_br = true; else delete r.cfg.proxy_br; }
     await db.query('UPDATE fontes SET nome=$2, tipo=$3, config=$4, site=$5 WHERE id=$1', [Number(req.params.id), r.nome, r.tipo, r.cfg, r.site]);
     flash(req, 'ok', 'Fonte atualizada.');
+    res.redirect('/plataforma/fontes');
+  } catch (e) { next(e); }
+});
+
+// Testa a saída pelo Brasil: mostra o IP e o país por onde o robô sai quando usa a VPN/proxy.
+router.post('/plataforma/saida-br/testar', async (req, res, next) => {
+  try {
+    const t = await require('../sources/proxy-br').testar();
+    flash(req, t.ok ? 'ok' : 'erro', t.ok ? `Saída pelo Brasil funcionando: IP ${t.ip}${t.cidade ? ` (${t.cidade})` : ''}${t.org ? `, ${t.org}` : ''}.` : `Saída pelo Brasil com problema: ${t.erro}`);
     res.redirect('/plataforma/fontes');
   } catch (e) { next(e); }
 });

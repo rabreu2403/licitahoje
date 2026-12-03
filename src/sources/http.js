@@ -15,9 +15,12 @@ function cabecalhosValidos(c) {
   }
   return out;
 }
-/** Roda fn() com os cabeçalhos da fonte valendo para todos os pedidos (getText, getJson, postForm, getBuffer). */
+/**
+ * Roda fn() com os cabeçalhos da fonte valendo para todos os pedidos (getText, getJson, postForm, getBuffer).
+ * Fonte com config.proxy_br = true: todos os pedidos dela saem pelo Brasil (src/sources/proxy-br.js).
+ */
 function comFonte(fonte, fn) {
-  return contexto.run({ cabecalhos: cabecalhosValidos(fonte && fonte.config && fonte.config.cabecalhos) }, fn);
+  return require('./proxy-br').comFonte(fonte, () => contexto.run({ cabecalhos: cabecalhosValidos(fonte && fonte.config && fonte.config.cabecalhos) }, fn));
 }
 const daFonte = () => (contexto.getStore() || {}).cabecalhos || {};
 

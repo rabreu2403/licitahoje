@@ -109,6 +109,8 @@ Como trabalhar:
    uma chave). A chave "cabecalhos" ({"User-Agent": "...", ...}) vale para TODOS os pedidos do adaptador durante a coleta.
    Nas fontes dos tipos "api" e "web" você pode mudar qualquer chave (url, campos, itens...). Nos outros tipos, mude só o que o
    adaptador lê (veja o código) e "cabecalhos"; nunca troque "uf" nem "diario".
+   A chave "proxy_br": true faz TODOS os pedidos da fonte saírem por um endereço no Brasil (VPN/proxy do LicitaOK). Use quando
+   o bloqueio for por país/IP de fora do Brasil, e só se o pedido disser que a saída pelo Brasil está ligada.
 4. Se um teste funcionar (sem erro e com edições lidas ou editais), chame aplicar com as mesmas alterações.
 5. Se não houver correção possível pela configuração (bloqueio por IP ou país, captcha, exige login, o adaptador precisa ser
    reescrito, site fora do ar), chame nao_foi_possivel com o diagnóstico e o que o administrador pode fazer, em 2 ou 3 frases.
@@ -160,11 +162,20 @@ function juntar(config, alteracoes, tipo) {
     if (['gerada_por_ia', 'mapeamento_id'].includes(k)) continue;
     if (v === null) delete cfg[k]; else cfg[k] = v;
   }
+  if (cfg.proxy_br !== undefined) { if (cfg.proxy_br) cfg.proxy_br = true; else delete cfg.proxy_br; }
   if (cfg.cabecalhos !== undefined) {
     cfg.cabecalhos = require('./sources/http').cabecalhosValidos(cfg.cabecalhos);
     if (!Object.keys(cfg.cabecalhos).length) delete cfg.cabecalhos;
   }
   return cfg;
+}
+
+/** Situação da saída pelo Brasil, para a IA saber se "proxy_br" adianta. */
+function saidaBrTexto() {
+  const s = require('./sources/proxy-br').situacao();
+  if (!s.configurada) return 'Saída pelo Brasil: NÃO configurada (o servidor sai pelos EUA; "proxy_br" não adianta). Se o bloqueio for por país, diga ao administrador para configurar WIREGUARD_BR_CONF ou PROXY_BR_URL nos Secrets.';
+  if (!s.pronta) return `Saída pelo Brasil: configurada mas com problema (${s.erro || 'sem detalhe'}).`;
+  return `Saída pelo Brasil: ligada. buscar_url já tenta pelo Brasil sozinho quando o site responde 403/451 ou derruba a conexão${s.aprendidos.length ? `; sites que só abriram por ela: ${s.aprendidos.map((a) => a.host).join(', ')}` : ''}.`;
 }
 
 /** Código do adaptador da fonte (para a IA ver quais chaves da configuração ele lê). */
@@ -254,6 +265,7 @@ async function revisar(fonte, rev, registrar = () => {}) {
     `Fonte: ${fonte.nome} (identificador ${fonte.slug}, tipo "${fonte.tipo}")${fonte.site ? `, site ${fonte.site}` : ''}.`,
     `Hoje: ${new Date().toISOString().slice(0, 10)}.`,
     `Configuração atual: ${JSON.stringify(fonte.config || {})}`,
+    saidaBrTexto(),
     `Por que a revisão: ${rev.serie_desde ? `${rev.falhas} coletas seguidas com erro` : 'pedido manual do administrador'}. Erro que disparou: ${rev.motivo || '(sem mensagem)'}`,
     `Últimas coletas (mais nova primeiro): ${JSON.stringify(runs)}`,
     `Código do adaptador:\n${codigoAdaptador(fonte)}`,

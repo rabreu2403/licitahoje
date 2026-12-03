@@ -31,7 +31,7 @@ function dica(msg, fonte) {
   const m = String(msg || '').toLowerCase();
   if (/inlabs/.test(m) && /credencia|não definid|login/.test(m)) return 'Confira INLABS_EMAIL e INLABS_SENHA nos Secrets do Replit e reinicie o app.';
   if (/login|senha|credencia|401|unauthori/.test(m)) return 'O site recusou o login. Confira o usuário e a senha cadastrados para esta fonte.';
-  if (/403|forbidden|rejected|bloque/.test(m)) return 'O site está recusando o acesso do robô (bloqueio). Tente "Testar" mais tarde; se continuar, o site pode ter mudado as regras de acesso.';
+  if (/403|forbidden|rejected|bloque/.test(m)) return `O site está recusando o acesso do robô (bloqueio). Tente "Testar" mais tarde; se continuar, o site pode ter mudado as regras de acesso${require('./sources/proxy-br').disponivel() ? '' : ' ou estar recusando quem está fora do Brasil (ligue a "Saída pelo Brasil" no topo desta página)'}.`;
   if (/404|not found/.test(m)) return 'O endereço não existe mais. O site pode ter mudado; revise a configuração da fonte.';
   if (/\b429\b|limite de acessos/.test(m)) return 'O site está limitando os acessos do robô (HTTP 429). Costuma passar sozinho; se repetir muito, aumente o intervalo da sincronização.';
   if (/tempo esgotado|timeout|abort|econnreset|enotfound|eai_again|socket|fetch failed|http 5\d\d|50[0-4]/.test(m)) return 'O site parece fora do ar ou lento. Costuma voltar sozinho; o robô tenta de novo a cada sincronização.';

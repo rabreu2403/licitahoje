@@ -50,6 +50,23 @@ Portal **multiempresa** de busca de licitações públicas. Ele reúne editais d
 | **Diário Oficial da União** (seção 3) | Edição completa do dia pelo **INLABS** (dados abertos da Imprensa Nacional), filtrando os avisos de licitação, dispensa, chamamento etc. Precisa de `INLABS_EMAIL` e `INLABS_SENHA` nos Secrets (cadastro gratuito em https://inlabs.in.gov.br). O www.in.gov.br bloqueia acesso automático. |
 | **Diários oficiais estaduais e municipais** | Conector genérico do tipo "web": lê um feed RSS/Atom ou uma página HTML e filtra os links por palavras-chave. Cadastre um por diário. |
 
+### Sites que recusam acesso de fora do Brasil (saída pelo Brasil)
+
+O Replit sai por endereços dos EUA, e alguns portais (ex.: Licitações CAIXA) recusam quem está fora do Brasil. O LicitaOK
+pode sair por um endereço brasileiro só para esses sites. Configure **um** destes Secrets (Replit → Secrets, e também nos
+Secrets do Deploy):
+
+- `WIREGUARD_BR_CONF`: o arquivo WireGuard de um servidor da sua VPN **no Brasil**, colado inteiro. Ex.: Proton VPN Plus →
+  account.protonvpn.com → Downloads → WireGuard configuration → plataforma Linux, país Brasil → Create → copie o texto.
+  O app baixa o `wireproxy` (WireGuard sem precisar de administrador; versão fixa e conferida por sha256) e liga a VPN só para ele.
+- `PROXY_BR_URL`: um proxy brasileiro comprado, no formato `http://usuario:senha@host:porta` ou `socks5://usuario:senha@host:porta`.
+
+Opcionais: `PROXY_BR_HOSTS` (sites que sempre saem pelo Brasil, separados por vírgula) e `PROXY_BR_AUTO=0` (desliga a
+tentativa automática). Quando um site responde 403/451 ou derruba a conexão, o robô tenta de novo pelo Brasil e, se der certo,
+passa a usar essa saída para ele. Em **Plataforma → Fontes**, a faixa "Saída pelo Brasil" mostra se está ligada, o IP de saída
+(botão "Testar saída") e quais sites só abriram por ela; em **Editar** de cada fonte há a caixa "Acessar sempre por um
+endereço no Brasil". Pela API: `GET /diag/saida-br`.
+
 ### Cadastrar novas fontes
 
 Em **Plataforma → Fontes**, o administrador da plataforma cadastra novas fontes sem mexer no código. Ele escolhe o tipo e preenche a configuração em JSON:
