@@ -50,3 +50,52 @@ test('Perfil do licitante não depende de maiúsculas na esfera', () => {
   assert.strictEqual(licitante.dentroDoPerfil({ classificacao: null, esfera: 'federal', administracao: null }, pref), true);
   assert.strictEqual(licitante.dentroDoPerfil({ classificacao: null, esfera: 'municipal', administracao: null }, pref), false);
 });
+
+const PN = require('../src/sources/petronect');
+
+test('Conector Petronect: link para a lista pública, horários de Brasília, CNPJ, itens e anexos', () => {
+  const it = { ...RAW, COMPANY: '905', START_HOUR: '12:00:00', END_HOUR: '12:00:00', OPEN_HOUR: '12:00:00',
+    SUB_STATUS: '', NAT_COVERAGE: 'N', ANEXOS: [{ DESCRIPTION: 'EDITAL 7004690144.pdf', PHIO_OBJID: 'X' }],
+    HEADER: { YPCON_MODALITY_NAME: 'Licitação, Lei 13.303, Art. 28, CAPUT' } };
+  const n = PN.normalizar(it, { slug: 'ia-petronect' });
+  // Mesma chave da antiga fonte tipo api (não duplica).
+  assert.strictEqual(n.chave, api.normalizar(RAW, FONTE).chave);
+  assert.strictEqual(n.link, PN.LISTA);
+  assert.ok(!/busca_intr/.test(n.link));
+  assert.strictEqual(n.orgao_cnpj, '02709449000159');
+  assert.strictEqual(n.esfera, 'Federal');
+  assert.strictEqual(n.modalidade, 'Licitação, Lei 13.303, Art. 28, CAPUT');
+  assert.strictEqual(n.data_encerramento.toISOString(), '2026-12-11T15:00:00.000Z');
+  assert.match(n.informacao_complementar, /Itens: Fábrica de software TI\./);
+  assert.doesNotMatch(n.informacao_complementar, /VALOR TOTAL DA PPU/);
+  assert.match(n.informacao_complementar, /Anexos no portal: EDITAL 7004690144\.pdf/);
+  assert.match(n.informacao_complementar, /procure o número 7004690144/);
+  assert.deepStrictEqual(PN.anexos({ raw: it }), ['EDITAL 7004690144.pdf']);
+  assert.ok(PN.ehPetronect({ fontes: ['ia-petronect'] }));
+  assert.ok(!PN.ehPetronect({ fontes: ['pncp'], plataforma: null }));
+});
+
+test('Conector Petronect: lê o feed e busca só os cabeçalhos que faltam', async () => {
+  const urlSegura = require('../src/sources/url-segura');
+  const original = urlSegura.requisitar;
+  const pedidos = [];
+  urlSegura.requisitar = async (url) => {
+    pedidos.push(url);
+    if (url === PN.FEED) return { status: 200, texto: JSON.stringify({ TAB: [{ ...RAW, OPPORT_NUM: '1' }, { ...RAW, OPPORT_NUM: '2' }] }) };
+    return { status: 200, texto: JSON.stringify({ d: { Data: JSON.stringify({ TAB: { YPCON_MODALITY_NAME: 'Pregão Eletrônico' } }) } }) };
+  };
+  delete require.cache[require.resolve('../src/sources/petronect')];
+  try {
+    const P = require('../src/sources/petronect');
+    const db = { query: async () => ({ rows: [{ numero: '1', h: { YPCON_MODALITY_NAME: 'Licitação' } }] }) };
+    const lotes = [];
+    for await (const l of P.fetchAll({ fonte: { slug: 'ia-petronect', config: {} }, db, log: () => {} })) lotes.push(...l);
+    assert.strictEqual(lotes.length, 2);
+    assert.strictEqual(pedidos.filter((u) => /headerInfoSet/.test(u)).length, 1);
+    assert.strictEqual(lotes[0].modalidade, 'Licitação');
+    assert.strictEqual(lotes[1].modalidade, 'Pregão Eletrônico');
+  } finally {
+    urlSegura.requisitar = original;
+    delete require.cache[require.resolve('../src/sources/petronect')];
+  }
+});

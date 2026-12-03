@@ -19,8 +19,9 @@ const doe = require('./doe');
 const api = require('./api');
 const licitar = require('./licitar');
 const caixa = require('./caixa');
+const petronect = require('./petronect');
 
-const CONECTORES = { pncp, comprasgov, dou, doe, web, api, licitar, caixa };
+const CONECTORES = { pncp, comprasgov, dou, doe, web, api, licitar, caixa, petronect };
 
 const TIPOS = {
   pncp: 'API do PNCP',
@@ -32,6 +33,7 @@ const TIPOS = {
   api: 'API JSON de plataforma (mapeada pela IA)',
   licitar: 'Portal de compras próprio feito na Licitar Digital (ex.: Cemig)',
   caixa: 'Licitações CAIXA (pelos avisos da Caixa no DOU; o portal barra robôs)',
+  petronect: 'Petronect (portal de compras da Petrobras; feed público das oportunidades abertas)',
 };
 
 module.exports = { CONECTORES, TIPOS };
