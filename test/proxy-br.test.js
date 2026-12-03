@@ -173,3 +173,34 @@ test('HTTPS pelo túnel: o certificado do site continua sendo verificado', { ski
     await Promise.all([fechar(srv), fechar(px)]);
   }
 });
+
+// Proton VPN: arquivo como sai do site e como chega do Secret do Replit (linhas juntadas por espaço).
+const PROTON = `# Key for licitaok
+# Bouncing = 3
+# NetShield = 1
+# Moderate NAT = off
+# VPN Accelerator = on
+[Interface]
+PrivateKey = aGVsbG8taGVsbG8taGVsbG8taGVsbG8taGVsbG8taGU=
+Address = 10.2.0.2/32
+DNS = 10.2.0.1
+
+[Peer]
+# BR#15
+PublicKey = d29ybGQtd29ybGQtd29ybGQtd29ybGQtd29ybGQtd28=
+AllowedIPs = 0.0.0.0/0, ::/0
+Endpoint = 146.70.1.2:51820`;
+const ESPERADO = [
+  '[Interface]', 'PrivateKey = aGVsbG8taGVsbG8taGVsbG8taGVsbG8taGVsbG8taGU=', 'Address = 10.2.0.2/32', 'DNS = 10.2.0.1',
+  '[Peer]', 'PublicKey = d29ybGQtd29ybGQtd29ybGQtd29ybGQtd29ybGQtd28=', 'AllowedIPs = 0.0.0.0/0, ::/0', 'Endpoint = 146.70.1.2:51820',
+].join('\n');
+
+test('WireGuard do Proton: arquivo normal vira config limpa (sem comentários)', () => {
+  assert.strictEqual(br._normalizarConf(PROTON), ESPERADO);
+  assert.strictEqual(br._normalizarConf(PROTON.replace(/\n/g, '\r\n')), ESPERADO);
+});
+
+test('WireGuard do Proton colado numa linha só (Secret do Replit) ou com \\n literal', () => {
+  assert.strictEqual(br._normalizarConf(PROTON.replace(/\n+/g, ' ')), ESPERADO);
+  assert.strictEqual(br._normalizarConf(PROTON.replace(/\n/g, '\\n')), ESPERADO);
+});

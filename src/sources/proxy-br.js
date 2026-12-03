@@ -84,13 +84,37 @@ function configurar() {
   }
 }
 
-/** Texto do arquivo WireGuard do secret (aceita colado com quebras de linha ou com "\n" literal). */
-function confWireguard() {
-  let t = String(process.env.WIREGUARD_BR_CONF || '').trim();
-  if (!t) return null;
+const CHAVES_WG = ['PrivateKey', 'Address', 'DNS', 'MTU', 'ListenPort', 'PublicKey', 'PresharedKey', 'AllowedIPs', 'Endpoint', 'PersistentKeepalive'];
+/**
+ * Arruma o texto do arquivo WireGuard como ele chega do Secret: com quebras de linha, com "\n" literal ou tudo numa
+ * linha só (o campo de Secrets do Replit pode juntar as linhas com espaço, e o wireproxy recusava com código 1).
+ * Devolve só [Interface], [Peer] e as linhas "Chave = valor" conhecidas, sem comentários.
+ */
+function normalizarConf(bruto) {
+  let t = String(bruto || '').replace(/\r/g, '').trim();
   if (!t.includes('\n') && t.includes('\\n')) t = t.replace(/\\n/g, '\n');
-  if (!/\[Interface\]/i.test(t) || !/\[Peer\]/i.test(t)) {
-    estado.erro = 'WIREGUARD_BR_CONF não parece um arquivo WireGuard (faltam [Interface] e [Peer]).';
+  // Separa seções, comentários e chaves que vieram na mesma linha.
+  t = t.replace(/\s*(\[(?:Interface|Peer)\])\s*/gi, '\n$1\n')
+    .replace(new RegExp(`\\s+(?=(?:${CHAVES_WG.join('|')})\\s*=)`, 'g'), '\n')
+    .replace(/\s+(?=#)/g, '\n');
+  const linhas = [];
+  for (const l of t.split('\n').map((x) => x.trim()).filter(Boolean)) {
+    const sec = l.match(/^\[(Interface|Peer)\]$/i);
+    if (sec) { linhas.push(`[${sec[1][0].toUpperCase()}${sec[1].slice(1).toLowerCase()}]`); continue; }
+    const kv = l.match(/^([A-Za-z]+)\s*=\s*(.+)$/);
+    const chave = kv && CHAVES_WG.find((c) => c.toLowerCase() === kv[1].toLowerCase());
+    if (chave) linhas.push(`${chave} = ${kv[2].trim()}`);
+  }
+  return linhas.join('\n');
+}
+
+/** Texto do arquivo WireGuard do secret, já arrumado; null se não houver ou não parecer WireGuard. */
+function confWireguard() {
+  if (!String(process.env.WIREGUARD_BR_CONF || '').trim()) return null;
+  const t = normalizarConf(process.env.WIREGUARD_BR_CONF);
+  const falta = ['[Interface]', '[Peer]', 'PrivateKey', 'PublicKey', 'Endpoint'].filter((x) => !t.includes(x));
+  if (falta.length) {
+    estado.erro = `WIREGUARD_BR_CONF não parece um arquivo WireGuard completo (falta: ${falta.join(', ')}). Cole o arquivo inteiro baixado do Proton.`;
     return null;
   }
   return t;
@@ -255,12 +279,10 @@ async function baixarWireproxy() {
 }
 
 function escreverConfig(conf) {
-  // Fica só [Interface] e [Peer] (e comentários); seções de proxy que vierem no arquivo saem, a nossa vai no fim.
-  const secoes = conf.replace(/\r/g, '').split(/\n(?=\s*\[)/);
-  const limpo = secoes.filter((sec) => { const m = sec.match(/^\s*\[([^\]]+)\]/); return !m || /^(Interface|Peer)$/i.test(m[1].trim()); }).join('\n');
+  // conf já vem de normalizarConf: só [Interface] e [Peer]. A seção do proxy local vai no fim.
   const arq = path.join(PASTA, 'wg-br.conf');
   fs.mkdirSync(PASTA, { recursive: true });
-  fs.writeFileSync(arq, `${limpo.trim()}\n\n[Socks5]\nBindAddress = 127.0.0.1:${PORTA_LOCAL}\n`, { mode: 0o600 });
+  fs.writeFileSync(arq, `${conf.trim()}\n\n[Socks5]\nBindAddress = 127.0.0.1:${PORTA_LOCAL}\n`, { mode: 0o600 });
   fs.chmodSync(arq, 0o600);
   return arq;
 }
@@ -281,13 +303,20 @@ async function subirWireguard() {
     const bin = await baixarWireproxy();
     const arq = escreverConfig(conf);
     filho = require('child_process').spawn(bin, ['-c', arq], { stdio: ['ignore', 'pipe', 'pipe'] });
-    const log = (d) => String(d).split('\n').filter(Boolean).slice(0, 5).forEach((l) => console.log(`[proxy-br] wireproxy: ${l.slice(0, 200)}`));
+    // Guarda as últimas linhas do wireproxy (sem nada que pareça chave) para mostrar o motivo quando ele para.
+    const saida = [];
+    const log = (d) => String(d).split('\n').filter(Boolean).slice(0, 10).forEach((l) => {
+      const limpa = l.replace(/[A-Za-z0-9+/]{40,}={0,2}/g, '[chave]').slice(0, 300);
+      saida.push(limpa); if (saida.length > 10) saida.shift();
+      console.log(`[proxy-br] wireproxy: ${limpa}`);
+    });
     filho.stdout.on('data', log);
     filho.stderr.on('data', log);
     filho.on('exit', (cod) => {
       estado.pronto = false;
       filho = null;
-      estado.erro = `o wireproxy parou (código ${cod})`;
+      const motivo = saida.filter((l) => /error|erro|fail|invalid|unable|cannot|denied|refused|timeout/i.test(l)).slice(-1)[0] || saida.slice(-1)[0];
+      estado.erro = `o wireproxy parou (código ${cod})${motivo ? `: ${motivo}` : ''}`;
       tentativas++;
       const espera = Math.min(10 * 60000, 5000 * 2 ** Math.min(tentativas, 7));
       console.log(`[proxy-br] wireproxy parou (código ${cod}); tentando de novo em ${Math.round(espera / 1000)} s`);
@@ -371,6 +400,7 @@ module.exports = {
   iniciar, testar, situacao, comFonte, deveUsar, vale, aprender, conectar, disponivel, configurada,
   // para os testes
   _lerUrl: lerUrl,
+  _normalizarConf: normalizarConf,
   _definir(p) { proxy = p; estado.modo = p ? 'proxy' : null; estado.pronto = !!p; aprendidos.clear(); },
   _aprendidos: aprendidos,
 };
