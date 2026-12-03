@@ -185,6 +185,46 @@ MIGRACOES['2026-12-03-siglas-ministerios'] = async () => {
   return `${n} órgão(s) (ministérios e municipais) com "Min./Mun./Pref./Câm. de ..."`;
 };
 
+// Petronect (fonte ia-petronect, tipo api): a esfera vinha "federal" (minúsculo) e os editais ficavam fora do
+// perfil de licitante de quem marcou "Federal" (nota 1: a oportunidade 7004690144, de fábrica de software, não
+// aparecia para a Blend IT). Também passa a ler a família/descrição dos itens como informação complementar
+// ("Fábrica de software TI"), que entra na nota. Corrige a configuração, regrava os editais já coletados e
+// marca as licitações com esfera fora do padrão para a nota ser recalculada.
+MIGRACOES['2026-12-03-petronect-esfera-e-itens'] = async () => {
+  const api = require('./sources/api');
+  const { rows: fontes } = await db.query(
+    "SELECT id, slug, config FROM fontes WHERE tipo = 'api' AND (slug = 'ia-petronect' OR config->>'url' ILIKE '%petronect.com.br%')");
+  let editais = 0;
+  for (const f of fontes) {
+    const cfg = { ...(f.config || {}) };
+    cfg.campos = { ...(cfg.campos || {}) };
+    if (cfg.campos.informacao_complementar === undefined) {
+      cfg.campos.informacao_complementar = ['DESC_DETAIL', 'ITEMS.*.FAMILY_DESCR', 'ITEMS.*.ITEM_DESC'];
+    }
+    if (cfg.campos.data_encerramento === undefined) cfg.campos.data_encerramento = 'END_DATE';
+    cfg.esfera = 'Federal';
+    if (api.validar(cfg)) continue; // configuração estranha: não mexe
+    await db.query('UPDATE fontes SET config = $2 WHERE id = $1', [f.id, cfg]);
+    const fonte = { slug: f.slug, config: cfg };
+    const { rows } = await db.query('SELECT id, raw FROM licitacoes WHERE fontes @> ARRAY[$1]::text[] AND raw IS NOT NULL', [f.slug]);
+    for (const r of rows) {
+      const n = api.normalizar(r.raw, fonte);
+      if (!n) continue;
+      await db.query(
+        `UPDATE licitacoes SET esfera = $2, informacao_complementar = coalesce($3, informacao_complementar),
+           data_encerramento = coalesce(data_encerramento, $4), updated_at = now() WHERE id = $1`,
+        [r.id, n.esfera, n.informacao_complementar, n.data_encerramento]);
+      editais++;
+    }
+  }
+  // Outras fontes com a esfera escrita fora do padrão do Perfil (ex.: "municipal").
+  const { rowCount } = await db.query(
+    `UPDATE licitacoes SET esfera = initcap(esfera), updated_at = now()
+      WHERE esfera IS NOT NULL AND esfera <> initcap(esfera)
+        AND lower(esfera) IN ('federal', 'estadual', 'distrital', 'municipal', 'paraestatal')`);
+  return `${fontes.length} fonte(s) Petronect ajustada(s), ${editais} edital(is) regravado(s), ${rowCount} esfera(s) corrigida(s)`;
+};
+
 async function rodar() {
   await db.query('CREATE TABLE IF NOT EXISTS migracoes_dados (nome TEXT PRIMARY KEY, executada_em TIMESTAMPTZ NOT NULL DEFAULT now(), resultado TEXT)');
   let backupFeito = false;

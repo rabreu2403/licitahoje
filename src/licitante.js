@@ -107,7 +107,8 @@ const rotulo = (o) => [o && o.classificacao, o && o.esfera, o && o.administracao
  */
 function dentroDoPerfil(o, pref) {
   if (!o || !pref) return true;
-  const ok = (lista, v) => !lista || !lista.length || !v || lista.includes(v);
+  // Sem diferença de maiúsculas: fonte que grava "federal" não pode ficar fora de quem escolheu "Federal".
+  const ok = (lista, v) => !lista || !lista.length || !v || lista.some((x) => String(x).toLowerCase() === String(v).toLowerCase());
   return ok(pref.classificacoes, o.classificacao) && ok(pref.esferas, o.esfera) && ok(pref.administracoes, o.administracao);
 }
 

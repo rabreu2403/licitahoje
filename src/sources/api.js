@@ -13,10 +13,13 @@
  *   "itens": "dados.lista",                      (caminho até a lista de processos; "" = a resposta é a lista)
  *   "campos": {                                  (caminho de cada campo dentro do item; pode ser lista de caminhos)
  *     "id", "objeto", "numero", "processo", "orgao_nome", "unidade_nome", "orgao_cnpj", "uf", "municipio",
- *     "modalidade", "situacao", "valor_estimado", "data_publicacao", "data_abertura", "link"
+ *     "modalidade", "situacao", "valor_estimado", "data_publicacao", "data_abertura", "data_encerramento", "link",
+ *     "informacao_complementar"   (aqui uma lista de caminhos JUNTA todos os valores, ex.: itens do edital)
  *   },
+ *   Caminho com "*" percorre todos os elementos de uma lista: "ITEMS.*.FAMILY_DESCR".
  *   "link": "https://exemplo.com/processo/{id}", (opcional: modelo do link com campos do item entre chaves)
- *   "uf": "SP", "esfera": "Municipal"            (opcionais: valores fixos)
+ *   "uf": "SP", "esfera": "Federal"              (opcionais: valores fixos; a esfera vira "Federal",
+ *                                                 "Estadual"... como no Perfil do licitante, mesmo se vier "federal")
  * }
  *
  * Marcadores: {data_inicio} {data_fim} {pagina} {hoje}.
@@ -28,7 +31,16 @@ const { stripHtml, detectarModalidade, detectarValor, detectarUf, hash } = requi
 const { addDays, toNum } = require('./http');
 
 const CAMPOS = ['id', 'objeto', 'numero', 'processo', 'orgao_nome', 'unidade_nome', 'orgao_cnpj', 'uf', 'municipio',
-  'modalidade', 'situacao', 'valor_estimado', 'data_publicacao', 'data_abertura', 'link'];
+  'modalidade', 'situacao', 'valor_estimado', 'data_publicacao', 'data_abertura', 'data_encerramento', 'link',
+  'informacao_complementar'];
+// Mesma grafia das esferas do Perfil do licitante (src/licitante.js). Antes a fonte da Petronect gravava
+// "federal" e os editais dela ficavam fora do perfil de quem escolheu "Federal" (nota 1, sumiam da lista).
+const ESFERAS = ['Federal', 'Estadual', 'Distrital', 'Municipal', 'Paraestatal'];
+function esferaPadrao(v) {
+  if (!v) return null;
+  const s = String(v).trim().toLowerCase();
+  return ESFERAS.find((e) => e.toLowerCase() === s) || String(v).trim();
+}
 const MAX_PAGINAS = 20;
 const TEMPO_MAX_MS = 5 * 60_000; // por coleta
 
@@ -58,7 +70,29 @@ function caminho(obj, p) {
     return null;
   }
   if (p === '' || p === undefined || p === null) return obj;
-  return String(p).split('.').reduce((o, k) => (o == null ? undefined : o[k]), obj);
+  const partes = String(p).split('.');
+  const i = partes.indexOf('*');
+  if (i >= 0) {
+    // "lista.*.campo": valores de todos os elementos da lista (sem vazios).
+    const lista = caminho(obj, partes.slice(0, i).join('.'));
+    if (!Array.isArray(lista)) return undefined;
+    const resto = partes.slice(i + 1).join('.');
+    return lista.map((x) => caminho(x, resto)).flat().filter((v) => v !== undefined && v !== null && v !== '');
+  }
+  return partes.reduce((o, k) => (o == null ? undefined : o[k]), obj);
+}
+
+/** Junta todos os valores de uma lista de caminhos (sem repetir), para informações complementares. */
+function juntar(obj, p) {
+  const vistos = new Set();
+  const out = [];
+  for (const x of [].concat(p)) {
+    for (const v of [].concat(caminho(obj, x) ?? [])) {
+      const t = texto(v);
+      if (t && !vistos.has(t.toLowerCase())) { vistos.add(t.toLowerCase()); out.push(t); }
+    }
+  }
+  return out.length ? out.join('; ') : null;
 }
 
 /** Datas em ISO, "dd/mm/aaaa [hh:mm]" ou milissegundos. */
@@ -68,11 +102,17 @@ function lerData(v) {
   const s = String(v).trim();
   const br = s.match(/^(\d{2})\/(\d{2})\/(\d{4})(?:[ T,]+(\d{2}):(\d{2}))?/);
   if (br) return new Date(`${br[3]}-${br[2]}-${br[1]}T${br[4] || '12'}:${br[5] || '00'}:00-03:00`);
+  // Só a data ("2026-12-11"): meio-dia de Brasília. new Date() leria meia-noite UTC e a tela mostraria o dia anterior.
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return new Date(`${s}T12:00:00-03:00`);
   const d = new Date(s);
   return isNaN(d) ? null : d;
 }
 
-const texto = (v) => (v === null || v === undefined ? null : (typeof v === 'object' ? JSON.stringify(v) : stripHtml(String(v))) || null);
+function texto(v) {
+  if (v === null || v === undefined) return null;
+  if (Array.isArray(v)) return [...new Set(v.map(texto).filter(Boolean))].join('; ') || null;
+  return (typeof v === 'object' ? JSON.stringify(v) : stripHtml(String(v))) || null;
+}
 
 function normalizar(item, fonte) {
   const cfg = fonte.config || {};
@@ -97,18 +137,21 @@ function normalizar(item, fonte) {
     numero,
     processo: texto(get('processo')),
     objeto: objeto.slice(0, 4000),
+    informacao_complementar: c.informacao_complementar === undefined ? null
+      : (juntar(item, c.informacao_complementar) || '').slice(0, 4000) || null,
     modalidade_id: mod.modalidade_id,
     modalidade: mod.modalidade || (modTexto ? modTexto.slice(0, 120) : null),
     situacao: texto(get('situacao')) || 'Publicado',
     orgao_cnpj: (texto(get('orgao_cnpj')) || '').replace(/\D/g, '') || null,
     orgao_nome: orgao,
     unidade_nome: texto(get('unidade_nome')),
-    esfera: cfg.esfera || null,
+    esfera: esferaPadrao(cfg.esfera),
     uf: uf ? uf.toUpperCase() : null,
     municipio: texto(get('municipio')),
     valor_estimado: typeof valor === 'number' ? valor : (toNum(valor) ?? detectarValor(String(valor || ''))),
     data_publicacao: lerData(get('data_publicacao')) || new Date(),
     data_abertura: lerData(get('data_abertura')),
+    data_encerramento: lerData(get('data_encerramento')),
     link,
     link_origem: link,
     plataforma: cfg.plataforma || null,
@@ -165,4 +208,4 @@ async function* fetchAll({ fonte, daysBack = 3, maxPages, testar = false, log = 
   log(`  [${fonte.slug}] API: ${total} itens`);
 }
 
-module.exports = { tipo: 'api', nome: 'API JSON (mapeada pela IA)', fetchAll, normalizar, validar, preencher, caminho, lerData, formatarData, CAMPOS };
+module.exports = { tipo: 'api', nome: 'API JSON (mapeada pela IA)', fetchAll, normalizar, validar, preencher, caminho, lerData, formatarData, esferaPadrao, CAMPOS };
