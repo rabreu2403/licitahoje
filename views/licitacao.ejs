@@ -42,7 +42,8 @@
   <% if (l.informacao_complementar) { %><h2>Informações complementares</h2><p class="pre"><%= l.informacao_complementar %></p><% } %>
   </section>
   <div class="acoes" style="justify-content:flex-start">
-    <% if (l.link) { %><a class="btn" href="<%= l.link %>" target="_blank" rel="noopener">Ver edital na fonte oficial</a><% } %>
+    <% const petronect = l.plataforma === 'Petronect' && l.numero; %>
+    <% if (l.link) { %><a class="btn" href="<%= l.link %>" target="_blank" rel="noopener"<% if (petronect) { %> data-copiar="<%= l.numero %>" title="Copia o número <%= l.numero %> e abre a lista da Petronect: cole no campo &quot;Buscar por&quot;"<% } %>>Ver edital na fonte oficial</a><% } %>
     <% if (l.link_origem && l.link_origem !== l.link) { %><a class="btn sec" href="<%= l.link_origem %>" target="_blank" rel="noopener">Sistema de origem (disputa)</a><% } %>
     <a class="btn sec" href="<%= compartilhar.linkWhatsapp(l) %>" target="_blank" rel="noopener" title="Envia um link público (sem a nota nem os dados da sua empresa) para a equipe, sócios ou parceiros">Compartilhar no WhatsApp</a>
     <% if (fav) { %>
@@ -71,6 +72,10 @@
     <p class="muted"><small>Para acompanhar, escolha em <a href="/conta#cnpjs">Minha conta</a> os CNPJs da empresa em que você está habilitado.</small></p>
     <% } %>
   </div>
+  <% if (petronect) { %>
+  <p class="muted" id="aviso-copiar"><small>A Petronect não tem página própria para cada oportunidade. Ao clicar em "Ver edital na fonte oficial", o número <strong><%= l.numero %></strong> é copiado: na lista da Petronect, cole no campo "Buscar por" (Ctrl+V).</small></p>
+  <script src="/static/copiar-numero.js" defer></script>
+  <% } %>
   <% if (fav) { %><%- include('partials/documentos-edital', { lid: l.id, link: l.link, linkOrigem: l.link_origem && l.link_origem !== l.link ? l.link_origem : null, arquivos, arqSit }) %><% } %>
 </div>
 <aside>
