@@ -258,6 +258,7 @@ router.get('/diag', (req, res) => {
       'GET /diag/processo': 'desempenho do servidor: atraso (servidor ocupado), memória, conexões do banco e páginas lentas',
       'GET /diag/tabelas': 'tabelas, linhas estimadas e colunas (visivel=false: escondida)',
       'GET /diag/fontes': 'fontes e as últimas coletas de cada uma',
+      'GET /diag/saida-br': 'saída pelo Brasil (VPN/proxy): ligada?, último teste (IP/país) e sites que só abriram por ela; ?testar=1 testa agora',
       'GET /diag/licitacao/:id': 'licitação, notas de aderência por CNPJ, avisos de diário ligados e arquivos',
       'GET /diag/empresa/:id': 'perfil da empresa, CNPJs e distribuição das notas',
       'POST /diag/sql': 'corpo JSON {"sql": "SELECT ...", "params": [], "limite": 200}; um comando de leitura',
@@ -270,6 +271,14 @@ router.get('/diag/processo', (req, res) => {
   const t0 = Date.now();
   registrar(req, `${req.method} /diag/processo`, null, null, Date.now() - t0, null);
   res.json(require('./desempenho').situacao());
+});
+
+router.get('/diag/saida-br', async (req, res) => {
+  const t0 = Date.now();
+  const br = require('./sources/proxy-br');
+  if (req.query.testar) await br.testar().catch(() => {});
+  registrar(req, `${req.method} /diag/saida-br`, null, null, Date.now() - t0, null);
+  res.json(br.situacao());
 });
 
 router.get('/diag/tabelas', relatorio('tabelas', () => ({

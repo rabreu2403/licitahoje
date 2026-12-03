@@ -50,7 +50,8 @@ async function requisitar(url, { metodo = 'GET', corpo, cabecalhos = {}, accept 
         if (typeof b === 'string') body = b;
         else { body = JSON.stringify(b); if (!Object.keys(h).some((k) => k.toLowerCase() === 'content-type')) h['Content-Type'] = 'application/json'; }
       }
-      const res = await fetch(atual, { method: m, headers: h, body, redirect: 'manual', signal: ctrl.signal });
+      // Pelo rede.buscar: mesmas correções de TLS da coleta e a saída pelo Brasil quando o site recusa quem está fora.
+      const res = await require('./rede').buscar(atual, { method: m, headers: h, body, redirect: 'manual', signal: ctrl.signal });
       if (res.status >= 300 && res.status < 400 && res.headers.get('location')) {
         atual = new URL(res.headers.get('location'), atual).toString();
         if (res.status !== 307 && res.status !== 308) { m = 'GET'; b = undefined; }

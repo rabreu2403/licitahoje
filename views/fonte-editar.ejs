@@ -10,6 +10,10 @@
       <label>Tipo <select name="tipo"><% for (const [k, v] of Object.entries(TIPOS)) { %><option value="<%= k %>" <%= k === f.tipo ? 'selected' : '' %>><%= v %></option><% } %></select></label>
       <label>Site <input name="site" value="<%= f.site || '' %>"></label>
     </div>
+    <input type="hidden" name="proxy_br_form" value="1">
+    <label class="check"><input type="checkbox" name="proxy_br" value="1" <%= f.config && f.config.proxy_br ? 'checked' : '' %>>
+      Acessar sempre por um endereço no Brasil (para sites que recusam acesso de fora do país)</label>
+    <% if (!saidaBr.configurada) { %><p><small class="atencao">A saída pelo Brasil ainda não está configurada (secret WIREGUARD_BR_CONF ou PROXY_BR_URL nos Secrets do Replit). Sem ela, esta opção não muda nada.</small></p><% } else { %><p><small class="muted">Mesmo sem marcar, o robô tenta pelo Brasil sozinho quando o site responde 403 ou derruba a conexão.</small></p><% } %>
     <label>Configuração (JSON) <textarea name="config" rows="8" class="mono"><%= JSON.stringify(f.config, null, 2) %></textarea></label>
     <button class="btn">Salvar</button>
   </form>

@@ -172,17 +172,31 @@ function cabecalhosParaObjeto(h) {
   return { ...h };
 }
 
-/** Requisição pelo módulo https do Node, com as opções de TLS do site. Devolve um Response. */
-function requisitarNode(url, opts, ajuste, redirecoes = 0) {
+/**
+ * Requisição pelo módulo https do Node, com as opções de TLS do site. Devolve um Response.
+ * ajuste.proxy = true: a conexão sai pelo Brasil (src/sources/proxy-br.js), por um túnel até o site; o TLS continua
+ * sendo verificado aqui, ponta a ponta com o site.
+ */
+async function requisitarNode(url, opts, ajuste, redirecoes = 0) {
+  const u = new URL(url);
+  const mod = u.protocol === 'https:' ? https : httpMod;
+  const tlsOpts = u.protocol === 'https:' ? {
+    servername: u.hostname,
+    ...(ajuste.ca ? { ca: [...raizes(), ...ajuste.ca] } : {}),
+    ...(ajuste.legado ? opcoesLegado() : {}),
+  } : {};
+  let conexao = {};
+  if (ajuste.proxy) {
+    const bruto = await require('./proxy-br').conectar(u.hostname, Number(u.port) || (u.protocol === 'https:' ? 443 : 80), { signal: opts.signal });
+    const sock = u.protocol === 'https:' ? tls.connect({ socket: bruto, ...tlsOpts }) : bruto;
+    if (u.protocol === 'https:') sock.on('error', () => {}); // o erro chega pelo pedido
+    conexao = { createConnection: () => sock };
+    // Falhou (certificado, tempo...): fecha o túnel para não deixar conexão pendurada na saída pelo Brasil.
+    conexao.fechar = () => { sock.destroy(); bruto.destroy(); };
+  }
   return new Promise((resolve, reject) => {
-    const u = new URL(url);
-    const mod = u.protocol === 'https:' ? https : httpMod;
-    const tlsOpts = u.protocol === 'https:' ? {
-      servername: u.hostname,
-      ...(ajuste.ca ? { ca: [...raizes(), ...ajuste.ca] } : {}),
-      ...(ajuste.legado ? opcoesLegado() : {}),
-    } : {};
-    const req = mod.request(u, { method: opts.method || 'GET', headers: cabecalhosParaObjeto(opts.headers), signal: opts.signal, ...tlsOpts }, (res) => {
+    const { fechar, ...extra } = conexao;
+    const req = mod.request(u, { method: opts.method || 'GET', headers: cabecalhosParaObjeto(opts.headers), signal: opts.signal, ...tlsOpts, ...extra }, (res) => {
       const st = res.statusCode;
       if (st >= 300 && st < 400 && res.headers.location && (opts.redirect || 'follow') === 'follow') {
         res.resume();
@@ -191,7 +205,8 @@ function requisitarNode(url, opts, ajuste, redirecoes = 0) {
         const mudaMetodo = st === 303 || ((st === 301 || st === 302) && (opts.method || 'GET') === 'POST');
         const novo = mudaMetodo ? { ...opts, method: 'GET', body: undefined } : opts;
         const hostProx = new URL(prox).host;
-        resolve(requisitarNode(prox, novo, ajustes.get(hostProx) || ajuste, redirecoes + 1));
+        const ajusteProx = ajuste.proxy ? { ...(ajustes.get(hostProx) || {}), proxy: true } : (ajustes.get(hostProx) || ajuste);
+        resolve(requisitarNode(prox, novo, ajusteProx, redirecoes + 1));
         return;
       }
       const headers = new Headers();
@@ -203,7 +218,7 @@ function requisitarNode(url, opts, ajuste, redirecoes = 0) {
       Object.defineProperty(resp, 'url', { value: url });
       resolve(resp);
     });
-    req.on('error', reject);
+    req.on('error', (e) => { if (fechar) fechar(); reject(e); });
     if (opts.body !== undefined && opts.body !== null) req.write(typeof opts.body === 'string' || Buffer.isBuffer(opts.body) ? opts.body : String(opts.body));
     req.end();
   });
@@ -211,10 +226,63 @@ function requisitarNode(url, opts, ajuste, redirecoes = 0) {
 
 let fetchBase = (...a) => fetch(...a);
 
-/** Como fetch(), com os dois ajustes acima quando o site precisa. Erros de rede saem com o motivo. */
+/**
+ * Como fetch(), com os dois ajustes acima quando o site precisa. Erros de rede saem com o motivo.
+ * Saída pelo Brasil (src/sources/proxy-br.js): usada direto quando a fonte/site pede; e, se o site responder 403/451 ou
+ * derrubar a conexão, tentada uma vez. Se pelo Brasil funcionar, o site fica marcado e os próximos pedidos já saem por lá.
+ */
 async function buscar(url, opts = {}) {
   let u;
   try { u = new URL(url); } catch { return fetchBase(url, opts); }
+  const br = require('./proxy-br');
+  if (!/^https?:$/.test(u.protocol)) return buscarDireto(url, opts, u);
+  if (br.deveUsar(u.hostname)) return pelaSaidaBr(url, opts, u);
+  let r;
+  try {
+    r = await buscarDireto(url, opts, u);
+  } catch (e) {
+    if (!podeRepetir(opts) || !br.vale(u.hostname, { erro: e })) throw e;
+    let r2;
+    try { r2 = await pelaSaidaBr(url, opts, u); } catch { throw e; }
+    if (!bloqueado(r2.status)) br.aprender(u.hostname, e.code || e.message);
+    return r2;
+  }
+  if (bloqueado(r.status) && podeRepetir(opts) && br.vale(u.hostname, { status: r.status })) {
+    try {
+      const r2 = await pelaSaidaBr(url, opts, u);
+      if (!bloqueado(r2.status)) {
+        descartar(r);
+        br.aprender(u.hostname, `HTTP ${r.status}`);
+        return r2;
+      }
+      descartar(r2);
+    } catch { /* fica com a resposta direta */ }
+  }
+  return r;
+}
+
+const bloqueado = (st) => st === 403 || st === 451;
+function descartar(r) { try { if (r && r.body && r.body.cancel) r.body.cancel().catch(() => {}); } catch { /* nada */ } }
+// Só repete pedidos cujo corpo pode ser reenviado (texto/bytes) e que não foram cancelados.
+function podeRepetir(opts) {
+  if (opts.signal && opts.signal.aborted) return false;
+  const b = opts.body;
+  return b === undefined || b === null || typeof b === 'string' || Buffer.isBuffer(b) || b instanceof URLSearchParams;
+}
+
+async function pelaSaidaBr(url, opts, u) {
+  const o = opts.body instanceof URLSearchParams ? { ...opts, body: opts.body.toString() } : opts;
+  try {
+    return await requisitarNode(url, o, { ...(ajustes.get(u.host) || {}), proxy: true });
+  } catch (e) {
+    if (e && e.name === 'AbortError') throw e;
+    const err = explicarNode(e, u.hostname);
+    if (err && err.message && !/Brasil/.test(err.message)) err.message += ' (pela saída no Brasil)';
+    throw err;
+  }
+}
+
+async function buscarDireto(url, opts, u) {
   const ajuste = ajustes.get(u.host);
   if (ajuste && u.protocol === 'https:') {
     try { return await requisitarNode(url, opts, ajuste); } catch (e) { throw explicarNode(e, u.hostname); }
@@ -274,6 +342,7 @@ function explicarNode(e, host) {
 
 module.exports = {
   buscar,
+  requisitarNode,
   explicar,
   // para os testes
   _ajustes: ajustes,

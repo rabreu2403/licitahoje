@@ -85,6 +85,8 @@ app.use((err, req, res, next) => {
 });
 
 (async () => {
+  // Saída pelo Brasil para sites que recusam acesso de fora (secrets WIREGUARD_BR_CONF ou PROXY_BR_URL); sobe em segundo plano.
+  require('./sources/proxy-br').iniciar();
   await new Promise((ok) => app.listen(config.port, '0.0.0.0', ok));
   console.log(`[início] porta ${config.port} aberta; migrando o banco…`);
   await db.migrate();

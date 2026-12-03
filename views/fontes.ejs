@@ -2,6 +2,20 @@
 <h1>Plataforma</h1>
 <%- include('partials/plataforma-nav') %>
 <p class="muted">Fontes de onde o robô coleta licitações. Valem para todas as empresas.</p>
+<div class="fonte-ok saida-br">
+  <strong>Saída pelo Brasil</strong>
+  <% if (!saidaBr.configurada) { %>
+    <span class="tag warn">não configurada</span>
+    <small class="muted">O servidor sai por endereço dos EUA; sites que recusam quem está fora do Brasil (ex.: Licitações CAIXA) vão falhar. Para ligar, coloque nos Secrets do Replit o WIREGUARD_BR_CONF (arquivo WireGuard de um servidor da VPN no Brasil) ou o PROXY_BR_URL (proxy brasileiro).</small>
+    <% if (saidaBr.erro) { %><br><small class="perigo"><%= saidaBr.erro %></small><% } %>
+  <% } else { %>
+    <span class="tag <%= saidaBr.pronta ? 'ok' : 'danger' %>"><%= saidaBr.pronta ? 'ligada' : 'com problema' %></span>
+    <small class="muted"><%= saidaBr.descricao %><% if (saidaBr.teste) { %> · último teste <%= dataHora(saidaBr.teste.em) %>: <% if (saidaBr.teste.ok) { %>IP <%= saidaBr.teste.ip %> (<%= saidaBr.teste.cidade || 'Brasil' %>)<% } else { %><span class="perigo"><%= saidaBr.teste.erro %></span><% } %><% } %></small>
+    <% if (saidaBr.erro && !saidaBr.pronta) { %><br><small class="perigo"><%= saidaBr.erro %></small><% } %>
+    <% if (saidaBr.aprendidos.length) { %><br><small>Sites que só abriram pelo Brasil: <%= saidaBr.aprendidos.map((a) => a.host).join(', ') %></small><% } %>
+    <form method="post" action="/plataforma/saida-br/testar" class="form-inline" data-em-execucao><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="link">Testar saída</button></form>
+  <% } %>
+</div>
 <% if (sincronizando) { %>
 <p class="fonte-ok"><span class="tag warn">Sincronização em andamento</span> desde <%= dataHora(sincronizando.desde) %>, coletando agora: <strong><%= sincronizando.fonte %></strong>. Os avisos de cada fonte mudam quando a coleta dela terminar.</p>
 <% } %>
