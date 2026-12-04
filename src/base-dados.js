@@ -241,4 +241,4 @@ function agendar({ log = console.log } = {}) {
   setInterval(tick, 60 * 60_000);
 }
 
-module.exports = { lerConfig, lerFormulario, salvarConfig, resumo, executar, iniciar, agendar, estado, tabelasProtegidas, sqlProtegida, sqlPrazoPassou, DERIVADAS, PADRAO };
+module.exports = { TRAVA, lerConfig, lerFormulario, salvarConfig, resumo, executar, iniciar, agendar, estado, tabelasProtegidas, sqlProtegida, sqlPrazoPassou, DERIVADAS, PADRAO };
