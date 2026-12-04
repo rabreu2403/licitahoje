@@ -2,7 +2,7 @@
 /**
  * Revisão periódica do perfil pelo assistente (padrão: semanal).
  * Olha o que cada empresa marcou como "sem relevância" e o que acompanhou e deixa sugestões de ajuste
- * para o usuário aceitar ou recusar (menu Assistente, ícone de ajuda e e-mail para o administrador).
+ * para o usuário aceitar ou recusar (número no menu Perfil, aviso na página do Perfil e e-mail para o administrador).
  *
  *   ASSISTENTE_REVISAO_DIAS  intervalo em dias entre revisões (padrão 7; 0 desliga)
  */

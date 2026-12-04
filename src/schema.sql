@@ -1076,3 +1076,36 @@ INSERT INTO fontes (slug, nome, tipo, config, site, ativo) VALUES
   ('sebrae', 'Canal do Fornecedor Sebrae', 'sebrae', '{"pular_duplicados": true, "alerta_horas": 168}', 'https://www.scf3.sebrae.com.br/PortalCf/Licitacoes', true),
   ('redeempresas', 'Rede Empresas (Paradigma)', 'paradigma', '{"site": "https://www.redeempresas.com.br", "nome_plataforma": "Rede Empresas", "proxy_br": true, "paginas": 6, "dias": 120, "ignorar": ["sebrae", "servico de apoio as micro"], "ufs": {"acre": "AC", "pernambuco": "PE", "famesp": "SP", "fundacao para o desenvolvimento medico": "SP"}, "alerta_horas": 336}', 'https://www.redeempresas.com.br', true)
 ON CONFLICT (slug) DO NOTHING;
+
+-- Time de Licitação: agentes de IA de cada empresa (job description editável, pessoa parceira, ativo/pausado).
+-- A definição padrão de cada agente fica em src/time-licitacao.js; a linha só existe quando a empresa mudou algo.
+CREATE TABLE IF NOT EXISTS agentes_time (
+  company_id    INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  codigo        TEXT NOT NULL,                 -- alana | machado | precificador | juridico | vinicius
+  nome          TEXT,
+  cargo         TEXT,
+  missao        TEXT,
+  regras        TEXT,
+  gatilhos      TEXT[],
+  ativo         BOOLEAN NOT NULL DEFAULT true,
+  parceiro_id   INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  parceiro_gestor_bid BOOLEAN,                 -- true = Gestor do Bid de cada edital (padrão do Precificador)
+  parceiro_definido BOOLEAN NOT NULL DEFAULT false, -- a pessoa parceira já foi escolhida (mesmo que em branco)
+  versao        INTEGER NOT NULL DEFAULT 1,
+  alterado_por  INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  alterado_em   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (company_id, codigo)
+);
+CREATE TABLE IF NOT EXISTS agentes_time_historico (
+  id            SERIAL PRIMARY KEY,
+  company_id    INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  codigo        TEXT NOT NULL,
+  acao          TEXT NOT NULL,                 -- job | padrao | ativado | pausado | parceiro
+  detalhe       TEXT,
+  versao        INTEGER,
+  copia         JSONB,                         -- job description salvo nesta versão
+  user_id       INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  user_nome     TEXT,
+  criado_em     TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS agentes_time_historico_ag ON agentes_time_historico (company_id, codigo, criado_em DESC);

@@ -73,6 +73,7 @@ app.use(require('./routes/planos'));
 app.use(require('./routes/publico'));
 app.use(ajuda.router);
 app.use(assistenteRotas.router);
+app.use(require('./routes/time'));
 
 app.use((req, res) => res.status(404).render('erro', { titulo: 'Página não encontrada', mensagem: 'O endereço acessado não existe.' }));
 // eslint-disable-next-line no-unused-vars

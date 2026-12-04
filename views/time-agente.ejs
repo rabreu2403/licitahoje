@@ -1,0 +1,60 @@
+<%- include('partials/header', { titulo: 'Job description · ' + agente.nome }) %>
+<p class="muted"><a href="/time">Time de Licitação</a> › <%= agente.nome %></p>
+<h1>Job description · <%= agente.nome %></h1>
+<div class="time-job">
+  <section class="card">
+    <div class="linha" style="margin-bottom:1rem">
+      <div class="ag-topo"><div class="ag-av"><%- agente.svg %></div><div><b>Situação</b><br><small class="muted"><%= agente.ativo ? 'Trabalhando quando os gatilhos acontecem.' : 'Pausado: não roda nada e não gasta créditos.' %></small></div></div>
+      <%- include('partials/time-chave', { ag: agente, podeEditar, voltar: '/time/' + agente.codigo }) %>
+    </div>
+    <div style="margin-bottom:1rem"><b>Pessoa parceira</b>
+      <%- include('partials/time-parceiro', { ag: agente, usuarios, podeEditar, voltar: '/time/' + agente.codigo }) %>
+      <small class="muted">Recebe os rascunhos do agente para aprovar.</small>
+    </div>
+    <form method="post" action="/time/<%= agente.codigo %>" class="form">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <fieldset<%= podeEditar ? '' : ' disabled' %>>
+        <legend>Descrição do agente</legend>
+        <div class="lado">
+          <label>Nome<input name="nome" value="<%= agente.nome %>" maxlength="80" required></label>
+          <label>Cargo<input name="cargo" value="<%= agente.cargo %>" maxlength="120" required></label>
+        </div>
+        <label>Missão <small>o que o agente deve entregar</small><textarea name="missao" rows="6" maxlength="4000" required><%= agente.missao %></textarea></label>
+        <div><b>Quando age</b>
+          <div class="chips col">
+            <% for (const [k, v] of Object.entries(GATILHOS)) { %><label class="chip"><input type="checkbox" name="gatilhos" value="<%= k %>"<%= agente.gatilhos.includes(k) ? ' checked' : '' %>> <%= v %></label><% } %>
+          </div>
+        </div>
+        <label>Regras e observações da empresa <small>ajustes futuros: o agente segue isto em todo trabalho</small><textarea name="regras" rows="5" maxlength="4000" placeholder="Ex.: nunca recomendar preço abaixo da margem mínima de 18%."><%= agente.regras %></textarea></label>
+      </fieldset>
+      <div class="linha">
+        <span class="muted"><small>Versão <%= agente.versao %><% if (agente.alteradoEm) { %> · alterado<%= agente.alteradoPor ? ' por ' + agente.alteradoPor : '' %> em <%= dataHora(agente.alteradoEm) %><% } %></small></span>
+        <% if (podeEditar) { %><span><button class="btn lima">Salvar</button></span><% } %>
+      </div>
+    </form>
+    <% if (podeEditar && agente.personalizado) { %>
+    <form method="post" action="/time/<%= agente.codigo %>/padrao" style="margin-top:.6rem" onsubmit="return confirm('Voltar o job description ao texto padrão? A versão atual fica no histórico.')">
+      <input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn sec">Voltar ao padrão</button>
+    </form>
+    <% } %>
+    <% if (!podeEditar) { %><p class="muted"><small>Somente o administrador da empresa altera os agentes.</small></p><% } %>
+  </section>
+  <aside>
+    <div class="card"><h2>Lê</h2><p class="muted" style="margin:0"><%= agente.le %></p></div>
+    <div class="card"><h2>Entrega</h2><p class="muted" style="margin:0"><%= agente.entrega %></p></div>
+    <div class="card"><h2>Nunca faz</h2><p class="muted" style="margin:0">Enviar nada ao órgão, aprovar sozinho ou passar por reCAPTCHA. Anexos bloqueados pedem upload manual.</p></div>
+  </aside>
+</div>
+<section class="card" id="historico">
+  <h2>Histórico de modificação</h2>
+  <% if (!historico.length) { %><p class="muted">Nenhuma alteração ainda: o agente usa o job description padrão.</p><% } else { %>
+  <table class="tabela"><thead><tr><th>Quando</th><th>Quem</th><th>O quê</th></tr></thead><tbody>
+  <% for (const h of historico) { %>
+    <tr><td><%= dataHora(h.criado_em) %></td><td><%= h.quem || '—' %></td><td><%= ACOES[h.acao] || h.acao %><%= h.versao ? ' (versão ' + h.versao + ')' : '' %><%= h.detalhe ? ': ' + h.detalhe : '' %>
+      <% if (h.copia) { %><details><summary class="link">ver texto desta versão</summary><p><b><%= h.copia.nome %></b> · <%= h.copia.cargo %></p><p style="white-space:pre-wrap"><%= h.copia.missao %></p><% if (h.copia.regras) { %><p style="white-space:pre-wrap"><i>Regras:</i> <%= h.copia.regras %></p><% } %></details><% } %>
+    </td></tr>
+  <% } %>
+  </tbody></table>
+  <% } %>
+</section>
+<%- include('partials/footer') %>
