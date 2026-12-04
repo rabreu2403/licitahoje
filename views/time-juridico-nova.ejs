@@ -1,0 +1,23 @@
+<%- include('partials/header', { titulo: 'Pedir minuta ao Agente Jurídico' }) %>
+<p class="muted"><a href="/time">Time de Licitação</a> › <a href="/time/juridico/minutas">Agente Jurídico</a> › nova minuta</p>
+<h1 style="font-size:2rem"><%= resumo(l.objeto, 160) %></h1>
+<p class="muted"><%= l.orgao_nome %><%= l.numero ? ' · ' + l.numero : '' %><% if (l.data_encerramento) { %> · propostas até <%= dataHora(l.data_encerramento) %><% } %> · <a href="/licitacoes/<%= l.id %>">edital</a></p>
+<% if (!iaLigada) { %><div class="flash aviso">A IA está desligada: falta a chave ANTHROPIC_API_KEY nos Secrets do Replit.</div><% } %>
+<% if (existentes.length) { %><section class="card"><strong>Minutas deste edital:</strong> <% for (const m of existentes) { %><a class="tag" href="/time/juridico/minuta/<%= m.id %>"><%= TIPOS[m.tipo].nome %> · v<%= m.versao %><%= m.revisao === 'aprovado' ? ' · aprovada' : '' %></a> <% } %><br><small class="muted">Pedir de novo um tipo que já existe gera uma nova versão.</small></section><% } %>
+<section class="card">
+  <form method="post" action="/time/juridico/nova/<%= l.id %>?_csrf=<%= csrf %>" enctype="multipart/form-data" class="form">
+    <label>Tipo de peça</label>
+    <div class="jur-tipos">
+    <% for (const [k, t] of Object.entries(TIPOS)) { %>
+      <label class="jur-tipo"><input type="radio" name="tipo" value="<%= k %>" <%= k === sugerido ? 'checked' : '' %> required> <span><strong><%= t.nome %></strong><small class="muted"><%= t.quando %> · <%= t.prazo %></small></span></label>
+    <% } %>
+    </div>
+    <label for="contexto">O que aconteceu e o que você quer</label>
+    <textarea id="contexto" name="contexto" rows="6" maxlength="8000" placeholder="Ex.: a empresa X venceu com R$ 80 mil, 40% abaixo do estimado; o atestado dela é de serviço diferente do objeto. Ou: o pregoeiro pediu a composição de custos porque achou nosso preço inexequível."></textarea>
+    <label for="arquivo">Ata, decisão do pregoeiro ou proposta do concorrente (PDF, opcional, até <%= MAX_DOC_MB %> MB)</label>
+    <input id="arquivo" type="file" name="arquivo" accept="application/pdf,.pdf">
+    <p class="muted"><small>O Jurídico também lê o Edital, o TR, o parecer da Alana, a revisão do Machado e a proposta do Precificador, quando existem. A minuta fica pronta em 2 a 4 minutos e não é enviada a ninguém.</small></p>
+    <button class="btn lima">Preparar minuta</button>
+  </form>
+</section>
+<%- include('partials/footer') %>

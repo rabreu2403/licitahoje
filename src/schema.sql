@@ -1197,3 +1197,31 @@ CREATE TABLE IF NOT EXISTS propostas_precificador (
   atualizado_em  TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (company_id, licitacao_id)
 );
+
+-- Agente Jurídico (Time de Licitação): minutas de impugnação, esclarecimento, defesa, contrarrazões e recurso.
+-- Uma minuta por edital e tipo; pedir de novo gera nova versão. O arquivo enviado (ata, proposta do concorrente,
+-- decisão do pregoeiro) fica junto para a IA ler. Nada é enviado ao órgão: a pessoa parceira (ou o admin) aprova.
+CREATE TABLE IF NOT EXISTS minutas_juridico (
+  id             SERIAL PRIMARY KEY,
+  company_id     INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  licitacao_id   BIGINT NOT NULL REFERENCES licitacoes(id) ON DELETE CASCADE,
+  tipo           TEXT NOT NULL CHECK (tipo IN ('impugnacao', 'esclarecimento', 'defesa', 'contrarrazoes', 'recurso')),
+  origem         TEXT NOT NULL DEFAULT 'pedido',   -- pedido | resultado (gerada sozinha quando o edital vira "ganhou")
+  status         TEXT NOT NULL DEFAULT 'gerando' CHECK (status IN ('gerando', 'pronto', 'erro')),
+  contexto       TEXT,
+  arquivo_nome   TEXT,
+  arquivo        BYTEA,
+  conteudo       JSONB,
+  erro           TEXT,
+  modelo         TEXT,
+  pedido_ajuste  TEXT,
+  revisao        TEXT NOT NULL DEFAULT 'aguardando', -- aguardando | aprovado
+  revisao_nota   TEXT,
+  revisado_por   INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  revisado_em    TIMESTAMPTZ,
+  versao         INTEGER NOT NULL DEFAULT 1,
+  pedido_por     INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  criado_em      TIMESTAMPTZ NOT NULL DEFAULT now(),
+  atualizado_em  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (company_id, licitacao_id, tipo)
+);

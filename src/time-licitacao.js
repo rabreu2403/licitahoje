@@ -56,7 +56,7 @@ const AGENTES = [
     gatilhos: ['resultado_pregao', 'pedido'],
     le: 'Edital, atas, propostas e documentos dos concorrentes, pontos levantados pelo Machado, Lei 14.133, normas do órgão e jurisprudência do TCU.',
     entrega: 'Minutas de impugnação, contrarrazões, recursos e defesa, em rascunho.',
-    etapa: 5,
+    etapa: 5, config: { limite_dia: 5 },
   },
   {
     codigo: 'vinicius', icone: 'vinicius', nome: 'Agente Vinicius', cargo: 'Documentação da empresa',

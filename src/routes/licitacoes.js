@@ -377,7 +377,9 @@ router.post('/favoritos/:id', requireLogin, async (req, res, next) => {
     const status = STATUS[req.body.status] ? req.body.status : 'em_analise';
     await db.query('UPDATE favoritos SET status=$3, notas=$4, updated_at=now() WHERE company_id=$1 AND licitacao_id=$2',
       [req.user.company_id, Number(req.params.id), status, String(req.body.notas || '').slice(0, 5000)]);
-    flash(req, 'ok', 'Acompanhamento atualizado.');
+    // Resultado do pregão: o Agente Jurídico prepara as contrarrazões preventivas quando vencemos.
+    if (status === 'ganhou') require('../agente-juridico').aoResultado(req.user.company_id, Number(req.params.id), status).catch((e) => console.error('[juridico]', e.message));
+    flash(req, 'ok', status === 'perdeu' ? 'Acompanhamento atualizado. Para recorrer, peça a minuta ao Agente Jurídico (Time de Licitação).' : 'Acompanhamento atualizado.');
     res.redirect(`/licitacoes/${Number(req.params.id)}`);
   } catch (e) { next(e); }
 });
