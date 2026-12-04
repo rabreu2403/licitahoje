@@ -157,3 +157,22 @@ test('complemento: segmentos de fornecimento entram no texto (edital da Cemig se
   assert.strictEqual(chamadas, 1, 'guarda o detalhe na memória');
   assert.strictEqual(await licitar.complemento(cfg, 1, { postJson: async () => { throw new Error('503'); } }), null);
 });
+
+test('licitar: espaça os pedidos e tenta de novo uma vez no 403 do Cloudflare', async () => {
+  const cfg = { api: 'https://api.exemplo.test', intervalo_ms: 50 };
+  let n = 0;
+  const t0 = Date.now();
+  const r = await licitar.comRitmo(cfg, async () => {
+    n++;
+    if (n === 1) throw new Error('HTTP 403 em https://api.exemplo.test: <title>Just a moment...</title>');
+    return 'ok';
+  }, { espera: 10 });
+  assert.strictEqual(r, 'ok');
+  assert.strictEqual(n, 2);
+  assert.ok(Date.now() - t0 >= 50, 'o segundo pedido respeita o intervalo');
+  // 403 de novo: desiste (não fica em laço) e outro erro não é repetido
+  await assert.rejects(licitar.comRitmo(cfg, async () => { throw new Error('HTTP 403 Just a moment'); }, { espera: 1 }), /403/);
+  let m = 0;
+  await assert.rejects(licitar.comRitmo(cfg, async () => { m++; throw new Error('HTTP 500'); }), /500/);
+  assert.strictEqual(m, 1);
+});

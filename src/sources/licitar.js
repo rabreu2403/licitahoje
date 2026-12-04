@@ -118,10 +118,35 @@ function cabecalhos(cfg) {
   return { 'Content-Type': 'application/json', ...(site ? { Origin: site, Referer: `${site}/pesquisa` } : {}) };
 }
 
+// Ritmo: a plataforma geral da Licitar Digital fica atrás do Cloudflare, que responde 403 "Just a moment..." quando
+// recebe muitos pedidos seguidos (04/12/2026: a coleta da Gasmig/Codemge caía com 403, enquanto um pedido avulso
+// respondia normal). Um pedido por vez, com intervalo mínimo por API; no 403 do Cloudflare espera e tenta uma vez.
+const ULTIMO = new Map();
+const INTERVALO_MS = Number(process.env.LICITAR_INTERVALO_MS ?? 1500);
+const ESPERA_403_MS = Number(process.env.LICITAR_ESPERA_403_MS ?? 20_000);
+const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
+const ehCloudflare = (e) => /HTTP 403/.test(String(e && e.message)) && /just a moment|cloudflare|cf-/i.test(String(e && e.message));
+
+async function comRitmo(cfg, fn, { espera = ESPERA_403_MS } = {}) {
+  const chave = semBarra(cfg.api);
+  const intervalo = Number(cfg.intervalo_ms ?? INTERVALO_MS);
+  for (let tentativa = 0; ; tentativa++) {
+    const falta = (ULTIMO.get(chave) || 0) + intervalo - Date.now();
+    if (falta > 0) await dormir(falta);
+    ULTIMO.set(chave, Date.now());
+    try {
+      return await fn();
+    } catch (e) {
+      if (tentativa === 0 && ehCloudflare(e)) { await dormir(espera); continue; }
+      throw e;
+    }
+  }
+}
+
 async function buscar(cfg, filtro, offset, { retries = 1 } = {}) {
   const url = `${semBarra(cfg.api)}/auction-notice/doSearchAuctionNotice`;
   await urlSegura(url);
-  const txt = await getText(url, { method: 'POST', body: corpo(filtro, offset, cfg), headers: cabecalhos(cfg), accept: 'application/json', timeoutMs: TIMEOUT_MS, retries });
+  const txt = await comRitmo(cfg, () => getText(url, { method: 'POST', body: corpo(filtro, offset, cfg), headers: cabecalhos(cfg), accept: 'application/json', timeoutMs: TIMEOUT_MS, retries }));
   let j;
   try { j = JSON.parse(txt || 'null'); } catch { throw new Error(`a busca do portal não respondeu JSON (formato mudou?): ${String(txt).slice(0, 120)}`); }
   if (!j || !Array.isArray(j.data)) throw new Error(`a busca do portal mudou o formato (sem "data"): ${String(txt).slice(0, 120)}`);
@@ -158,7 +183,16 @@ async function* fetchAll({ fonte, testar = false, log = console.log }) {
   for (const passo of passos) {
     for (let p = 0; p < passo.paginas; p++) {
       if (Date.now() > ate) { log(`  [${fonte.slug}] tempo limite da coleta atingido (${passo.nome}, página ${p + 1})`); break; }
-      const { lista, total } = await buscar(passo.semFiltroFixo ? { ...cfg, filtro: {} } : cfg, passo.filtro, p * POR_PAGINA);
+      let resp;
+      try {
+        resp = await buscar(passo.semFiltroFixo ? { ...cfg, filtro: {} } : cfg, passo.filtro, p * POR_PAGINA);
+      } catch (e) {
+        // Já trouxe processos nesta coleta: guarda o que veio e segue (a próxima coleta completa). Sem nada, é erro.
+        if (!recebidos) throw e;
+        log(`  [${fonte.slug}] ${passo.nome}, página ${p + 1}: ${String(e.message).slice(0, 120)} (seguindo com o que já veio)`);
+        break;
+      }
+      const { lista, total } = resp;
       const itens = [];
       lidos += lista.length;
       for (const it of lista) {
@@ -209,7 +243,8 @@ async function complemento(cfg, id, { postJson = postarJson } = {}) {
   if (c && Date.now() - c.em < DETALHE_VALIDADE_MS) return c.texto;
   let texto = null;
   try {
-    const j = await postJson(`${semBarra(cfg.api)}/auction-notice/getAuctionNoticeById`, { auctionId: Number(id) }, cabecalhos(cfg));
+    const chamar = () => postJson(`${semBarra(cfg.api)}/auction-notice/getAuctionNoticeById`, { auctionId: Number(id) }, cabecalhos(cfg));
+    const j = await (postJson === postarJson ? comRitmo(cfg, chamar) : chamar());
     texto = textoComplemento(j && j.data);
   } catch {
     return c ? c.texto : null; // detalhe fora do ar: grava o processo sem ele (a próxima coleta tenta de novo)
@@ -272,4 +307,4 @@ function alvoSondagem(fonte) {
   }];
 }
 
-module.exports = { textoComplemento, complemento, tipo: 'licitar', nome: 'Portal de compras próprio (Licitar Digital)', fetchAll, normalizar, documentos, alvoSondagem, validar, situacao };
+module.exports = { comRitmo, textoComplemento, complemento, tipo: 'licitar', nome: 'Portal de compras próprio (Licitar Digital)', fetchAll, normalizar, documentos, alvoSondagem, validar, situacao };
