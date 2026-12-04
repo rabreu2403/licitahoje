@@ -79,7 +79,7 @@ async function rodada() {
     const { rows } = await db.query(
       `SELECT c.id FROM companies c
         WHERE EXISTS (SELECT 1 FROM empresa_cnpjs e WHERE e.company_id = c.id)
-          AND NOT EXISTS (SELECT 1 FROM agentes_time a WHERE a.company_id = c.id AND a.codigo = 'alana' AND NOT a.ativo)
+          AND EXISTS (SELECT 1 FROM agentes_time a WHERE a.company_id = c.id AND a.codigo = 'alana' AND a.ativo)
         ORDER BY c.id`);
     for (const { id } of rows) {
       try {

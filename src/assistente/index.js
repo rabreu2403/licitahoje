@@ -11,13 +11,13 @@
  *
  * Configuração (Secrets do Replit):
  *   ANTHROPIC_API_KEY   chave da API da Anthropic (console.anthropic.com → API Keys). Sem ela o assistente fica desligado.
- *   ASSISTENTE_MODELO   opcional; padrão claude-opus-5-5
+ *   ASSISTENTE_MODELO   opcional; padrão em src/ia-modelos.js (Sonnet 5.5)
  *   ASSISTENTE_ESFORCO  opcional; low | medium | high (padrão medium)
  */
 const db = require('../db');
 const ferramentas = require('./ferramentas');
 
-const MODELO = process.env.ASSISTENTE_MODELO || 'claude-opus-5-5';
+const MODELO = require('../ia-modelos').modelo('assistente');
 const ESFORCO = ['low', 'medium', 'high', 'xhigh', 'max'].includes(process.env.ASSISTENTE_ESFORCO) ? process.env.ASSISTENTE_ESFORCO : 'medium';
 const MAX_VOLTAS = 16; // chamadas de ferramenta por mensagem do usuário
 const OCULTA = '⟦'; // mensagens do sistema para o modelo, não mostradas na tela
@@ -113,7 +113,7 @@ async function conversar(conversaId, { texto = '', user = null, companyId, orige
 
     const ctx = { companyId, userId: user ? user.id : conv.user_id, conversaId, origem };
     for (let volta = 0; volta < MAX_VOLTAS; volta++) {
-      const r = await chamarModelo(msgs);
+      const r = await chamarModelo(historicoEnxuto(msgs));
       if (r.stop_reason === 'refusal') {
         msgs.push({ role: 'assistant', content: [{ type: 'text', text: 'Desculpe, não consigo ajudar com esse pedido. Vamos continuar com a configuração do perfil?' }] });
         break;
@@ -214,6 +214,40 @@ function registrarErro(e, { origem = null, modelo = null } = {}) {
 }
 
 /**
+ * Histórico enviado ao modelo, sem reler tudo (pedido do Roberto, 2026-12-04, para economizar tokens).
+ * Os últimos MANTER_TURNOS pedidos do usuário vão completos (com consultas e resultados). Os anteriores
+ * vão só com os textos trocados (sem as consultas às ferramentas, que são a maior parte dos tokens),
+ * cortados em tamanho, e no máximo os MAX_TURNOS_ANTIGOS mais recentes. O banco guarda a conversa inteira.
+ */
+const MANTER_TURNOS = 2;
+const MAX_TURNOS_ANTIGOS = 8;
+function historicoEnxuto(msgs) {
+  const turnos = [];
+  msgs.forEach((m, i) => { if (m.role === 'user' && (m.content || []).some((b) => b.type === 'text')) turnos.push(i); });
+  if (turnos.length <= MANTER_TURNOS) return msgs;
+  const corte = turnos[turnos.length - MANTER_TURNOS];
+  const inicio = turnos[Math.max(0, turnos.length - MANTER_TURNOS - MAX_TURNOS_ANTIGOS)];
+  const antigos = [];
+  for (const m of msgs.slice(inicio, corte)) {
+    const textos = (Array.isArray(m.content) ? m.content : [{ type: 'text', text: String(m.content || '') }])
+      .filter((b) => b.type === 'text' && b.text && b.text.trim())
+      .map((b) => ({ type: 'text', text: b.text.length > 2500 ? `${b.text.slice(0, 2500)}…` : b.text }));
+    if (!textos.length) continue;
+    const ultimo = antigos[antigos.length - 1];
+    if (ultimo && ultimo.role === m.role) ultimo.content.push(...textos);
+    else antigos.push({ role: m.role, content: textos });
+  }
+  const omitidos = turnos.length - MANTER_TURNOS - Math.min(MAX_TURNOS_ANTIGOS, turnos.length - MANTER_TURNOS);
+  const aviso = { type: 'text', text: `${OCULTA}histórico⟧ Mensagens antigas resumidas: só os textos${omitidos ? `; ${omitidos} pedido(s) mais antigo(s) omitido(s)` : ''}. As consultas antigas às ferramentas não estão aqui: consulte de novo (ex.: ver_perfil) se precisar.` };
+  if (antigos.length && antigos[0].role === 'user') antigos[0].content.unshift(aviso);
+  else antigos.unshift({ role: 'user', content: [aviso] });
+  // A parte antiga termina com o assistente (ou junta-se ao turno do usuário seguinte).
+  const recentes = msgs.slice(corte);
+  if (antigos[antigos.length - 1].role === 'user') antigos.push({ role: 'assistant', content: [{ type: 'text', text: '(continuando)' }] });
+  return [...antigos, ...recentes];
+}
+
+/**
  * Tira do histórico o que a API pode recusar ao reler uma conversa antiga: blocos de raciocínio
  * (thinking) de respostas já concluídas e campos extras que a API devolve nos blocos (ex.: caller).
  * O raciocínio do turno em andamento (depois da última mensagem de texto do usuário) é mantido.
@@ -290,4 +324,4 @@ function formatar(texto) {
 // Testes: troca o cliente da API por um falso.
 const _definirCliente = (c) => { cliente = c; };
 
-module.exports = { criarMensagem, registrarErro, historicoLimpo, mensagemDeErro, ESFORCO, _definirCliente, configurado, criarConversa, conversar, paraTela, formatar, abertura, pedidoRevisao, pendente, emAndamento, SISTEMA, MODELO, OCULTA };
+module.exports = { criarMensagem, registrarErro, historicoLimpo, mensagemDeErro, ESFORCO, _definirCliente, configurado, criarConversa, conversar, paraTela, formatar, abertura, pedidoRevisao, pendente, emAndamento, SISTEMA, MODELO, OCULTA, historicoEnxuto };

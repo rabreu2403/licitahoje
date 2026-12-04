@@ -16,7 +16,7 @@ const db = require('./db');
 const T = require('./time-licitacao');
 
 const INTERVALO_MIN = (() => { const n = parseInt(process.env.MACHADO_INTERVALO_MIN, 10); return Number.isNaN(n) ? 20 : n; })();
-const MODELO = process.env.MACHADO_MODELO || process.env.PARECER_MODELO || 'claude-opus-5-5';
+const MODELO = require('./ia-modelos').modelo('machado');
 const ESFORCO = ['low', 'medium', 'high'].includes(process.env.MACHADO_ESFORCO) ? process.env.MACHADO_ESFORCO : 'medium';
 const MAX_PDFS = 6;
 const MAX_BYTES = 18 * 1024 * 1024;
@@ -222,7 +222,7 @@ async function rodada() {
   try {
     const { rows } = await db.query(
       `SELECT DISTINCT p.company_id AS id FROM pareceres_ia p
-        WHERE p.status = 'pronto' AND NOT EXISTS (SELECT 1 FROM agentes_time a WHERE a.company_id = p.company_id AND a.codigo = 'machado' AND NOT a.ativo)`);
+        WHERE p.status = 'pronto' AND EXISTS (SELECT 1 FROM agentes_time a WHERE a.company_id = p.company_id AND a.codigo = 'machado' AND a.ativo)`);
     for (const { id } of rows) {
       try {
         const r = await rodarEmpresa(id, { maximo: 3 });

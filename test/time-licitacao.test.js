@@ -20,36 +20,40 @@ test('menu: "Time de Licitação" no lugar de "Assistente"; sugestões pendentes
   assert.match(noAssistente, /href="\/empresa\/perfil" class="on">Perfil/);
 });
 
-test('agentes padrão: cinco, na ordem do fluxo, com ícone e parceiro sugerido', () => {
-  assert.deepStrictEqual(T.AGENTES.map((a) => a.codigo), ['alana', 'machado', 'precificador', 'juridico', 'vinicius']);
+test('agentes padrão: seis, na ordem do fluxo, com ícone e parceiro sugerido', () => {
+  assert.deepStrictEqual(T.AGENTES.map((a) => a.codigo), ['gerente', 'alana', 'machado', 'precificador', 'juridico', 'vinicius']);
   for (const a of T.AGENTES) assert.ok(T.ICONES[a.icone].startsWith('<svg'), a.codigo);
+  const AG = Object.fromEntries(T.AGENTES.map((a) => [a.codigo, a]));
+  assert.strictEqual(T.montar(AG.gerente, null, []).parceiroGestorBid, true);
   const usuarios = [{ id: 7, name: 'Alana Oliveira', email: 'Alana.Oliveira@kron.digital' }];
-  const alana = T.montar(T.AGENTES[0], null, usuarios);
+  const alana = T.montar(AG.alana, null, usuarios);
   assert.strictEqual(alana.parceiro.id, 7);
-  assert.strictEqual(alana.ativo, true);
-  const machado = T.montar(T.AGENTES[1], null, usuarios);
+  assert.strictEqual(alana.ativo, false); // começa pausado
+  const machado = T.montar(AG.machado, null, usuarios);
   assert.strictEqual(machado.parceiro, null);
   assert.strictEqual(machado.parceiroSugerido, 'carlos.machado@blendit.com');
-  assert.strictEqual(T.montar(T.AGENTES[2], null, usuarios).parceiroGestorBid, true);
-  const juridico = T.montar(T.AGENTES[3], null, usuarios);
+  assert.strictEqual(T.montar(AG.precificador, null, usuarios).parceiroGestorBid, true);
+  const juridico = T.montar(AG.juridico, null, usuarios);
   assert.strictEqual(juridico.parceiro, null); assert.strictEqual(juridico.parceiroSugerido, null);
   // Escolha explícita "sem pessoa parceira" vence a sugestão.
-  assert.strictEqual(T.montar(T.AGENTES[0], { parceiro_definido: true, parceiro_id: null, ativo: true }, usuarios).parceiro, null);
+  assert.strictEqual(T.montar(AG.alana, { parceiro_definido: true, parceiro_id: null, ativo: true }, usuarios).parceiro, null);
   assert.match(T.instrucao(alana), /Agente Alana, Analista de Licitação/);
 });
 
 test('telas: página do Time e job description renderizam', async () => {
   const usuarios = [{ id: 1, name: 'Roberto', email: 'r@x.com' }];
-  const agentes = T.AGENTES.map((a, i) => T.montar(a, i === 4 ? { ativo: false } : null, usuarios));
-  const html = await ejs.renderFile(path.join(VIEWS, 'time.ejs'), { ...base, path: '/time', agentes, usuarios, podeEditar: true, iaLigada: true, numeros: { alana: { hoje: 2, aguardando: 1, sem_tr: 0 }, vinicius: { vencendo: 1, vencidos: 0, faltando: 2 }, machado: { aguardando: 1, aprovadas: 0, risco_alto: 0 }, precificador: { aguardando: 0, aprovadas: 0 }, juridico: { aguardando: 1, aprovadas: 0, perdidos: 2 } } });
-  assert.strictEqual((html.match(/<section class="ag/g) || []).length, 5);
+  const agentes = T.AGENTES.map((a) => T.montar(a, a.codigo === 'vinicius' ? { ativo: false } : (a.codigo === 'alana' ? { ativo: true } : null), usuarios));
+  const html = await ejs.renderFile(path.join(VIEWS, 'time.ejs'), { ...base, path: '/time', agentes, usuarios, podeEditar: true, iaLigada: true, numeros: { alana: { hoje: 2, aguardando: 1, sem_tr: 0 }, vinicius: { vencendo: 1, vencidos: 0, faltando: 2 }, machado: { aguardando: 1, aprovadas: 0, risco_alto: 0 }, precificador: { aguardando: 0, aprovadas: 0 }, juridico: { aguardando: 1, aprovadas: 0, perdidos: 2 }, gerente: { andamento: 3, urgentes: 1, sem_gerente: 0 } } });
+  assert.strictEqual((html.match(/<section class="ag/g) || []).length, 6);
+  assert.match(html, /class="ag" id="alana"/);
+  assert.match(html, /href="\/time\/gerente\/painel"/);
   assert.match(html, /class="ag pausado" id="vinicius"/);
   assert.match(html, /action="\/time\/juridico\/parceiro"/);
   assert.match(html, /href="\/time\/juridico\/minutas"/);
   assert.match(html, /<b>2<\/b>perdidos sem recurso/);
-  const leitura = await ejs.renderFile(path.join(VIEWS, 'time.ejs'), { ...base, path: '/time', agentes, usuarios, podeEditar: false, iaLigada: false, numeros: { alana: { hoje: 0, aguardando: 0, sem_tr: 0 }, vinicius: { vencendo: 0, vencidos: 0, faltando: 0 }, machado: { aguardando: 0, aprovadas: 0, risco_alto: 0 }, precificador: { aguardando: 0, aprovadas: 0 }, juridico: { aguardando: 0, aprovadas: 0, perdidos: 0 } } });
+  const leitura = await ejs.renderFile(path.join(VIEWS, 'time.ejs'), { ...base, path: '/time', agentes, usuarios, podeEditar: false, iaLigada: false, numeros: { alana: { hoje: 0, aguardando: 0, sem_tr: 0 }, vinicius: { vencendo: 0, vencidos: 0, faltando: 0 }, machado: { aguardando: 0, aprovadas: 0, risco_alto: 0 }, precificador: { aguardando: 0, aprovadas: 0 }, juridico: { aguardando: 0, aprovadas: 0, perdidos: 0 }, gerente: { andamento: 0, urgentes: 0, sem_gerente: 0 } } });
   assert.doesNotMatch(leitura, /action="\/time\//);
-  const job = await ejs.renderFile(path.join(VIEWS, 'time-agente.ejs'), { ...base, path: '/time/machado', agente: agentes[1], usuarios, historico: [{ criado_em: new Date(), quem: 'Roberto', acao: 'job', versao: 2, copia: { nome: 'Agente Machado', cargo: 'x', missao: 'm', regras: 'r' } }], GATILHOS: T.GATILHOS, ACOES: T.ACOES, podeEditar: true });
+  const job = await ejs.renderFile(path.join(VIEWS, 'time-agente.ejs'), { ...base, path: '/time/machado', agente: agentes.find((a) => a.codigo === 'machado'), usuarios, historico: [{ criado_em: new Date(), quem: 'Roberto', acao: 'job', versao: 2, copia: { nome: 'Agente Machado', cargo: 'x', missao: 'm', regras: 'r' } }], GATILHOS: T.GATILHOS, ACOES: T.ACOES, podeEditar: true });
   assert.match(job, /Job description · Agente Machado/);
   assert.match(job, /Job description alterado \(versão 2\)/);
 });
@@ -63,6 +67,8 @@ test('banco: pausar, trocar parceiro, salvar job, voltar ao padrão e histórico
   const { rows: [outro] } = await db.query("INSERT INTO companies (name) VALUES ('Outra') RETURNING id");
   const { rows: [estranho] } = await db.query("INSERT INTO users (company_id, name, email, password_hash) VALUES ($1, 'Fora', $2, 'x') RETURNING id", [outro.id, `f${s}@x.com`]);
 
+  assert.strictEqual(await T.definirAtivo(c.id, 'vinicius', false, u), false); // já começa pausado
+  assert.strictEqual(await T.definirAtivo(c.id, 'vinicius', true, u), true);
   assert.strictEqual(await T.definirAtivo(c.id, 'vinicius', false, u), true);
   assert.strictEqual(await T.definirAtivo(c.id, 'vinicius', false, u), false); // já pausado: não repete no histórico
   await T.definirParceiro(c.id, 'juridico', String(u.id), u);
@@ -84,13 +90,13 @@ test('banco: pausar, trocar parceiro, salvar job, voltar ao padrão e histórico
   await T.voltarAoPadrao(c.id, 'machado', u);
   ({ agentes } = await T.listar(c.id));
   const m = agentes.find((a) => a.codigo === 'machado');
-  assert.strictEqual(m.missao, T.AGENTES[1].missao);
+  assert.strictEqual(m.missao, T.AGENTES.find((a) => a.codigo === 'machado').missao);
   assert.strictEqual(m.personalizado, false);
   assert.strictEqual(m.versao, 3);
   const h = await T.historico(c.id, 'machado');
   assert.deepStrictEqual(h.map((x) => x.acao), ['padrao', 'job']);
   assert.strictEqual(h[1].copia.regras, 'Margem mínima 18%');
-  assert.deepStrictEqual((await T.historico(c.id, 'vinicius')).map((x) => x.acao), ['pausado']);
+  assert.deepStrictEqual((await T.historico(c.id, 'vinicius')).map((x) => x.acao), ['pausado', 'ativado']);
   // ajustes da Alana
   assert.strictEqual(await T.salvarConfig(c.id, 'alana', { nota_minima: '5', limite_dia: '999' }, u), true);
   const { agente: al } = await T.obter(c.id, 'alana');
@@ -184,6 +190,7 @@ test('banco: Vinicius guarda documentos, confere o edital e pede o que falta uma
   const s = Date.now();
   const { rows: [c] } = await db.query("INSERT INTO companies (name) VALUES ('Docs SA') RETURNING id");
   const { rows: [adm] } = await db.query("INSERT INTO users (company_id, name, email, password_hash, role) VALUES ($1, 'Adm', $2, 'x', 'admin') RETURNING id, name, email", [c.id, `vadm${s}@x.com`]);
+  await T.definirAtivo(c.id, 'vinicius', true, adm); // agentes começam pausados
   const { rows: [fin] } = await db.query("INSERT INTO users (company_id, name, email, password_hash) VALUES ($1, 'Fin', $2, 'x') RETURNING id, name, email", [c.id, `vfin${s}@x.com`]);
   const { rows: [e] } = await db.query("INSERT INTO empresa_cnpjs (company_id, cnpj) VALUES ($1, '11222333000181') RETURNING id, cnpj", [c.id]);
   const pdf = { nome: 'fgts.pdf', mime: 'application/pdf', buffer: Buffer.from('%PDF-1.4 teste') };
@@ -238,6 +245,7 @@ test('banco: Machado revisa parecer aprovado da Alana, lê atestados do cofre e 
   const s = Date.now();
   const { rows: [c] } = await db.query("INSERT INTO companies (name) VALUES ('Mac SA') RETURNING id");
   const { rows: [adm] } = await db.query("INSERT INTO users (company_id, name, email, password_hash, role) VALUES ($1, 'Adm', $2, 'x', 'admin') RETURNING id, name", [c.id, `madm${s}@x.com`]);
+  await T.definirAtivo(c.id, 'machado', true, adm); // agentes começam pausados
   const { rows: [e] } = await db.query("INSERT INTO empresa_cnpjs (company_id, cnpj) VALUES ($1, '11222333000181') RETURNING id", [c.id]);
   const lic = async (chave, veredito, revisao) => {
     const { rows: [l] } = await db.query(`INSERT INTO licitacoes (chave, fontes, objeto, orgao_nome, data_publicacao, data_encerramento, valor_estimado)
@@ -295,6 +303,7 @@ test('banco: Precificador só em edital acompanhado com estratégia aprovada; Ge
   const s = Date.now();
   const { rows: [c] } = await db.query("INSERT INTO companies (name) VALUES ('Pre SA') RETURNING id");
   const { rows: [adm] } = await db.query("INSERT INTO users (company_id, name, email, password_hash, role) VALUES ($1, 'Adm', $2, 'x', 'admin') RETURNING id, name, role", [c.id, `padm${s}@x.com`]);
+  await T.definirAtivo(c.id, 'precificador', true, adm); // agentes começam pausados
   const { rows: [ger] } = await db.query("INSERT INTO users (company_id, name, email, password_hash) VALUES ($1, 'Gestor', $2, 'x') RETURNING id, name, role", [c.id, `pger${s}@x.com`]);
   const { rows: [out] } = await db.query("INSERT INTO users (company_id, name, email, password_hash) VALUES ($1, 'Outro', $2, 'x') RETURNING id, name, role", [c.id, `pout${s}@x.com`]);
   const nova = async (chave, acompanha) => {
@@ -336,6 +345,55 @@ test('banco: Precificador só em edital acompanhado com estratégia aprovada; Ge
     assistente.criarMensagem = orig.criar;
     if (orig.chave === undefined) delete process.env.ANTHROPIC_API_KEY; else process.env.ANTHROPIC_API_KEY = orig.chave;
   }
+});
+
+test('Gerente do Bid: próximo passo segue a ordem do time e avisa prazo perto', () => {
+  const G = require('../src/agente-gerente');
+  const agora = new Date('2026-12-04T12:00:00Z');
+  const base = { licitacao_id: 9, data_encerramento: new Date('2026-12-20T12:00:00Z'), gerente: 'Bia', docs_faltando: 0, n_minutas: 0 };
+  assert.match(G.situacao(base, agora).proximo.texto, /Gerar o parecer/);
+  assert.match(G.situacao({ ...base, parecer_status: 'pronto' }, agora).proximo.quem, /Machado/);
+  assert.match(G.situacao({ ...base, parecer_status: 'pronto', mac_status: 'pronto', mac_revisao: 'aguardando' }, agora).proximo.texto, /Aprovar a revisão/);
+  const quase = G.situacao({ ...base, parecer_status: 'pronto', mac_status: 'pronto', mac_revisao: 'aprovado', pre_status: 'pronto', pre_revisao: 'aguardando', data_encerramento: new Date('2026-12-06T12:00:00Z') }, agora);
+  assert.deepStrictEqual([quase.proximo.texto, quase.proximo.quem, quase.urgente], ['Aprovar a proposta comercial', 'Bia', true]);
+  const pronto = G.situacao({ ...base, parecer_status: 'pronto', mac_status: 'pronto', mac_revisao: 'aprovado', pre_status: 'pronto', pre_revisao: 'aprovado', pre_aplicado: true, docs_faltando: 2 }, agora);
+  assert.match(pronto.proximo.texto, /documentos/); assert.ok(pronto.alertas.some((a) => /2 documento/.test(a.texto)));
+  const fim = G.situacao({ ...base, data_encerramento: new Date('2026-12-01T12:00:00Z') }, agora);
+  assert.match(fim.proximo.texto, /resultado/); assert.strictEqual(fim.encerrado, true);
+});
+
+test('banco: Gerente do Bid monta o painel e manda um e-mail por dia ao Gestor do Bid, só ativo', { skip: !BANCO && 'defina TEST_DATABASE_URL para rodar' }, async () => {
+  const db = require('../src/db');
+  await db.migrate();
+  const G = require('../src/agente-gerente');
+  const email = require('../src/email');
+  const s = Date.now();
+  const { rows: [c] } = await db.query("INSERT INTO companies (name) VALUES ('Bid SA') RETURNING id");
+  const { rows: [adm] } = await db.query("INSERT INTO users (company_id, name, email, password_hash, role) VALUES ($1, 'Adm', $2, 'x', 'admin') RETURNING id, name", [c.id, `gadm${s}@x.com`]);
+  const { rows: [ger] } = await db.query("INSERT INTO users (company_id, name, email, password_hash) VALUES ($1, 'Bia', $2, 'x') RETURNING id, name, email", [c.id, `gbia${s}@x.com`]);
+  const { rows: [l] } = await db.query(`INSERT INTO licitacoes (chave, fontes, objeto, orgao_nome, data_publicacao, data_encerramento)
+    VALUES ($1, '{pncp}', 'Limpeza predial', 'UFMG', now(), now() + interval '2 days') RETURNING id`, [`ger-${s}`]);
+  await db.query('INSERT INTO favoritos (company_id, licitacao_id, gerente_id) VALUES ($1, $2, $3)', [c.id, l.id, ger.id]);
+  const lista = await G.painel(c.id);
+  assert.strictEqual(lista.length, 1);
+  assert.strictEqual(lista[0].urgente, true);
+  assert.match(lista[0].proximo.texto, /Gerar o parecer/);
+  assert.deepStrictEqual(await G.numeros(c.id), { andamento: 1, urgentes: 1, sem_gerente: 0 });
+  assert.strictEqual((await G.painel(c.id, { gerenteId: adm.id })).length, 0);
+  const enviados = [];
+  const orig = email.enviar;
+  email.enviar = async (m) => { enviados.push(m); return true; };
+  try {
+    const manha = new Date(); manha.setUTCHours(13, 0, 0, 0); // 10h em Brasília
+    assert.strictEqual((await G.rotinaEmpresa(c.id, { agora: manha })).motivo, 'pausado');
+    await T.definirAtivo(c.id, 'gerente', true, adm);
+    assert.strictEqual((await G.rotinaEmpresa(c.id, { agora: manha })).emails, 1);
+    assert.strictEqual(enviados[0].para, ger.email);
+    assert.match(enviados[0].html, /Gerar o parecer/);
+    assert.strictEqual((await G.rotinaEmpresa(c.id, { agora: manha })).motivo, 'já enviou hoje');
+    const html = await ejs.renderFile(path.join(VIEWS, 'time-gerente.ejs'), { ...base, path: '/time/gerente/painel', agente: (await T.obter(c.id, 'gerente')).agente, lista, filtro: 'todos', meus: 0 });
+    assert.match(html, /Gerar o parecer do edital/); assert.match(html, /ger-item urgente/);
+  } finally { email.enviar = orig; }
 });
 
 test('banco: Jurídico prepara contrarrazões quando vence, recurso com a ata enviada, e só parceiro/admin aprova', { skip: !BANCO && 'defina TEST_DATABASE_URL para rodar' }, async () => {

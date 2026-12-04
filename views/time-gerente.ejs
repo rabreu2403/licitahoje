@@ -1,0 +1,22 @@
+<%- include('partials/header', { titulo: 'Painel do Gerente do Bid' }) %>
+<p class="muted"><a href="/time">Time de Licitação</a> › Agente Gerente do Bid</p>
+<h1>Painel do bid</h1>
+<p class="muted" style="max-width:900px">O próximo passo de cada edital acompanhado, com o que cada agente já entregou. Quem coordena é o Gestor do Bid de cada edital<% if (agente.ativo) { %>, que recebe este resumo por e-mail todo dia de manhã<% } %>. Este agente não usa IA.</p>
+<% if (!agente.ativo) { %><div class="flash aviso">O Agente Gerente do Bid está pausado: o painel funciona, mas o e-mail diário não sai. <a href="/time#gerente">Ative no Time de Licitação</a>.</div><% } %>
+<nav class="abas" style="margin-bottom:1rem"><a href="?f=meus" class="<%= filtro === 'meus' ? 'on' : '' %>">Sou o Gestor do Bid<% if (meus) { %><span class="badge"><%= meus %></span><% } %></a><a href="?f=todos" class="<%= filtro === 'todos' ? 'on' : '' %>">Todos os editais</a></nav>
+<% if (!lista.length) { %><div class="card vazio"><%= filtro === 'meus' ? 'Você não é Gestor do Bid de nenhum edital em andamento.' : 'Nenhum edital acompanhado em andamento.' %></div><% } %>
+<% for (const r of lista) { %>
+<section class="card ger-item<%= r.urgente || r.encerrado ? ' urgente' : '' %>">
+  <div class="linha">
+    <div style="flex:1;min-width:260px">
+      <div><% if (r.dias !== null) { %><span class="tag <%= r.encerrado || r.urgente ? 'danger' : 'ok' %>"><%= r.encerrado ? 'prazo encerrado' : r.dias <= 0 ? 'encerra hoje' : r.dias + ' dia(s)' %></span><% } %><% if (r.etapa) { %> <span class="tag">etapa <%= r.etapa.numero %> · <%= r.etapa.nome %></span><% } %>
+        <small class="muted"><%= r.orgao_nome %><% if (r.valor_estimado) { %> · <%= moeda(r.valor_estimado) %><% } %> · Gestor do Bid: <%= r.gerente || '—' %></small></div>
+      <p style="margin:.4rem 0"><a href="/processos/<%= r.licitacao_id %>"><strong><%= r.apelido || resumo(r.objeto, 200) %></strong></a></p>
+      <div class="ger-etapas"><% for (const e of r.etapas) { %><span class="<%= e.ok ? 'ok' : '' %>"><b><%= e.ag %></b> <%= e.texto %></span><% } %></div>
+      <% for (const a of r.alertas) { %><div class="ger-alerta <%= a.nivel %>"><%= a.texto %></div><% } %>
+    </div>
+    <div class="ger-proximo"><small class="muted">Próximo passo · <%= r.proximo.quem %></small><a class="btn" href="<%= r.proximo.href %>"><%= r.proximo.texto %></a></div>
+  </div>
+</section>
+<% } %>
+<%- include('partials/footer') %>

@@ -11,7 +11,7 @@
  */
 
 const MAX = 40;
-const MODELO = process.env.APELIDO_MODELO || 'claude-haiku-5-5';
+const MODELO = require('./ia-modelos').modelo('apelido');
 const TEMPO_IA_MS = 12_000;
 
 /** Uma linha, espaços normalizados, até MAX caracteres. */

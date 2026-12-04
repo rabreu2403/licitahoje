@@ -14,14 +14,14 @@
  * guardado em pareceres_ia. Os campos vazios da etapa 1 (resumo, pontos de atenção, riscos) são
  * preenchidos com o parecer; o que o usuário já escreveu nunca é sobrescrito.
  *
- * Configuração: ANTHROPIC_API_KEY (a mesma do assistente). Opcional: PARECER_MODELO (padrão
- * claude-opus-5-5) e PARECER_ESFORCO (low | medium | high; padrão medium).
+ * Configuração: ANTHROPIC_API_KEY (a mesma do assistente). Opcional: PARECER_MODELO (padrão em
+ * src/ia-modelos.js) e PARECER_ESFORCO (low | medium | high; padrão medium).
  */
 const db = require('./db');
 const P = require('./processo');
 const EA = require('./edital-arquivos');
 
-const MODELO = process.env.PARECER_MODELO || process.env.ASSISTENTE_MODELO || 'claude-opus-5-5';
+const MODELO = require('./ia-modelos').modelo('parecer');
 const ESFORCO = ['low', 'medium', 'high', 'xhigh', 'max'].includes(process.env.PARECER_ESFORCO) ? process.env.PARECER_ESFORCO : 'medium';
 const MAX_ARQUIVOS = 8; // PDFs enviados à IA
 const MAX_BYTES_TOTAL = 20 * 1024 * 1024; // o pedido à API aceita até 32 MB (base64 aumenta ~33%)
