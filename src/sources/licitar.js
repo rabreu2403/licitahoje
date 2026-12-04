@@ -167,7 +167,13 @@ async function* fetchAll({ fonte, testar = false, log = console.log }) {
         if (vistos.has(it.id)) continue;
         vistos.add(it.id);
         const n = normalizar(it, fonte);
-        if (n) itens.push(n);
+        if (!n) continue;
+        // Detalhe do processo: segmentos de fornecimento e regra. A lista só traz o objeto resumido
+        // (ex.: "Plataforma de Comercialização Varejista de Baixa Tensão"), sem nada que diga que é de TI;
+        // os segmentos ("INF- SOFTWARE", "INF- DESENVOLVIMENTO SISTEMA DE INFORMÁTICA") vão para a
+        // informação complementar, que a nota de aderência e a busca leem.
+        if (!testar) n.informacao_complementar = await complemento(cfg, it.id);
+        itens.push(n);
       }
       if (itens.length) { recebidos += itens.length; yield itens; }
       if (lista.length < POR_PAGINA || (p + 1) * POR_PAGINA >= total) break;
@@ -179,6 +185,38 @@ async function* fetchAll({ fonte, testar = false, log = console.log }) {
   log(orgaos.length
     ? `  [${fonte.slug}] plataforma respondeu: ${lidos} processos lidos, ${recebidos} de ${cfg.orgaos.join(', ')}${recebidos ? '' : ' (nenhum aberto agora nas páginas lidas)'}`
     : `  [${fonte.slug}] portal: ${recebidos} processos`);
+}
+
+// Detalhe por processo, guardado na memória (muda pouco): uma chamada por processo novo, não por coleta.
+const DETALHES = new Map();
+const DETALHE_MAX = 5000;
+const DETALHE_VALIDADE_MS = 24 * 3600_000;
+
+/** Texto da informação complementar a partir do detalhe do processo (getAuctionNoticeById). */
+function textoComplemento(d) {
+  if (!d || typeof d !== 'object' || Array.isArray(d)) return null;
+  const segs = [...new Set((Array.isArray(d.segments) ? d.segments : []).map((x) => x && String(x.categoryName || '').replace(/^\s*[A-Z]{2,4}\s*-\s*/, '').trim()).filter(Boolean))];
+  const partes = [];
+  if (segs.length) partes.push(`Segmentos de fornecimento: ${segs.join('; ')}.`);
+  if (d.rule && d.rule.description) partes.push(`${String(d.rule.description).trim()}.`);
+  if (d.legalSupport && d.legalSupport.description) partes.push(`Amparo legal: ${String(d.legalSupport.description).trim()}.`);
+  return partes.length ? partes.join(' ').slice(0, 2000) : null;
+}
+
+async function complemento(cfg, id, { postJson = postarJson } = {}) {
+  const chave = `${semBarra(cfg.api)}#${id}`;
+  const c = DETALHES.get(chave);
+  if (c && Date.now() - c.em < DETALHE_VALIDADE_MS) return c.texto;
+  let texto = null;
+  try {
+    const j = await postJson(`${semBarra(cfg.api)}/auction-notice/getAuctionNoticeById`, { auctionId: Number(id) }, cabecalhos(cfg));
+    texto = textoComplemento(j && j.data);
+  } catch {
+    return c ? c.texto : null; // detalhe fora do ar: grava o processo sem ele (a próxima coleta tenta de novo)
+  }
+  if (DETALHES.size >= DETALHE_MAX) DETALHES.delete(DETALHES.keys().next().value);
+  DETALHES.set(chave, { texto, em: Date.now() });
+  return texto;
 }
 
 /**
@@ -234,4 +272,4 @@ function alvoSondagem(fonte) {
   }];
 }
 
-module.exports = { tipo: 'licitar', nome: 'Portal de compras próprio (Licitar Digital)', fetchAll, normalizar, documentos, alvoSondagem, validar, situacao };
+module.exports = { textoComplemento, complemento, tipo: 'licitar', nome: 'Portal de compras próprio (Licitar Digital)', fetchAll, normalizar, documentos, alvoSondagem, validar, situacao };

@@ -53,6 +53,9 @@ test('fetchAll: abertos e recentes, sem repetir, descartando outra plataforma, c
   t.after(() => { global.fetch = orig; });
   global.fetch = async (url, opts) => {
     const corpo = JSON.parse(opts.body);
+    if (/getAuctionNoticeById/.test(url)) {
+      return new Response(JSON.stringify({ status: 'success', data: { segments: [{ categoryName: 'INF- SOFTWARE' }], rule: { description: 'Pregão Eletrônico - Serviços' } } }), { status: 201 });
+    }
     pedidos.push({ url, corpo, origin: opts.headers.Origin });
     const abertos = corpo.filter.biddingStageId === 8;
     const data = abertos
@@ -64,6 +67,7 @@ test('fetchAll: abertos e recentes, sem repetir, descartando outra plataforma, c
   for await (const l of licitar.fetchAll({ fonte: FONTE, log: () => {} })) lotes.push(l);
   const chaves = lotes.flat().map((x) => x.chave);
   assert.deepStrictEqual(chaves, ['cemig:22131', 'cemig:22000']);
+  assert.strictEqual(lotes.flat()[0].informacao_complementar, 'Segmentos de fornecimento: SOFTWARE. Pregão Eletrônico - Serviços.');
   assert.strictEqual(pedidos.length, 2);
   assert.strictEqual(pedidos[0].url, 'https://203.0.113.5/auction-notice/doSearchAuctionNotice');
   assert.deepStrictEqual(pedidos[0].corpo, { filter: { isMarketplace: 0, biddingStageId: 8 }, offset: 0 });
@@ -121,6 +125,7 @@ test('plataforma geral: busca pelo nome de cada órgão e guarda só as estatais
   const orig = global.fetch;
   t.after(() => { global.fetch = orig; });
   global.fetch = async (url, opts) => {
+    if (/getAuctionNoticeById/.test(url)) return new Response('{"status":"success","data":{}}', { status: 201 });
     pedidos.push(JSON.parse(opts.body));
     const data = [
       { ...ITEM, id: 5, platform: 'licitardigital', organizationName: 'COMPANHIA DE GÁS DE MINAS GERAIS - GASMIG', organizationUnitName: 'Gasmig' },
@@ -137,4 +142,18 @@ test('plataforma geral: busca pelo nome de cada órgão e guarda só as estatais
   assert.deepStrictEqual(pedidos.map((b) => b.filter.search), ['gasmig', 'codemge']);
   assert.ok(pedidos.every((b) => b.filter.state === undefined), 'a busca por nome não leva o filtro fixo');
   assert.strictEqual(lotes.flat()[0].link, 'https://app2.licitardigital.com.br/pesquisa/5');
+});
+
+test('complemento: segmentos de fornecimento entram no texto (edital da Cemig sem palavra de TI no objeto)', async () => {
+  const d = { segments: [{ categoryName: 'INF- SOFTWARE' }, { categoryName: 'INF- DESENVOLVIMENTO SISTEMA DE INFORMÁTICA' }], rule: { description: 'Pregão Eletrônico - Serviços' }, legalSupport: { description: 'Lei 13.303/2016' } };
+  assert.strictEqual(licitar.textoComplemento(d), 'Segmentos de fornecimento: SOFTWARE; DESENVOLVIMENTO SISTEMA DE INFORMÁTICA. Pregão Eletrônico - Serviços. Amparo legal: Lei 13.303/2016.');
+  assert.strictEqual(licitar.textoComplemento([]), null);
+  let chamadas = 0;
+  const postJson = async () => { chamadas++; return { data: d }; };
+  const cfg = { api: 'https://203.0.113.9', site: 'https://x.com.br' };
+  await licitar.complemento(cfg, 22132, { postJson });
+  const t = await licitar.complemento(cfg, 22132, { postJson });
+  assert.match(t, /DESENVOLVIMENTO SISTEMA/);
+  assert.strictEqual(chamadas, 1, 'guarda o detalhe na memória');
+  assert.strictEqual(await licitar.complemento(cfg, 1, { postJson: async () => { throw new Error('503'); } }), null);
 });
