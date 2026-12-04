@@ -169,6 +169,21 @@ function aprender(host, motivo) {
   console.log(`[proxy-br] ${h} só respondeu pela saída no Brasil (${motivo}); próximos pedidos já saem por ela`);
 }
 
+/**
+ * O site só saía pelo Brasil porque foi "aprendido" (não porque a fonte ou o secret pedem)? Usado para voltar atrás
+ * quando o Brasil também passa a ser recusado: ex.: a API da Licitar Digital (Cloudflare) deu 403 uma vez direto,
+ * respondeu pela VPN e ficou marcada; depois o Cloudflare passou a barrar a VPN e a coleta parou (04/12/2026).
+ */
+function soAprendido(host) {
+  const h = String(host).toLowerCase();
+  return aprendidos.has(h) && !(contexto.getStore() || {}).sempre && !casaHost(h, hostsFixos());
+}
+
+function esquecer(host, motivo) {
+  const h = String(host).toLowerCase();
+  if (aprendidos.delete(h)) console.log(`[proxy-br] ${h} recusou também pela saída no Brasil (${motivo}); volta a sair direto`);
+}
+
 // ------------------------------------------------------------------------------------------------
 // Túnel até o site (CONNECT do proxy HTTP ou SOCKS5)
 // ------------------------------------------------------------------------------------------------
@@ -410,7 +425,7 @@ function parar() { if (filho) filho.kill(); }
 process.once('exit', parar);
 
 module.exports = {
-  iniciar, testar, situacao, comFonte, deveUsar, vale, aprender, conectar, disponivel, configurada,
+  iniciar, testar, situacao, comFonte, deveUsar, vale, aprender, soAprendido, esquecer, conectar, disponivel, configurada,
   // para os testes
   _lerUrl: lerUrl,
   _normalizarConf: normalizarConf,
