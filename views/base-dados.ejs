@@ -58,10 +58,39 @@
       <strong>Excluir avisos de Diário Oficial já ligados a um edital cujo prazo passou</strong></label><br>
       <small>Hoje apagaria <strong><%= n(r.apagaria.avisos_casados) %></strong>. O edital da fonte continua na base;
         os avisos de editais acompanhados ficam.</small></p>
-    <div class="linha-form">
-      <label>Esperar depois do prazo (dias)<br><input type="number" name="carencia_dias" min="0" max="3650" value="<%= c.carencia_dias %>"></label>
-      <label>Idade dos avisos sem par (dias)<br><input type="number" name="avisos_dias" min="15" max="3650" value="<%= c.avisos_dias %>"></label>
-      <label>Limite do plano (GB)<br><input type="number" name="limite_gb" min="0.1" step="0.1" value="<%= c.limite_gb %>"></label>
+    <h3 class="serif opcoes-titulo">Prazos e limite</h3>
+    <div class="opcoes-limpeza">
+      <div class="opcao-campo">
+        <div class="opcao-topo">
+          <label for="carencia_dias">Folga após o prazo</label>
+          <details class="ajuda-campo"><summary aria-label="O que é a folga após o prazo?">?</summary>
+            <div>Quantos dias esperar <strong>depois</strong> do encerramento (ou da abertura) do edital antes de ele poder ser apagado.
+              Serve para não perder recursos, resultados e adiamentos de última hora. Vale para a 1ª e a 3ª opção acima.
+              Ex.: com 5, um edital que encerrou dia 10 só pode sair a partir do dia 15.</div></details>
+        </div>
+        <div class="opcao-entrada"><input id="carencia_dias" type="number" name="carencia_dias" min="0" max="3650" value="<%= c.carencia_dias %>"><span>dias</span></div>
+        <small class="muted">Editais e avisos ligados</small>
+      </div>
+      <div class="opcao-campo">
+        <div class="opcao-topo">
+          <label for="avisos_dias">Idade do aviso sem edital</label>
+          <details class="ajuda-campo"><summary aria-label="O que é a idade do aviso sem edital?">?</summary>
+            <div>Avisos de Diário Oficial que <strong>nunca</strong> foram ligados a um edital da fonte só são apagados depois de publicados há esse número de dias.
+              Vale só para a 2ª opção acima. Enquanto ficam, ajudam a achar plataformas ainda não mapeadas em Fontes. Mínimo de 15 dias.</div></details>
+        </div>
+        <div class="opcao-entrada"><input id="avisos_dias" type="number" name="avisos_dias" min="15" max="3650" value="<%= c.avisos_dias %>"><span>dias</span></div>
+        <small class="muted">Contados da publicação no diário</small>
+      </div>
+      <div class="opcao-campo">
+        <div class="opcao-topo">
+          <label for="limite_gb">Limite do plano</label>
+          <details class="ajuda-campo"><summary aria-label="O que é o limite do plano?">?</summary>
+            <div>Espaço máximo do banco no seu plano do Replit (hoje até 100 GB). Só serve para calcular a barra de uso em Armazenamento;
+              <strong>não apaga nada</strong> sozinho. Ajuste se mudar de plano.</div></details>
+        </div>
+        <div class="opcao-entrada"><input id="limite_gb" type="number" name="limite_gb" min="0.1" step="0.1" value="<%= c.limite_gb %>"><span>GB</span></div>
+        <small class="muted">Só para a barra de uso</small>
+      </div>
     </div>
     <p><button class="btn">Salvar opções</button></p>
   </form>
