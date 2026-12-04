@@ -236,7 +236,19 @@ async function buscar(url, opts = {}) {
   try { u = new URL(url); } catch { return fetchBase(url, opts); }
   const br = require('./proxy-br');
   if (!/^https?:$/.test(u.protocol)) return buscarDireto(url, opts, u);
-  if (br.deveUsar(u.hostname)) return pelaSaidaBr(url, opts, u);
+  if (br.deveUsar(u.hostname)) {
+    // Site marcado por ter respondido pelo Brasil uma vez: se agora o Brasil é que recusa, tenta direto e desmarca.
+    if (!br.soAprendido(u.hostname) || !podeRepetir(opts)) return pelaSaidaBr(url, opts, u);
+    let r0 = null;
+    try { r0 = await pelaSaidaBr(url, opts, u); } catch { /* tenta direto */ }
+    if (r0 && !bloqueado(r0.status)) return r0;
+    const direto = await buscarDireto(url, opts, u).catch((e) => { if (r0) return null; throw e; });
+    if (!direto) return r0;
+    if (!bloqueado(direto.status)) { descartar(r0); br.esquecer(u.hostname, r0 ? `HTTP ${r0.status}` : 'sem resposta'); return direto; }
+    if (!r0) return direto;
+    descartar(direto);
+    return r0;
+  }
   let r;
   try {
     r = await buscarDireto(url, opts, u);

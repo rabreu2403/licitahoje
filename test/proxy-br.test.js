@@ -116,6 +116,20 @@ test('403 direto: tenta pelo Brasil (proxy HTTP), funciona e passa a usar a saí
   } finally { await Promise.all([fechar(fora), fechar(noBrasil), fechar(px)]); }
 });
 
+test('site aprendido que passa a dar 403 pelo Brasil: tenta direto e desmarca (Licitar Digital, 04/12/2026)', async () => {
+  const direto = site(200, 'direto ok'); const noBrasil = site(403, 'Just a moment...');
+  const pd = await escutar(direto); const pb = await escutar(noBrasil);
+  const px = proxyHttp(pb); const pp = await escutar(px);
+  br._definir({ tipo: 'http', host: '127.0.0.1', porta: pp, usuario: 'u', senha: 's' });
+  br.aprender('127.0.0.1', 'HTTP 403');
+  try {
+    const r = await rede.buscar(`http://127.0.0.1:${pd}/api`, { method: 'POST', body: '{}' });
+    assert.strictEqual(r.status, 200);
+    assert.strictEqual(await r.text(), 'direto ok');
+    assert.strictEqual(br._aprendidos.size, 0, 'o site volta a sair direto');
+  } finally { await Promise.all([fechar(direto), fechar(noBrasil), fechar(px)]); }
+});
+
 test('se pelo Brasil também der 403, devolve a resposta e não marca o site', async () => {
   const fora = site(403, 'bloqueado'); const tambem = site(403, 'bloqueado aqui também');
   const pf = await escutar(fora); const pt = await escutar(tambem);
