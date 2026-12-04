@@ -712,3 +712,14 @@ span.ag-chave { cursor: default; }
 .resumo-wpp { width: 100%; box-sizing: border-box; font: inherit; line-height: 1.5; padding: .7rem; border-radius: 7px; border: 1px solid #cfd8c8; }
 .acoes-topo { margin: .4rem 0 1rem; }
 .acoes-wpp { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; margin-top: .8rem; }
+
+/* Agente Gerente do Bid: painel */
+.ger-item.urgente { border-left: 4px solid #c0392b; }
+.ger-etapas { display: flex; flex-wrap: wrap; gap: .35rem; margin: .3rem 0; }
+.ger-etapas span { font-size: .78rem; padding: .15rem .55rem; border-radius: 999px; background: #efe9dc; color: #5b5f57; }
+.ger-etapas span.ok { background: #e3f3d0; color: #2f5a14; }
+.ger-alerta { font-size: .85rem; margin-top: .2rem; }
+.ger-alerta.danger { color: #b42318; }
+.ger-alerta.warn { color: #9a6200; }
+.ger-proximo { display: flex; flex-direction: column; gap: .3rem; align-items: flex-end; max-width: 300px; text-align: right; }
+.ger-proximo .btn { white-space: normal; text-align: center; }

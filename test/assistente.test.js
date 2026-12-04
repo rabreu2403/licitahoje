@@ -71,6 +71,33 @@ test('assistente: histórico limpo tira raciocínio de respostas antigas e campo
   assert.strictEqual(msgs[3].content.length, 2); // não altera o original
 });
 
+test('assistente: histórico enxuto manda completos só os 2 últimos pedidos; os antigos vão só com texto', () => {
+  const assistente = require('../src/assistente');
+  const turno = (n) => [
+    { role: 'user', content: [{ type: 'text', text: `pedido ${n}` }] },
+    { role: 'assistant', content: [{ type: 'tool_use', id: `t${n}`, name: 'ver_perfil', input: {} }] },
+    { role: 'user', content: [{ type: 'tool_result', tool_use_id: `t${n}`, content: 'x'.repeat(5000) }] },
+    { role: 'assistant', content: [{ type: 'thinking', thinking: '', signature: 's' }, { type: 'text', text: `resposta ${n}` }] },
+  ];
+  const curta = [...turno(1), ...turno(2)];
+  assert.strictEqual(assistente.historicoEnxuto(curta), curta); // até 2 pedidos: igual
+  const longa = [];
+  for (let n = 1; n <= 12; n++) longa.push(...turno(n));
+  longa.push({ role: 'user', content: [{ type: 'text', text: 'pedido 13' }] });
+  const e = assistente.historicoEnxuto(longa);
+  const txt = JSON.stringify(e);
+  assert.ok(txt.length < JSON.stringify(longa).length / 3);
+  assert.doesNotMatch(txt, /"pedido 1"|"pedido 2"|"pedido 3"/); // mais antigos que 8 pedidos: fora
+  assert.match(txt, /omitido/);
+  assert.match(txt, /resposta 4/);
+  assert.strictEqual((txt.match(/tool_result/g) || []).length, 1); // só o do pedido 12 (13 ainda sem consulta)
+  const velhos = e.slice(0, e.findIndex((m) => m.content.some((b) => b.text === 'pedido 12')));
+  for (let i = 1; i < velhos.length; i++) assert.notStrictEqual(velhos[i].role, velhos[i - 1].role); // papéis alternados
+  assert.strictEqual(e[0].role, 'user');
+  assert.strictEqual(e[e.length - 1].content[0].text, 'pedido 13');
+  assert.strictEqual(longa.length, 49); // não altera o original
+});
+
 test('assistente: pedido recusado (400) tenta de novo com histórico limpo; erro aparece com detalhe', async () => {
   const assistente = require('../src/assistente');
   const Anthropic = require('@anthropic-ai/sdk');
@@ -135,7 +162,7 @@ test('assistente: banco + laço de ferramentas + aceitar/recusar', { skip: !BANC
   assert.ok(r.ok, r.erro);
   assert.strictEqual(r.sugestoes.length, 3);
   assert.strictEqual(pedidos.length, 2);
-  assert.strictEqual(pedidos[0].model, 'claude-opus-5-5');
+  assert.strictEqual(pedidos[0].model, 'claude-sonnet-5-5'); // melhor custo-benefício para o chat (src/ia-modelos.js)
   // Segundo pedido leva os resultados de todas as ferramentas numa única mensagem; a UF inválida volta como erro.
   const resultados = pedidos[1].messages.at(-1).content;
   assert.strictEqual(resultados.length, 5);

@@ -38,6 +38,10 @@ app.use(diag.router);
 app.use(express.urlencoded({ extended: true, limit: '200kb' }));
 app.get('/favicon.ico', (req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'favicon.ico'), { maxAge: '7d' }));
 app.get('/apple-touch-icon.png', (req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'apple-touch-icon.png'), { maxAge: '7d' }));
+// Versão dos arquivos estáticos (muda a cada atualização): evita o navegador usar o CSS antigo do cache.
+const VERSAO_ESTATICOS = require('crypto').createHash('md5')
+  .update(['style.css', 'ajuda.css'].map((f) => { try { return require('fs').readFileSync(path.join(__dirname, '..', 'public', f)); } catch { return ''; } }).join('|'))
+  .digest('hex').slice(0, 10);
 app.use('/static', express.static(path.join(__dirname, '..', 'public'), { maxAge: '1h' }));
 app.use(session({
   store: new PgSession({ pool: db.pool, tableName: 'session' }),
@@ -49,7 +53,7 @@ app.use(session({
 }));
 const licitante = require('./licitante');
 const LICITANTE = { CLASSIFICACOES: licitante.CLASSIFICACOES, ESFERAS: licitante.ESFERAS, ADMINISTRACOES: licitante.ADMINISTRACOES, rotulo: licitante.rotulo, MODALIDADES: require('./sources/modalidades').MODALIDADES };
-app.use((req, res, next) => { Object.assign(res.locals, fmt, { allowSignup: config.allowSignup, LICITANTE }); next(); });
+app.use((req, res, next) => { Object.assign(res.locals, fmt, { versaoEstaticos: VERSAO_ESTATICOS, allowSignup: config.allowSignup, LICITANTE }); next(); });
 app.use(csrf);
 app.use(flashLocals);
 app.use(loadUser);
@@ -108,6 +112,7 @@ app.use((err, req, res, next) => {
   require('./sondagem').iniciar(); // sondagem leve das fontes a cada 5 min (separada da coleta)
   require('./comunicados').iniciar(); // comunicados oficiais do PNCP e do Portal de Compras
   require('./agente-vinicius').iniciar(); // Time de Licitação: Agente Vinicius (documentos vencendo e faltantes)
+  require('./agente-gerente').iniciar(); // Time de Licitação: Agente Gerente do Bid (resumo diário ao Gestor do Bid)
   require('./agente-alana').iniciar(); // Time de Licitação: Agente Alana analisa os editais filtrados no Perfil
   require('./agente-precificador').iniciarAgenda(); // Time de Licitação: Agente Precificador monta preço e proposta
   require('./agente-machado').iniciarAgenda(); // Time de Licitação: Agente Machado revisa os pareceres aprovados
