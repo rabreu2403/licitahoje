@@ -706,6 +706,13 @@ span.ag-chave { cursor: default; }
 .jur-tipo span { display: flex; flex-direction: column; gap: .15rem; }
 .jur-tipo input { margin-top: .25rem; width: auto; }
 
+/* Resumo para WhatsApp (/favoritos/whatsapp) */
+.resumo-wpp-form { display: flex; flex-wrap: wrap; gap: .8rem; align-items: flex-end; }
+.resumo-wpp-form label { display: flex; flex-direction: column; gap: .25rem; }
+.resumo-wpp { width: 100%; box-sizing: border-box; font: inherit; line-height: 1.5; padding: .7rem; border-radius: 7px; border: 1px solid #cfd8c8; }
+.acoes-topo { margin: .4rem 0 1rem; }
+.acoes-wpp { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; margin-top: .8rem; }
+
 /* Agente Gerente do Bid: painel */
 .ger-item.urgente { border-left: 4px solid #c0392b; }
 .ger-etapas { display: flex; flex-wrap: wrap; gap: .35rem; margin: .3rem 0; }

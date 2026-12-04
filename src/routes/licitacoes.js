@@ -372,6 +372,34 @@ router.get('/favoritos', requireLogin, async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+// Resumo para WhatsApp: o usuário escolhe um dos CNPJs (empresas) em que está habilitado e recebe o texto pronto
+// "Como estamos com os editais:" com apelido, data da licitação (faltam x dias) e valor, do menor prazo para o maior.
+router.get('/favoritos/whatsapp', requireLogin, async (req, res, next) => {
+  try {
+    const empresas = await usuarioCnpjs.habilitados(req.user.company_id, req.user.id);
+    const escopo = req.query.escopo === 'todos' ? 'todos' : 'em_analise';
+    let cnpjId = Number(req.query.cnpj_id);
+    if (!req.query.cnpj_id && empresas.length === 1) cnpjId = empresas[0].id; // só uma empresa: já gera direto
+    const escolhida = empresas.find((e) => e.id === cnpjId) || null;
+    let texto = null; let qtd = 0;
+    if (escolhida) {
+      const { rows } = await db.query(
+        `SELECT f.apelido, l.orgao_nome, l.unidade_nome, l.municipio, l.uf, l.objeto, l.valor_estimado,
+                (SELECT o.sigla FROM orgaos o WHERE o.cnpj = l.orgao_cnpj) AS orgao_sigla,
+                (SELECT e.dados->>'data_sessao' FROM processo_etapas e
+                  WHERE e.company_id = f.company_id AND e.licitacao_id = l.id AND e.etapa = 1) AS data_sessao,
+                coalesce(l.data_encerramento, l.data_abertura) AS data_edital
+           FROM favoritos f JOIN licitacoes l ON l.id = f.licitacao_id
+          WHERE f.company_id = $1 AND f.cnpj_id = $2
+            AND ${escopo === 'todos' ? "f.status NOT IN ('ganhou','perdeu','descartada')" : "f.status = 'em_analise'"}`,
+        [req.user.company_id, escolhida.id]);
+      texto = require('../resumo-whatsapp').montar(rows);
+      qtd = rows.length;
+    }
+    res.render('resumo-whatsapp', { empresas, escolhida, escopo, texto, qtd, formatarCnpj: perfil.formatarCnpj });
+  } catch (e) { next(e); }
+});
+
 router.post('/favoritos/:id', requireLogin, async (req, res, next) => {
   try {
     const status = STATUS[req.body.status] ? req.body.status : 'em_analise';
