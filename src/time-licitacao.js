@@ -38,7 +38,7 @@ const AGENTES = [
     gatilhos: ['parecer_alana', 'acompanhamento', 'resultado_pregao'], parceiroEmail: 'carlos.machado@blendit.com',
     le: 'Parecer da Alana, documentos do edital, nossos atestados e certidões (etapas de habilitação do fluxo), atas e propostas dos concorrentes.',
     entrega: 'Revisão de riscos, estratégia de preço sugerida, lista de fragilidades com ajustes e, após o pregão, pontos de defesa ou de recurso para o Jurídico.',
-    etapa: 3,
+    etapa: 3, config: { limite_dia: 10 },
   },
   {
     codigo: 'precificador', icone: 'precificador', nome: 'Agente Precificador', cargo: 'Preço e proposta comercial',

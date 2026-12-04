@@ -41,11 +41,11 @@ test('agentes padrão: cinco, na ordem do fluxo, com ícone e parceiro sugerido'
 test('telas: página do Time e job description renderizam', async () => {
   const usuarios = [{ id: 1, name: 'Roberto', email: 'r@x.com' }];
   const agentes = T.AGENTES.map((a, i) => T.montar(a, i === 4 ? { ativo: false } : null, usuarios));
-  const html = await ejs.renderFile(path.join(VIEWS, 'time.ejs'), { ...base, path: '/time', agentes, usuarios, podeEditar: true, iaLigada: true, numeros: { alana: { hoje: 2, aguardando: 1, sem_tr: 0 }, vinicius: { vencendo: 1, vencidos: 0, faltando: 2 } } });
+  const html = await ejs.renderFile(path.join(VIEWS, 'time.ejs'), { ...base, path: '/time', agentes, usuarios, podeEditar: true, iaLigada: true, numeros: { alana: { hoje: 2, aguardando: 1, sem_tr: 0 }, vinicius: { vencendo: 1, vencidos: 0, faltando: 2 }, machado: { aguardando: 1, aprovadas: 0, risco_alto: 0 } } });
   assert.strictEqual((html.match(/<section class="ag/g) || []).length, 5);
   assert.match(html, /class="ag pausado" id="vinicius"/);
   assert.match(html, /action="\/time\/juridico\/parceiro"/);
-  const leitura = await ejs.renderFile(path.join(VIEWS, 'time.ejs'), { ...base, path: '/time', agentes, usuarios, podeEditar: false, iaLigada: false, numeros: { alana: { hoje: 0, aguardando: 0, sem_tr: 0 }, vinicius: { vencendo: 0, vencidos: 0, faltando: 0 } } });
+  const leitura = await ejs.renderFile(path.join(VIEWS, 'time.ejs'), { ...base, path: '/time', agentes, usuarios, podeEditar: false, iaLigada: false, numeros: { alana: { hoje: 0, aguardando: 0, sem_tr: 0 }, vinicius: { vencendo: 0, vencidos: 0, faltando: 0 }, machado: { aguardando: 0, aprovadas: 0, risco_alto: 0 } } });
   assert.doesNotMatch(leitura, /action="\/time\//);
   const job = await ejs.renderFile(path.join(VIEWS, 'time-agente.ejs'), { ...base, path: '/time/machado', agente: agentes[1], usuarios, historico: [{ criado_em: new Date(), quem: 'Roberto', acao: 'job', versao: 2, copia: { nome: 'Agente Machado', cargo: 'x', missao: 'm', regras: 'r' } }], GATILHOS: T.GATILHOS, ACOES: T.ACOES, podeEditar: true });
   assert.match(job, /Job description · Agente Machado/);
@@ -225,5 +225,63 @@ test('banco: Vinicius guarda documentos, confere o edital e pede o que falta uma
     assert.strictEqual((await V.rotinaEmpresa(c.id, { agora: meioDia })).motivo, 'pausado');
   } finally { email.enviar = orig; }
   assert.strictEqual((await V.pedidosRecentes(c.id)).length, 3);
+});
+
+test('banco: Machado revisa parecer aprovado da Alana, lê atestados do cofre e refaz com o ajuste pedido', { skip: !BANCO && 'defina TEST_DATABASE_URL para rodar' }, async () => {
+  const db = require('../src/db');
+  await db.migrate();
+  const M = require('../src/agente-machado');
+  const V = require('../src/agente-vinicius');
+  const assistente = require('../src/assistente');
+  const s = Date.now();
+  const { rows: [c] } = await db.query("INSERT INTO companies (name) VALUES ('Mac SA') RETURNING id");
+  const { rows: [adm] } = await db.query("INSERT INTO users (company_id, name, email, password_hash, role) VALUES ($1, 'Adm', $2, 'x', 'admin') RETURNING id, name", [c.id, `madm${s}@x.com`]);
+  const { rows: [e] } = await db.query("INSERT INTO empresa_cnpjs (company_id, cnpj) VALUES ($1, '11222333000181') RETURNING id", [c.id]);
+  const lic = async (chave, veredito, revisao) => {
+    const { rows: [l] } = await db.query(`INSERT INTO licitacoes (chave, fontes, objeto, orgao_nome, data_publicacao, data_encerramento, valor_estimado)
+      VALUES ($1, '{pncp}', 'Sustentação de TI', 'TRT-3', now(), now() + interval '15 days', 1000000) RETURNING id`, [chave]);
+    await db.query(`INSERT INTO pareceres_ia (company_id, licitacao_id, status, veredito, conteudo, origem, revisao) VALUES ($1, $2, 'pronto', $3, $4, 'alana', $5)`,
+      [c.id, l.id, veredito, JSON.stringify({ veredito, exigencias: [{ descricao: '2 atestados de 30 postos' }] }), revisao]);
+    return l.id;
+  };
+  const aprovado = await lic(`mac1-${s}`, 'vale', 'aprovado');
+  await lic(`mac2-${s}`, 'vale', 'aguardando');
+  await lic(`mac3-${s}`, 'nao', 'aprovado');
+  assert.deepStrictEqual(await M.candidatos(c.id, ['parecer_alana'], 10), [aprovado]);
+  assert.deepStrictEqual(await M.candidatos(c.id, ['pedido'], 10), []);
+
+  await V.guardar(c.id, { cnpjId: e.id, tipo: 'atestados', titulo: 'Atestado Cemig', arquivo: { nome: 'cemig.pdf', mime: 'application/pdf', buffer: Buffer.from('%PDF-1.4 cemig') } }, adm);
+  const pedido = await M.montarPedido(c.id, aprovado, 'Considere somar atestados');
+  assert.strictEqual(pedido[0].type, 'document');
+  assert.match(pedido[0].title, /Atestado Cemig/);
+  const texto = pedido[pedido.length - 1].text;
+  assert.match(texto, /Certidão negativa de débitos trabalhistas \(CNDT\): NÃO ENVIADO AO COFRE/);
+  assert.match(texto, /PEDIDO DE AJUSTE DA PESSOA PARCEIRA.*somar atestados/);
+
+  const resposta = { veredito: 'x', risco_geral: 'media', resumo: 'Vale com cuidado.', concorda_com_alana: 'em_parte', comentario_alana: 'Atestados no limite.',
+    riscos: [{ descricao: 'Multa', gravidade: 'alta', mitigacao: 'Seguro' }], estrategia_preco: { recomendacao: 'Equilibrada', faixa: '5% a 10% abaixo', justificativa: 'j', cuidados: [] },
+    fragilidades: [{ documento: 'Atestado Cemig', problema: '22 postos', ajuste: 'Somar com Copasa', gravidade: 'alta' }], proximos_passos: ['Pedir esclarecimento'], base: 'b' };
+  const pedidos = [];
+  const orig = { criar: assistente.criarMensagem, chave: process.env.ANTHROPIC_API_KEY };
+  process.env.ANTHROPIC_API_KEY = 'teste';
+  assistente.criarMensagem = async (p) => { pedidos.push(p); return { stop_reason: 'end_turn', model: 'teste', content: [{ type: 'text', text: JSON.stringify(resposta) }] }; };
+  try {
+    assert.strictEqual((await M.rodarEmpresa(c.id)).feitos, 1);
+    assert.match(pedidos[0].system, /Agente Machado, Especialista de Licitação/);
+    let r = await M.obter(c.id, aprovado);
+    assert.strictEqual(r.status, 'pronto'); assert.strictEqual(r.conteudo.fragilidades[0].ajuste, 'Somar com Copasa');
+    assert.deepStrictEqual(await M.numeros(c.id), { aguardando: 1, aprovadas: 0, risco_alto: 0 });
+    assert.strictEqual((await M.decidir(c.id, aprovado, 'ajustar', '', adm)).ok, false);
+    const aj = await M.decidir(c.id, aprovado, 'ajustar', 'Use margem de 18%', adm);
+    await aj.pronto;
+    assert.match(pedidos[1].messages[0].content.at(-1).text, /margem de 18%/);
+    r = await M.obter(c.id, aprovado);
+    assert.strictEqual(r.versao, 2);
+    assert.strictEqual((await M.decidir(c.id, aprovado, 'aprovado', 'ok', adm)).ok, true);
+    assert.strictEqual((await M.listar(c.id, 'aprovado')).length, 1);
+  } finally {
+    assistente.criarMensagem = orig.criar;
+    if (orig.chave === undefined) delete process.env.ANTHROPIC_API_KEY; else process.env.ANTHROPIC_API_KEY = orig.chave;
+  }
   await db.pool.end();
 });

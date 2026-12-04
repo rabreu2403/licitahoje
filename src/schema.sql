@@ -1158,3 +1158,22 @@ CREATE TABLE IF NOT EXISTS documentos_pedidos (
 );
 CREATE INDEX IF NOT EXISTS documentos_pedidos_emp ON documentos_pedidos (company_id, criado_em DESC);
 ALTER TABLE agentes_time ADD COLUMN IF NOT EXISTS rotina_em TIMESTAMPTZ;  -- última rotina diária do agente
+
+-- Time de Licitação, Agente Machado: revisão de riscos, estratégia de preço e fragilidades da documentação.
+CREATE TABLE IF NOT EXISTS revisoes_machado (
+  company_id     INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  licitacao_id   BIGINT NOT NULL REFERENCES licitacoes(id) ON DELETE CASCADE,
+  status         TEXT NOT NULL DEFAULT 'gerando' CHECK (status IN ('gerando', 'pronto', 'erro')),
+  conteudo       JSONB,
+  erro           TEXT,
+  modelo         TEXT,
+  pedido_ajuste  TEXT,                    -- o que a pessoa parceira pediu para ajustar (vai para a próxima versão)
+  revisao        TEXT NOT NULL DEFAULT 'aguardando', -- aguardando | aprovado | ajustar
+  revisao_nota   TEXT,
+  revisado_por   INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  revisado_em    TIMESTAMPTZ,
+  versao         INTEGER NOT NULL DEFAULT 1,
+  criado_em      TIMESTAMPTZ NOT NULL DEFAULT now(),
+  atualizado_em  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (company_id, licitacao_id)
+);
