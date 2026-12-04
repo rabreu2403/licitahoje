@@ -137,7 +137,19 @@ async function comRitmo(cfg, fn, { espera = ESPERA_403_MS } = {}) {
     try {
       return await fn();
     } catch (e) {
-      if (tentativa === 0 && ehCloudflare(e)) { await dormir(espera); continue; }
+      if (tentativa === 0 && ehCloudflare(e)) {
+        await dormir(espera);
+        // Segunda tentativa pela saída no Brasil, se houver: em 04/12/2026 a coleta (processo separado) levava 403
+        // do Cloudflare nas duas tentativas, enquanto o mesmo pedido pela VPN respondia normal.
+        const br = require('./proxy-br');
+        if (br.disponivel()) {
+          try { return await br.comFonte({ config: { proxy_br: true } }, fn); } catch (e2) {
+            e2.message = `${e2.message} (tentou também pela saída no Brasil)`;
+            throw e2;
+          }
+        }
+        continue;
+      }
       throw e;
     }
   }
