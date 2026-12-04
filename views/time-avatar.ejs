@@ -1,0 +1,20 @@
+<%- include('partials/header', { titulo: 'Avatar do ' + agente.nome }) %>
+<p class="muted"><a href="/time">Time de Licitação</a> › <%= agente.nome %> › avatar</p>
+<section class="card av-modal">
+  <h1 style="font-size:2rem;margin-top:0">Avatar do <%= agente.nome %></h1>
+  <p class="muted">Escolha uma das 20 pessoas. O ícone do agente continua no canto do avatar.</p>
+  <form method="post" action="/time/<%= agente.codigo %>/avatar">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <% for (const g of ['Homens', 'Mulheres', 'Super-heróis']) { %>
+    <div class="av-grupo"><%= g %></div>
+    <div class="av-galeria">
+      <% for (const a of AVATARES.filter((x) => x.grupo === g)) { %>
+      <label class="av-op"><input type="radio" name="avatar" value="<%= a.id %>" <%= agente.avatar && agente.avatar.id === a.id ? 'checked' : '' %>><span class="c"><%- a.svg %></span><%= a.nome %></label>
+      <% } %>
+      <% if (g === 'Super-heróis') { %><label class="av-op icone"><input type="radio" name="avatar" value="" <%= agente.avatar ? '' : 'checked' %>><span class="c"><%- agente.svg %></span>Só o ícone</label><% } %>
+    </div>
+    <% } %>
+    <div class="av-rodape"><a class="btn sec" href="/time#<%= agente.codigo %>">Cancelar</a><button class="btn lima">Usar este avatar</button></div>
+  </form>
+</section>
+<%- include('partials/footer') %>

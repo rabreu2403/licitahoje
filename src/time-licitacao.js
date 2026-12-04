@@ -10,6 +10,8 @@
  * agentes_time_historico guarda cada mudança (com a cópia do job description de cada versão).
  */
 const db = require('./db');
+const { AVATARES } = require('./avatares');
+const POR_AVATAR = new Map(AVATARES.map((a) => [a.id, a]));
 
 const GATILHOS = {
   filtro_perfil: 'Quando um edital novo passa no filtro do Perfil (nota 4 ou 5)',
@@ -109,6 +111,7 @@ function montar(padrao, linha, usuarios) {
     alteradoPor: l.alterado_por_nome || null,
     personalizado: !!(l.nome || l.cargo || l.missao || l.regras || Array.isArray(l.gatilhos)),
     svg: ICONES[padrao.icone],
+    avatar: (l.avatar && POR_AVATAR.get(l.avatar)) || null, // pessoa escolhida para o agente (20 opções); null = só o ícone
     config: { ...(padrao.config || {}), ...(l.config || {}) },
   };
   // Pessoa parceira: a escolhida pela empresa; enquanto ninguém escolheu, o padrão (e-mail sugerido ou Gestor do Bid).
@@ -168,6 +171,20 @@ async function transacao(fn) {
     await c.query('ROLLBACK').catch(() => {});
     throw e;
   } finally { c.release(); }
+}
+
+/** Escolhe o avatar de pessoa do agente ('' ou id desconhecido = só o ícone). */
+async function definirAvatar(companyId, codigo, avatarId, user) {
+  if (!ehCodigo(codigo)) throw new Error('Agente desconhecido.');
+  const av = POR_AVATAR.get(String(avatarId || '')) || null;
+  return transacao(async (q) => {
+    await garantirLinha(q, companyId, codigo);
+    const { rows: [antes] } = await q.query('SELECT avatar FROM agentes_time WHERE company_id = $1 AND codigo = $2 FOR UPDATE', [companyId, codigo]);
+    if ((antes.avatar || null) === (av ? av.id : null)) return false;
+    await q.query('UPDATE agentes_time SET avatar = $3, alterado_por = $4, alterado_em = now() WHERE company_id = $1 AND codigo = $2', [companyId, codigo, av ? av.id : null, user ? user.id : null]);
+    await registrar(q, companyId, codigo, user, 'avatar', av ? `${av.grupo}: ${av.nome}` : 'só o ícone');
+    return true;
+  });
 }
 
 /** Liga ou pausa o agente. */
@@ -279,6 +296,6 @@ async function salvarConfig(companyId, codigo, dados, user) {
   });
 }
 
-const ACOES = { ajustes: 'Ajustes de trabalho', job: 'Job description alterado', padrao: 'Voltou ao padrão', ativado: 'Ativado', pausado: 'Pausado', parceiro: 'Pessoa parceira' };
+const ACOES = { ajustes: 'Ajustes de trabalho', job: 'Job description alterado', padrao: 'Voltou ao padrão', ativado: 'Ativado', pausado: 'Pausado', parceiro: 'Pessoa parceira', avatar: 'Avatar' };
 
-module.exports = { salvarConfig, AGENTES, GATILHOS, ACOES, ICONES, ehCodigo, listar, obter, definirAtivo, definirParceiro, salvarJob, voltarAoPadrao, historico, instrucao, montar };
+module.exports = { definirAvatar, AVATARES, salvarConfig, AGENTES, GATILHOS, ACOES, ICONES, ehCodigo, listar, obter, definirAtivo, definirParceiro, salvarJob, voltarAoPadrao, historico, instrucao, montar };

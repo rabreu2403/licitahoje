@@ -12,7 +12,7 @@
 <% for (const ag of agentes) { %>
   <section class="ag<%= ag.ativo ? '' : ' pausado' %>" id="<%= ag.codigo %>">
     <div class="ag-topo">
-      <div class="ag-av"><%- ag.svg %></div>
+      <%- include('partials/time-avatar', { ag, podeEditar }) %>
       <div><h3><%= ag.nome %></h3><div class="papel"><%= ag.cargo %></div></div>
       <%- include('partials/time-chave', { ag, podeEditar, voltar: '/time#' + ag.codigo }) %>
     </div>

@@ -4,7 +4,7 @@
 <div class="time-job">
   <section class="card">
     <div class="linha" style="margin-bottom:1rem">
-      <div class="ag-topo"><div class="ag-av"><%- agente.svg %></div><div><b>Situação</b><br><small class="muted"><%= agente.ativo ? 'Trabalhando quando os gatilhos acontecem.' : 'Pausado: não roda nada e não gasta créditos.' %></small></div></div>
+      <div class="ag-topo"><%- include('partials/time-avatar', { ag: agente, podeEditar }) %><div><b>Situação</b><br><small class="muted"><%= agente.ativo ? 'Trabalhando quando os gatilhos acontecem.' : 'Pausado: não roda nada e não gasta créditos.' %></small></div></div>
       <%- include('partials/time-chave', { ag: agente, podeEditar, voltar: '/time/' + agente.codigo }) %>
     </div>
     <div style="margin-bottom:1rem"><b>Pessoa parceira</b>

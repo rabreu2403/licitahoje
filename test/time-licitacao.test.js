@@ -347,6 +347,31 @@ test('banco: Precificador só em edital acompanhado com estratégia aprovada; Ge
   }
 });
 
+test('banco: avatar do agente: 20 opções, troca pelo admin com histórico e volta ao ícone', { skip: !BANCO && 'defina TEST_DATABASE_URL para rodar' }, async () => {
+  const db = require('../src/db');
+  await db.migrate();
+  assert.strictEqual(T.AVATARES.length, 20);
+  assert.deepStrictEqual(['Homens', 'Mulheres', 'Super-heróis'].map((g) => T.AVATARES.filter((a) => a.grupo === g).length), [7, 7, 6]);
+  for (const a of T.AVATARES) assert.ok(a.svg.startsWith('<svg'), a.id);
+  const s = Date.now();
+  const { rows: [c] } = await db.query("INSERT INTO companies (name) VALUES ('Av SA') RETURNING id");
+  const { rows: [u] } = await db.query("INSERT INTO users (company_id, name, email, password_hash, role) VALUES ($1, 'Adm', $2, 'x', 'admin') RETURNING id, name", [c.id, `av${s}@x.com`]);
+  assert.strictEqual((await T.obter(c.id, 'alana')).agente.avatar, null);
+  assert.strictEqual(await T.definirAvatar(c.id, 'alana', 'm1', u), true);
+  assert.strictEqual(await T.definirAvatar(c.id, 'alana', 'm1', u), false);
+  const { agente } = await T.obter(c.id, 'alana');
+  assert.strictEqual(agente.avatar.nome, 'Advogada');
+  assert.strictEqual(agente.ativo, false); // escolher avatar não ativa o agente
+  assert.strictEqual(await T.definirAvatar(c.id, 'alana', 'inventado', u), true); // id desconhecido = só o ícone
+  assert.strictEqual((await T.obter(c.id, 'alana')).agente.avatar, null);
+  assert.deepStrictEqual((await T.historico(c.id, 'alana')).map((h) => h.detalhe), ['só o ícone', 'Mulheres: Advogada']);
+  const html = await ejs.renderFile(path.join(VIEWS, 'time-avatar.ejs'), { ...base, path: '/time/alana/avatar', agente, AVATARES: T.AVATARES });
+  assert.strictEqual((html.match(/name="avatar"/g) || []).length, 21);
+  assert.match(html, /value="m1" checked/);
+  const card = await ejs.renderFile(path.join(VIEWS, 'partials', 'time-avatar.ejs'), { ag: agente, podeEditar: true });
+  assert.match(card, /av-badge/); assert.match(card, /href="\/time\/alana\/avatar"/);
+});
+
 test('Gerente do Bid: próximo passo segue a ordem do time e avisa prazo perto', () => {
   const G = require('../src/agente-gerente');
   const agora = new Date('2026-12-04T12:00:00Z');
