@@ -612,3 +612,14 @@ input.sugerindo { background-image: linear-gradient(90deg, transparent, rgba(200
 .acompanhar-cnpj input[name=apelido] { min-width: 260px; }
 .sigla-orgao { flex-wrap: nowrap; margin: 0; }
 .sigla-orgao input[name=sigla] { min-width: 0; width: 7.5rem; flex: 0 0 auto; }
+
+/* Acompanhamento: abas em dois grupos (em acompanhamento x deixou de acompanhar) */
+.abas-grupos { display: flex; gap: 1.4rem; align-items: flex-end; flex-wrap: wrap; margin-bottom: 1.2rem; }
+.abas-grupo { display: flex; flex-direction: column; gap: .35rem; }
+.abas-grupo .abas { margin: 0; }
+.abas-rotulo { font-size: .72rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); padding-left: .9rem; }
+.abas-grupo.encerradas { padding-left: 1.4rem; border-left: 1px solid var(--borda); }
+.abas-grupo.encerradas .abas { background: transparent; border: 1px dashed #d6cdb8; }
+.abas-grupo.encerradas .abas a { color: #8a918c; }
+.abas-grupo.encerradas .abas a.on { background: var(--creme2); color: var(--txt); box-shadow: none; }
+@media (max-width: 700px) { .abas-grupo.encerradas { padding-left: 0; border-left: 0; } }
