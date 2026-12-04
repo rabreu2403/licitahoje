@@ -716,3 +716,24 @@ span.ag-chave { cursor: default; }
 .ger-alerta.warn { color: #9a6200; }
 .ger-proximo { display: flex; flex-direction: column; gap: .3rem; align-items: flex-end; max-width: 300px; text-align: right; }
 .ger-proximo .btn { white-space: normal; text-align: center; }
+
+/* Time de Licitação: avatar de pessoa de cada agente (src/avatares.js) */
+.av-wrap { position: relative; width: 56px; height: 56px; flex: none; }
+.av-pessoa { width: 56px; height: 56px; border-radius: 50%; overflow: hidden; box-shadow: 0 0 0 2px #fff, 0 0 0 3px #ddd6c6; }
+.av-pessoa svg { width: 100%; height: 100%; display: block; }
+.av-badge { position: absolute; right: -6px; bottom: -4px; width: 24px; height: 24px; border-radius: 50%; background: var(--pri); color: var(--lima); display: grid; place-items: center; box-shadow: 0 0 0 2px #fff; }
+.av-badge svg { width: 14px; height: 14px; }
+.av-trocar { position: absolute; left: 50%; top: -9px; transform: translateX(-50%); font-size: .65rem; font-weight: 600; background: var(--lima); color: var(--pri); border-radius: 999px; padding: 0 .45rem; text-decoration: none; white-space: nowrap; }
+.av-modal { max-width: 860px; margin: 0 auto; }
+.av-grupo { font-size: .8rem; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: #5b5f57; margin: 1rem 0 .5rem; }
+.av-galeria { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: .8rem; }
+.av-op { display: flex; flex-direction: column; align-items: center; gap: .3rem; font-size: .8rem; color: #5b5f57; cursor: pointer; font-weight: normal; }
+.av-op input { position: absolute; opacity: 0; pointer-events: none; }
+.av-op .c { width: 72px; height: 72px; border-radius: 50%; overflow: hidden; box-shadow: 0 0 0 2px #eee7d8; display: block; }
+.av-op .c svg { width: 100%; height: 100%; display: block; }
+.av-op:has(input:checked) .c { box-shadow: 0 0 0 3px var(--pri), 0 0 0 6px var(--lima); }
+.av-op:has(input:checked) { color: var(--pri); font-weight: 600; }
+.av-op:has(input:focus-visible) .c { outline: 2px solid var(--pri); outline-offset: 4px; }
+.av-op.icone .c { background: var(--pri); color: var(--lima); display: grid; place-items: center; }
+.av-op.icone .c svg { width: 44%; height: 44%; }
+.av-rodape { display: flex; gap: .6rem; justify-content: flex-end; border-top: 1px solid #eee7d8; padding-top: 1rem; margin-top: 1.2rem; }

@@ -398,6 +398,21 @@ router.get('/time/:codigo', agenteValido, async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+router.get('/time/:codigo/avatar', agenteValido, soAdmin, async (req, res, next) => {
+  try {
+    const { agente } = await T.obter(req.user.company_id, req.params.codigo);
+    res.render('time-avatar', { agente, AVATARES: T.AVATARES });
+  } catch (e) { next(e); }
+});
+
+router.post('/time/:codigo/avatar', agenteValido, soAdmin, async (req, res, next) => {
+  try {
+    const mudou = await T.definirAvatar(req.user.company_id, req.params.codigo, req.body.avatar, req.user);
+    if (mudou) flash(req, 'ok', 'Avatar trocado.');
+    res.redirect(`/time#${req.params.codigo}`);
+  } catch (e) { next(e); }
+});
+
 router.post('/time/:codigo/ativo', agenteValido, soAdmin, async (req, res, next) => {
   try {
     const ativo = String(req.body.ativo) === '1';

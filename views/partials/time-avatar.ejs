@@ -1,0 +1,2 @@
+<% if (ag.avatar) { %><div class="av-wrap" title="<%= ag.avatar.nome %>"><div class="av-pessoa"><%- ag.avatar.svg %></div><span class="av-badge"><%- ag.svg %></span><% if (podeEditar) { %><a class="av-trocar" href="/time/<%= ag.codigo %>/avatar">trocar</a><% } %></div>
+<% } else { %><div class="av-wrap"><div class="ag-av"><%- ag.svg %></div><% if (podeEditar) { %><a class="av-trocar" href="/time/<%= ag.codigo %>/avatar">avatar</a><% } %></div><% } %>
