@@ -41,11 +41,11 @@ test('agentes padrão: cinco, na ordem do fluxo, com ícone e parceiro sugerido'
 test('telas: página do Time e job description renderizam', async () => {
   const usuarios = [{ id: 1, name: 'Roberto', email: 'r@x.com' }];
   const agentes = T.AGENTES.map((a, i) => T.montar(a, i === 4 ? { ativo: false } : null, usuarios));
-  const html = await ejs.renderFile(path.join(VIEWS, 'time.ejs'), { ...base, path: '/time', agentes, usuarios, podeEditar: true, iaLigada: true, numeros: { alana: { hoje: 2, aguardando: 1, sem_tr: 0 } } });
+  const html = await ejs.renderFile(path.join(VIEWS, 'time.ejs'), { ...base, path: '/time', agentes, usuarios, podeEditar: true, iaLigada: true, numeros: { alana: { hoje: 2, aguardando: 1, sem_tr: 0 }, vinicius: { vencendo: 1, vencidos: 0, faltando: 2 } } });
   assert.strictEqual((html.match(/<section class="ag/g) || []).length, 5);
   assert.match(html, /class="ag pausado" id="vinicius"/);
   assert.match(html, /action="\/time\/juridico\/parceiro"/);
-  const leitura = await ejs.renderFile(path.join(VIEWS, 'time.ejs'), { ...base, path: '/time', agentes, usuarios, podeEditar: false, iaLigada: false, numeros: { alana: { hoje: 0, aguardando: 0, sem_tr: 0 } } });
+  const leitura = await ejs.renderFile(path.join(VIEWS, 'time.ejs'), { ...base, path: '/time', agentes, usuarios, podeEditar: false, iaLigada: false, numeros: { alana: { hoje: 0, aguardando: 0, sem_tr: 0 }, vinicius: { vencendo: 0, vencidos: 0, faltando: 0 } } });
   assert.doesNotMatch(leitura, /action="\/time\//);
   const job = await ejs.renderFile(path.join(VIEWS, 'time-agente.ejs'), { ...base, path: '/time/machado', agente: agentes[1], usuarios, historico: [{ criado_em: new Date(), quem: 'Roberto', acao: 'job', versao: 2, copia: { nome: 'Agente Machado', cargo: 'x', missao: 'm', regras: 'r' } }], GATILHOS: T.GATILHOS, ACOES: T.ACOES, podeEditar: true });
   assert.match(job, /Job description · Agente Machado/);
@@ -160,5 +160,70 @@ test('banco: Agente Alana escolhe editais, respeita pausa e limite, e a parceira
     assert.strictEqual(ap.licitacao_id, cinco); assert.strictEqual(ap.revisor, 'Alana Oliveira');
     await assert.rejects(Alana.revisar(c.id, cinco, 'qualquer', null, ala), /inválida/);
   } finally { Object.assign(parecer, orig); }
+});
+
+test('Vinicius: exigências do parecer viram tipos do cofre', () => {
+  const V = require('../src/agente-vinicius');
+  const r = V.tiposExigidos([
+    { descricao: 'Certidão de regularidade com o FGTS', onde: 'Edital 9.2' },
+    { descricao: 'Prova de regularidade perante a Justiça do Trabalho (CNDT)' },
+    { descricao: 'Balanço patrimonial do último exercício com índices de liquidez maiores que 1' },
+    { descricao: 'Dois atestados de capacidade técnica com 30 postos' },
+    { descricao: 'Declaração de que não emprega menor' },
+  ]).map((x) => x.tipo);
+  assert.deepStrictEqual(r, ['fgts', 'cndt', 'balanco', 'atestados']);
+});
+
+test('banco: Vinicius guarda documentos, confere o edital e pede o que falta uma vez só', { skip: !BANCO && 'defina TEST_DATABASE_URL para rodar' }, async () => {
+  const db = require('../src/db');
+  await db.migrate();
+  const V = require('../src/agente-vinicius');
+  const email = require('../src/email');
+  const s = Date.now();
+  const { rows: [c] } = await db.query("INSERT INTO companies (name) VALUES ('Docs SA') RETURNING id");
+  const { rows: [adm] } = await db.query("INSERT INTO users (company_id, name, email, password_hash, role) VALUES ($1, 'Adm', $2, 'x', 'admin') RETURNING id, name, email", [c.id, `vadm${s}@x.com`]);
+  const { rows: [fin] } = await db.query("INSERT INTO users (company_id, name, email, password_hash) VALUES ($1, 'Fin', $2, 'x') RETURNING id, name, email", [c.id, `vfin${s}@x.com`]);
+  const { rows: [e] } = await db.query("INSERT INTO empresa_cnpjs (company_id, cnpj) VALUES ($1, '11222333000181') RETURNING id, cnpj", [c.id]);
+  const pdf = { nome: 'fgts.pdf', mime: 'application/pdf', buffer: Buffer.from('%PDF-1.4 teste') };
+  const iso = (d) => new Date(Date.now() + d * 86400000).toISOString().slice(0, 10);
+  await assert.rejects(V.guardar(c.id, { cnpjId: e.id, tipo: 'fgts', arquivo: pdf }, adm), /validade/);
+  await V.guardar(c.id, { cnpjId: e.id, tipo: 'fgts', validade: iso(-2), arquivo: pdf }, adm);
+  const novo = await V.guardar(c.id, { cnpjId: e.id, tipo: 'fgts', validade: iso(10), arquivo: pdf }, adm); // arquiva o anterior
+  await V.guardar(c.id, { cnpjId: e.id, tipo: 'atestados', titulo: 'A', arquivo: pdf }, adm);
+  await V.guardar(c.id, { cnpjId: e.id, tipo: 'atestados', titulo: 'B', arquivo: pdf }, adm); // atestados acumulam
+  const { cnpjs } = await V.cofre(c.id);
+  const tipo = (t) => cnpjs[0].tipos.find((x) => x.tipo === t);
+  assert.strictEqual(tipo('fgts').docs.length, 1); assert.strictEqual(tipo('fgts').docs[0].id, novo);
+  assert.strictEqual(tipo('fgts').situacao, 'vencendo');
+  assert.strictEqual(tipo('atestados').docs.length, 2);
+  assert.strictEqual(tipo('cndt').situacao, 'faltando');
+
+  // Edital acompanhado com sessão daqui a 20 dias: FGTS vence antes; CNDT falta; atestado ok.
+  const { rows: [l] } = await db.query(`INSERT INTO licitacoes (chave, fontes, objeto, orgao_nome, data_publicacao, data_abertura, data_encerramento)
+    VALUES ($1, '{pncp}', 'Serviços de TI', 'IBGE', now(), now() + interval '20 days', now() + interval '20 days') RETURNING id`, [`vin-${s}`]);
+  await db.query('INSERT INTO favoritos (company_id, licitacao_id, cnpj_id) VALUES ($1, $2, $3)', [c.id, l.id, e.id]);
+  await db.query("INSERT INTO pareceres_ia (company_id, licitacao_id, status, conteudo) VALUES ($1, $2, 'pronto', $3)", [c.id, l.id,
+    JSON.stringify({ exigencias: [{ descricao: 'CRF do FGTS' }, { descricao: 'Certidão negativa de débitos trabalhistas' }, { descricao: 'Atestado de capacidade técnica' }] })]);
+  const ch = await V.checklistEdital(c.id, l.id);
+  assert.deepStrictEqual(ch.itens.map((i) => [i.tipo, i.situacao]), [['fgts', 'vence_antes'], ['cndt', 'faltando'], ['atestados', 'ok']]);
+  assert.deepStrictEqual(await V.numeros(c.id), { vencendo: 1, vencidos: 0, faltando: 2 });
+
+  await V.definirResponsavel(c.id, 'cndt', fin.id);
+  const enviados = [];
+  const orig = email.enviar;
+  email.enviar = async (m) => { enviados.push(m); };
+  try {
+    const meioDia = new Date('2026-12-04T15:00:00Z');
+    const r = await V.rotinaEmpresa(c.id, { agora: meioDia });
+    assert.strictEqual(r.pedidos, 3); // FGTS vencendo (cofre), FGTS vence antes da sessão e CNDT faltando (edital)
+    assert.deepStrictEqual(enviados.map((m) => m.para).sort(), [adm.email, fin.email].sort());
+    assert.strictEqual((await V.rotinaEmpresa(c.id, { agora: meioDia })).motivo, 'já rodou hoje');
+    await db.query("UPDATE agentes_time SET rotina_em = now() - interval '1 day' WHERE company_id = $1 AND codigo = 'vinicius'", [c.id]);
+    assert.strictEqual((await V.rotinaEmpresa(c.id, { agora: meioDia })).pedidos, 0); // não repete em 7 dias
+    const T = require('../src/time-licitacao');
+    await T.definirAtivo(c.id, 'vinicius', false, adm);
+    assert.strictEqual((await V.rotinaEmpresa(c.id, { agora: meioDia })).motivo, 'pausado');
+  } finally { email.enviar = orig; }
+  assert.strictEqual((await V.pedidosRecentes(c.id)).length, 3);
   await db.pool.end();
 });

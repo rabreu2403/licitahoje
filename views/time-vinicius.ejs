@@ -1,0 +1,91 @@
+<%- include('partials/header', { titulo: 'Documentos · Agente Vinicius' }) %>
+<p class="muted"><a href="/time">Time de Licitação</a> › Agente Vinicius</p>
+<h1>Documentos da empresa</h1>
+<p class="muted" style="max-width:900px">O Agente Vinicius guarda a documentação padrão de edital de cada CNPJ, avisa antes de cada documento vencer e confere o que cada edital acompanhado pede. Todo dia, a partir das 8h, ele pede por e-mail o que está vencido, vence em até 15 dias ou falta, a quem cuida de cada tipo de documento.</p>
+<% if (!agente.ativo) { %><div class="flash aviso">O Agente Vinicius está pausado: o cofre continua funcionando, mas ele não envia pedidos. <a href="/time#vinicius">Ative no Time de Licitação</a>.</div><% } %>
+<nav class="abas"><a href="#cofre" class="on">Cofre por CNPJ</a><a href="#editais">Editais acompanhados (<%= editais.length %>)</a><a href="#responsaveis">Quem cuida de cada documento</a><a href="#pedidos">Pedidos enviados</a></nav>
+<% const rot = { ok: ['ok', 'em dia'], vencendo: ['warn', 'vence em breve'], vencido: ['danger', 'vencido'], faltando: ['danger', 'falta'], sem_validade: ['warn', 'sem validade'], vence_antes: ['warn', 'vence antes da sessão'] }; %>
+<section id="cofre">
+<% if (!cnpjs.length) { %><div class="card vazio">Cadastre os CNPJs da empresa no <a href="/empresa/perfil">Perfil</a> para guardar os documentos.</div><% } %>
+<% for (const c of cnpjs) { %>
+<section class="card" id="cnpj-<%= c.id %>">
+  <h2><%= formatarCnpj(c.cnpj) %><%= c.razao_social ? ' · ' + c.razao_social : '' %></h2>
+  <table class="tabela vin-tabela"><thead><tr><th>Documento</th><th>Situação</th><th>Arquivo</th><th>Enviar versão nova</th></tr></thead><tbody>
+  <% for (const t of c.tipos) { %>
+    <tr>
+      <td><b><%= t.nome %></b><% if (t.responsavel && t.responsavel.name) { %><br><small class="muted">cuida: <%= t.responsavel.name %></small><% } %></td>
+      <td><span class="tag <%= rot[t.situacao][0] %>"><%= rot[t.situacao][1] %></span></td>
+      <td>
+        <% if (!t.docs.length) { %><span class="muted">—</span><% } %>
+        <% for (const d of t.docs) { %>
+          <div class="vin-doc"><a href="/time/vinicius/documento/<%= d.id %>"><%= d.titulo || d.nome_arquivo %></a>
+            <small class="muted"><%= d.validade ? 'válido até ' + data(d.validade) : (t.validade ? 'sem validade' : '') %><%= d.autor ? ' · ' + d.autor : '' %></small>
+            <form method="post" action="/time/vinicius/documento/<%= d.id %>/arquivar" onsubmit="return confirm('Arquivar este documento? Ele continua guardado, só sai da lista.')"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="link" title="Arquivar">arquivar</button></form>
+          </div>
+        <% } %>
+      </td>
+      <td>
+        <form method="post" action="/time/vinicius/documentos?_csrf=<%= csrf %>" enctype="multipart/form-data" class="vin-envio">
+          <input type="hidden" name="cnpj_id" value="<%= c.id %>"><input type="hidden" name="tipo" value="<%= t.tipo %>">
+          <input type="file" name="arquivo" required aria-label="Arquivo de <%= t.nome %>">
+          <% if (t.varios) { %><input name="titulo" placeholder="Ex.: Atestado Cemig 2025" maxlength="200"><% } %>
+          <% if (t.validade) { %><label class="vin-val">Validade <input type="date" name="validade" required></label><% } %>
+          <button class="btn sec">Enviar</button>
+        </form>
+      </td>
+    </tr>
+  <% } %>
+  </tbody></table>
+  <p class="muted"><small>Arquivos de até <%= MAX_DOC_MB %> MB. Uma versão nova substitui a anterior na lista (a anterior fica arquivada). Atestados podem ser vários.</small></p>
+</section>
+<% } %>
+</section>
+
+<section class="card" id="editais">
+  <h2>Editais acompanhados</h2>
+  <% if (!editais.length) { %><p class="muted">Nenhum edital aberto em acompanhamento.</p><% } %>
+  <% for (const e of editais) { const pend = e.itens.filter((i) => i.situacao !== 'ok'); %>
+  <div class="vin-edital" id="edital-<%= e.licitacao.id %>">
+    <div class="linha">
+      <div><a href="/processos/<%= e.licitacao.id %>"><strong><%= resumo(e.licitacao.objeto, 160) %></strong></a><br>
+        <small class="muted"><%= e.licitacao.orgao_nome %><%= e.sessao ? ' · sessão ' + dataHora(e.sessao) : '' %><%= e.cnpj ? ' · CNPJ ' + formatarCnpj(e.cnpj.cnpj) : '' %></small></div>
+      <% if (e.cnpj && pend.length) { %>
+      <form method="post" action="/time/vinicius/pedir/<%= e.licitacao.id %>"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn sec">Pedir os <%= pend.length %> que faltam</button></form>
+      <% } %>
+    </div>
+    <% if (!e.cnpj) { %><p class="muted">Vincule um CNPJ ao acompanhamento para o Vinicius conferir os documentos.</p>
+    <% } else if (e.semParecer) { %><p class="muted">Ainda sem parecer de IA: o Vinicius confere os documentos a partir das exigências do parecer.</p>
+    <% } else if (!e.itens.length) { %><p class="muted">O parecer não listou documentos do cofre padrão.</p>
+    <% } else { %>
+    <div class="chips"><% for (const i of e.itens) { %><span class="tag <%= rot[i.situacao][0] %>" title="<%= i.exigencia %><%= i.onde ? ' (' + i.onde + ')' : '' %>"><%= i.nome %>: <%= rot[i.situacao][1] %></span><% } %></div>
+    <% } %>
+  </div>
+  <% } %>
+</section>
+
+<section class="card" id="responsaveis">
+  <h2>Quem cuida de cada documento</h2>
+  <p class="muted">Recebe os pedidos do Vinicius. Sem ninguém escolhido, o pedido vai para a pessoa parceira do Vinicius<%= agente.parceiro ? ' (' + agente.parceiro.name + ')' : '' %>, ou para o administrador.</p>
+  <table class="tabela"><tbody>
+  <% for (const t of TIPOS) { const r = cnpjs[0] && cnpjs[0].tipos.find((x) => x.tipo === t.tipo).responsavel; %>
+    <tr><td><%= t.nome %></td><td>
+      <form method="post" action="/time/vinicius/responsavel" class="form inline" style="margin:0">
+        <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="tipo" value="<%= t.tipo %>">
+        <select name="user_id" aria-label="Responsável por <%= t.nome %>"><option value="">Padrão (parceira do Vinicius ou administrador)</option>
+          <% for (const u of usuarios) { %><option value="<%= u.id %>"<%= r && r.user_id === u.id ? ' selected' : '' %>><%= u.name %></option><% } %></select>
+        <button class="btn sec">Salvar</button>
+      </form>
+    </td></tr>
+  <% } %>
+  </tbody></table>
+</section>
+
+<section class="card" id="pedidos">
+  <h2>Pedidos enviados</h2>
+  <% if (!pedidos.length) { %><p class="muted">Nenhum pedido ainda.</p><% } else { %>
+  <table class="tabela"><thead><tr><th>Quando</th><th>Documento</th><th>Para</th><th>Por</th></tr></thead><tbody>
+  <% for (const p of pedidos) { %><tr><td><%= dataHora(p.criado_em) %></td><td><%= (TIPOS.find((t) => t.tipo === p.tipo) || {}).nome %> <%= MOTIVOS[p.motivo] || '' %><%= p.cnpj ? ' · ' + formatarCnpj(p.cnpj) : '' %><%= p.objeto ? ' · ' + resumo(p.objeto, 80) : '' %></td><td><%= p.para_nome || '—' %></td><td><%= p.pedido_nome || 'Agente Vinicius' %></td></tr><% } %>
+  </tbody></table>
+  <% } %>
+</section>
+<%- include('partials/footer') %>

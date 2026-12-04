@@ -21,10 +21,12 @@
     <% if (ag.codigo === 'alana') { const n = numeros.alana; %>
     <div class="ag-numeros"><span><b><%= n.hoje %></b>pareceres hoje</span><span><b><%= n.aguardando %></b>aguardando revisão</span><span><b><%= n.sem_tr %></b>sem Termo de Referência</span></div>
     <% if (!iaLigada) { %><p class="muted ag-breve"><small>IA desligada: falta a chave ANTHROPIC_API_KEY nos Secrets.</small></p><% } else { %><p class="muted ag-breve"><small>Analisa os editais abertos com nota <%= ag.config.nota_minima %> ou mais, até <%= ag.config.limite_dia %> por dia.</small></p><% } %>
+    <% } else if (ag.codigo === 'vinicius') { const n = numeros.vinicius; %>
+    <div class="ag-numeros"><span><b><%= n.vencendo %></b>vencem em 30 dias</span><span><b><%= n.vencidos %></b>vencidos</span><span><b><%= n.faltando %></b>faltando em editais</span></div>
     <% } else { %>
     <p class="muted ag-breve"><small>O trabalho automático deste agente começa na etapa <%= ag.etapa %> do Time de Licitação.</small></p>
     <% } %>
-    <div class="ag-acoes"><% if (ag.codigo === 'alana') { %><a class="btn" href="/time/alana/pareceres">Ver pareceres</a><% } %><a class="btn sec" href="/time/<%= ag.codigo %>">📝 Job description</a><% if (ag.personalizado) { %> <span class="tag">versão <%= ag.versao %></span><% } %></div>
+    <div class="ag-acoes"><% if (ag.codigo === 'alana') { %><a class="btn" href="/time/alana/pareceres">Ver pareceres</a><% } else if (ag.codigo === 'vinicius') { %><a class="btn" href="/time/vinicius/documentos">Ver documentos</a><% } %><a class="btn sec" href="/time/<%= ag.codigo %>">📝 Job description</a><% if (ag.personalizado) { %> <span class="tag">versão <%= ag.versao %></span><% } %></div>
   </section>
 <% } %>
 </div>

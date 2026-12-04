@@ -1118,3 +1118,43 @@ ALTER TABLE pareceres_ia ADD COLUMN IF NOT EXISTS revisao_nota TEXT;
 ALTER TABLE pareceres_ia ADD COLUMN IF NOT EXISTS revisado_por INTEGER REFERENCES users(id) ON DELETE SET NULL;
 ALTER TABLE pareceres_ia ADD COLUMN IF NOT EXISTS revisado_em TIMESTAMPTZ;
 CREATE INDEX IF NOT EXISTS pareceres_ia_origem ON pareceres_ia (company_id, origem, criado_em DESC);
+
+-- Time de Licitação, Agente Vinicius: cofre da documentação padrão de edital, por CNPJ (ver src/agente-vinicius.js).
+-- Uma versão nova de um documento arquiva a anterior (ativo = false); nada é apagado.
+CREATE TABLE IF NOT EXISTS documentos_empresa (
+  id             SERIAL PRIMARY KEY,
+  company_id     INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  cnpj_id        INTEGER NOT NULL REFERENCES empresa_cnpjs(id) ON DELETE CASCADE,
+  tipo           TEXT NOT NULL,
+  titulo         TEXT,
+  validade       DATE,
+  nome_arquivo   TEXT NOT NULL,
+  mime           TEXT,
+  tamanho        INTEGER,
+  conteudo       BYTEA NOT NULL,
+  ativo          BOOLEAN NOT NULL DEFAULT true,
+  enviado_por    INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  criado_em      TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS documentos_empresa_cnpj ON documentos_empresa (company_id, cnpj_id, tipo) WHERE ativo;
+-- Quem cuida de cada tipo de documento (recebe os pedidos do Vinicius); sem linha = pessoa parceira do Vinicius.
+CREATE TABLE IF NOT EXISTS documentos_responsaveis (
+  company_id     INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  tipo           TEXT NOT NULL,
+  user_id        INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  PRIMARY KEY (company_id, tipo)
+);
+-- Pedidos de documento feitos pelo Vinicius (para não repetir o mesmo pedido todo dia).
+CREATE TABLE IF NOT EXISTS documentos_pedidos (
+  id             SERIAL PRIMARY KEY,
+  company_id     INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  cnpj_id        INTEGER REFERENCES empresa_cnpjs(id) ON DELETE CASCADE,
+  tipo           TEXT NOT NULL,
+  licitacao_id   BIGINT,
+  motivo         TEXT NOT NULL,          -- faltando | vencido | vencendo
+  para_id        INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  pedido_por     INTEGER REFERENCES users(id) ON DELETE SET NULL, -- NULL = automático (Vinicius)
+  criado_em      TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS documentos_pedidos_emp ON documentos_pedidos (company_id, criado_em DESC);
+ALTER TABLE agentes_time ADD COLUMN IF NOT EXISTS rotina_em TIMESTAMPTZ;  -- última rotina diária do agente
