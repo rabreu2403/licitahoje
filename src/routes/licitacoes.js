@@ -16,6 +16,9 @@ const STATUS = {
   em_analise: 'Em análise', vai_participar: 'Vai participar', proposta_enviada: 'Proposta enviada',
   ganhou: 'Ganhou', perdeu: 'Perdeu', descartada: 'Descartada',
 };
+// Abas do Acompanhamento: o que ainda está sendo acompanhado x o que já saiu (ganhou, perdeu, descartada).
+const ENCERRADOS = ['ganhou', 'perdeu', 'descartada'];
+const ATIVOS = Object.keys(STATUS).filter((k) => !ENCERRADOS.includes(k));
 
 async function temPerfil(companyId) {
   const { rows: [r] } = await db.query(
@@ -348,7 +351,7 @@ router.get('/favoritos', requireLogin, async (req, res, next) => {
               (SELECT min(e.etapa) FILTER (WHERE e.status = 'pendente') FROM processo_etapas e WHERE e.company_id = f.company_id AND e.licitacao_id = l.id) AS etapa_pendente
          FROM favoritos f JOIN licitacoes l ON l.id = f.licitacao_id LEFT JOIN users u ON u.id = f.created_by
          LEFT JOIN empresa_cnpjs ec ON ec.id = f.cnpj_id
-        WHERE f.company_id = $1 ${status ? 'AND f.status = $2' : ''}
+        WHERE f.company_id = $1 ${status ? 'AND f.status = $2' : `AND f.status NOT IN ('ganhou','perdeu','descartada')`}
         ORDER BY l.data_encerramento ASC NULLS LAST`, values);
     const { etapaAtual } = require('../processo');
     for (const r of rows) {
@@ -359,12 +362,12 @@ router.get('/favoritos', requireLogin, async (req, res, next) => {
       r.naoIniciada = r.status === 'em_analise' && !!r.atual && r.atual.etapa === 0 && r.atual.status === 'pendente';
     }
     rows.sort((a, b) => Number(b.naoIniciada) - Number(a.naoIniciada)); // estável: mantém a ordem por encerramento
-    // Quantidade em cada aba (todas as abas, não só a aberta). "Todas" soma tudo, como a lista dela.
+    // Quantidade em cada aba (todas as abas, não só a aberta). "Todas em acompanhamento" soma só as ativas, como a lista dela.
     const { rows: grupos } = await db.query('SELECT status, count(*)::int AS n FROM favoritos WHERE company_id = $1 GROUP BY status', [req.user.company_id]);
     const qtdPorStatus = Object.fromEntries(Object.keys(STATUS).map((k) => [k, 0]));
     let qtdTodas = 0;
-    for (const g of grupos) { qtdTodas += g.n; if (g.status in qtdPorStatus) qtdPorStatus[g.status] = g.n; }
-    res.render('favoritos', { APELIDO_MAX, itens: rows, STATUS, status, qtdPorStatus, qtdTodas, formatarCnpj: perfil.formatarCnpj });
+    for (const g of grupos) { if (!ENCERRADOS.includes(g.status)) qtdTodas += g.n; if (g.status in qtdPorStatus) qtdPorStatus[g.status] = g.n; }
+    res.render('favoritos', { APELIDO_MAX, itens: rows, STATUS, ATIVOS, ENCERRADOS, status, qtdPorStatus, qtdTodas, formatarCnpj: perfil.formatarCnpj });
   } catch (e) { next(e); }
 });
 

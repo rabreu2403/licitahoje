@@ -1,10 +1,21 @@
 <%- include('partials/header', { titulo: 'Acompanhamento' }) %>
 <h1>Acompanhamento</h1>
 <p class="muted">Licitações que a empresa está acompanhando. Todos os usuários da empresa veem esta lista.</p>
-<nav class="abas">
-  <a href="/favoritos" class="<%= !status ? 'on' : '' %>">Todas <b class="qtd" title="editais no acompanhamento"><%= qtdTodas.toLocaleString('pt-BR') %></b></a>
-  <% for (const [k, v] of Object.entries(STATUS)) { %><a href="/favoritos?status=<%= k %>" class="<%= status === k ? 'on' : '' %>"><%= v %> <b class="qtd" title="editais com este status"><%= (qtdPorStatus[k] || 0).toLocaleString('pt-BR') %></b></a><% } %>
-</nav>
+<div class="abas-grupos">
+  <div class="abas-grupo">
+    <span class="abas-rotulo">Em acompanhamento</span>
+    <nav class="abas">
+      <a href="/favoritos" class="<%= !status ? 'on' : '' %>">Todas em acompanhamento <b class="qtd" title="editais ainda em acompanhamento (sem ganhou, perdeu e descartada)"><%= qtdTodas.toLocaleString('pt-BR') %></b></a>
+      <% for (const k of ATIVOS) { %><a href="/favoritos?status=<%= k %>" class="<%= status === k ? 'on' : '' %>"><%= STATUS[k] %> <b class="qtd" title="editais com este status"><%= (qtdPorStatus[k] || 0).toLocaleString('pt-BR') %></b></a><% } %>
+    </nav>
+  </div>
+  <div class="abas-grupo encerradas">
+    <span class="abas-rotulo">Deixou de acompanhar</span>
+    <nav class="abas">
+      <% for (const k of ENCERRADOS) { %><a href="/favoritos?status=<%= k %>" class="<%= status === k ? 'on' : '' %>"><%= STATUS[k] %> <b class="qtd" title="editais com este status"><%= (qtdPorStatus[k] || 0).toLocaleString('pt-BR') %></b></a><% } %>
+    </nav>
+  </div>
+</div>
 <% if (!itens.length) { %><div class="card vazio">Nenhuma licitação aqui ainda. Abra uma licitação e clique em "Acompanhar".</div><% } %>
 <% for (const it of itens) { %>
   <% const pz = prazo(it.data_encerramento); %>
