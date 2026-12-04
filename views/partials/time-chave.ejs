@@ -1,0 +1,10 @@
+<%# Chave Ativo/Pausado. Recebe: ag, podeEditar, csrf, voltar %>
+<% if (podeEditar) { %>
+<form method="post" action="/time/<%= ag.codigo %>/ativo" class="ag-chave-form">
+  <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="voltar" value="<%= voltar %>">
+  <input type="hidden" name="ativo" value="<%= ag.ativo ? '0' : '1' %>">
+  <button class="ag-chave<%= ag.ativo ? '' : ' off' %>" title="<%= ag.ativo ? 'Pausar' : 'Ativar' %> <%= ag.nome %>" aria-pressed="<%= ag.ativo ? 'true' : 'false' %>"><%= ag.ativo ? 'ativo' : 'pausado' %> <i></i></button>
+</form>
+<% } else { %>
+<span class="ag-chave<%= ag.ativo ? '' : ' off' %>"><%= ag.ativo ? 'ativo' : 'pausado' %> <i></i></span>
+<% } %>

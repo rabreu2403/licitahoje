@@ -1,0 +1,27 @@
+<%- include('partials/header', { titulo: 'Time de Licitação' }) %>
+<h1>Time de Licitação · <%= user.company_name %></h1>
+<p class="muted" style="max-width:900px">Cinco agentes de IA trabalham nos editais junto com pessoas da sua equipe. Eles só <strong>preparam e sugerem</strong>: pareceres, preços, propostas e minutas ficam como rascunho até a pessoa parceira aprovar. Cada agente pode ser pausado ou ativado a qualquer hora.</p>
+<div class="time-fluxo">
+  <span class="passo"><i>1</i>Alana analisa</span><span class="seta">→</span>
+  <span class="passo"><i>2</i>Machado revisa riscos e estratégia</span><span class="seta">→</span>
+  <span class="passo"><i>3</i>Precificador monta preço e proposta</span><span class="seta">→</span>
+  <span class="passo"><i>4</i>Jurídico prepara defesa e recursos</span>
+  <span class="passo sempre">◆ o tempo todo: Vinicius cuida dos documentos</span>
+</div>
+<div class="time-grade">
+<% for (const ag of agentes) { %>
+  <section class="ag<%= ag.ativo ? '' : ' pausado' %>" id="<%= ag.codigo %>">
+    <div class="ag-topo">
+      <div class="ag-av"><%- ag.svg %></div>
+      <div><h3><%= ag.nome %></h3><div class="papel"><%= ag.cargo %></div></div>
+      <%- include('partials/time-chave', { ag, podeEditar, voltar: '/time#' + ag.codigo }) %>
+    </div>
+    <ul><% for (const r of ag.resumo) { %><li><%= r %></li><% } %></ul>
+    <%- include('partials/time-parceiro', { ag, usuarios, podeEditar, voltar: '/time#' + ag.codigo }) %>
+    <p class="muted ag-breve"><small>O trabalho automático deste agente começa na etapa <%= ag.etapa %> do Time de Licitação.</small></p>
+    <div class="ag-acoes"><a class="btn sec" href="/time/<%= ag.codigo %>">📝 Job description</a><% if (ag.personalizado) { %> <span class="tag">versão <%= ag.versao %></span><% } %></div>
+  </section>
+<% } %>
+</div>
+<p class="muted" style="margin-top:1rem"><small>O assistente do perfil continua disponível em <a href="/empresa/perfil">Perfil</a> → <a href="/empresa/assistente">Abrir o assistente</a>.</small></p>
+<%- include('partials/footer') %>

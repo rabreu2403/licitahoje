@@ -1,0 +1,26 @@
+<%# Pessoa parceira do agente, com "trocar" (formulário escondido em <details>). Recebe: ag, usuarios, podeEditar, csrf, voltar %>
+<div class="ag-par">
+  <% if (ag.parceiro) { %>
+  <span class="mini-av"><%= (ag.parceiro.name || '?').trim().charAt(0).toUpperCase() %></span>
+  <span>Trabalha com <b><%= ag.parceiro.name %></b> <span class="muted"><%= ag.parceiro.email %></span></span>
+  <% } else if (ag.parceiroGestorBid) { %>
+  <span class="mini-av">G</span><span>Trabalha com o <b>Gestor do Bid</b> de cada edital</span>
+  <% } else { %>
+  <span class="mini-av sem">?</span>
+  <span>Sem pessoa parceira por enquanto<% if (ag.parceiroSugerido) { %><br><small class="muted">Sugerido: <%= ag.parceiroSugerido %>. <% if (podeEditar) { %><a href="/empresa/usuarios">Convide em Usuários</a> e depois escolha aqui.<% } %></small><% } %></span>
+  <% } %>
+  <% if (podeEditar) { %>
+  <details class="ag-trocar">
+    <summary class="link"><%= (ag.parceiro || ag.parceiroGestorBid) ? 'trocar' : 'definir' %></summary>
+    <form method="post" action="/time/<%= ag.codigo %>/parceiro" class="form inline">
+      <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="voltar" value="<%= voltar %>">
+      <select name="parceiro" aria-label="Pessoa parceira de <%= ag.nome %>">
+        <option value="">Sem pessoa parceira</option>
+        <option value="gestor_bid"<%= ag.parceiroGestorBid ? ' selected' : '' %>>Gestor do Bid de cada edital</option>
+        <% for (const u of usuarios) { %><option value="<%= u.id %>"<%= ag.parceiro && ag.parceiro.id === u.id ? ' selected' : '' %>><%= u.name %> · <%= u.email %></option><% } %>
+      </select>
+      <button class="btn">Salvar</button>
+    </form>
+  </details>
+  <% } %>
+</div>
