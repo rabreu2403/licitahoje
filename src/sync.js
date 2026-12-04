@@ -225,7 +225,13 @@ function coletarNoColetor(fonte, { log }) {
 function fecharColetor() { if (coletor) { coletor.disconnect(); coletor = null; } }
 
 async function runSync({ sources, log = console.log } = {}) {
-  const { rows: todas } = await db.query('SELECT * FROM fontes ORDER BY id');
+  // Fila pela fonte que está há mais tempo sem coletar (nunca coletada primeiro). Antes era pela ordem de cadastro:
+  // as fontes do fim (Cemig, Caixa, Licitar Digital) só rodavam ~50 min depois do início, e a cada reinício do app
+  // (deploy) a fila recomeçava e elas ficavam horas sem coletar (04/12/2026).
+  const { rows: todas } = await db.query(
+    `SELECT f.* FROM fontes f
+       LEFT JOIN LATERAL (SELECT max(s.started_at) AS ult FROM sync_runs s WHERE s.fonte = f.slug) u ON true
+      ORDER BY u.ult NULLS FIRST, f.id`);
   const tag = plataformaTagger(todas);
   const filtro = sources && sources.length ? sources : config.sync.sources;
   const alvo = todas.filter((f) => f.ativo && CONECTORES[f.tipo] && (!filtro.length || filtro.includes(f.slug) || filtro.includes('todas')));
