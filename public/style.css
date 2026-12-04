@@ -623,3 +623,17 @@ input.sugerindo { background-image: linear-gradient(90deg, transparent, rgba(200
 .abas-grupo.encerradas .abas a { color: #8a918c; }
 .abas-grupo.encerradas .abas a.on { background: var(--creme2); color: var(--txt); box-shadow: none; }
 @media (max-width: 700px) { .abas-grupo.encerradas { padding-left: 0; border-left: 0; } }
+
+/* Base de Dados: opções da limpeza com "?" explicativo */
+.opcoes-titulo { font-size: 1.25rem; font-weight: 400; margin: 1.2rem 0 .6rem; color: var(--pri); }
+.opcoes-limpeza { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; margin-bottom: 1rem; }
+.opcao-campo { background: var(--bg); border: 1px solid var(--borda); border-radius: 12px; padding: .8rem .9rem; display: flex; flex-direction: column; gap: .4rem; }
+.opcao-topo { display: flex; align-items: flex-start; justify-content: space-between; gap: .5rem; flex-wrap: wrap; }
+.opcao-topo label { font-weight: 600; color: var(--pri); }
+.opcao-entrada { display: flex; align-items: center; gap: .5rem; }
+.opcao-entrada input { width: 7rem; }
+.opcao-entrada span { color: var(--muted); }
+.ajuda-campo > summary { list-style: none; width: 22px; height: 22px; border-radius: 50%; background: var(--pri); color: #fff; font-weight: 700; font-size: .8rem; display: inline-flex; align-items: center; justify-content: center; user-select: none; }
+.ajuda-campo > summary:hover, .ajuda-campo[open] > summary { background: var(--lima); color: var(--pri); }
+.opcao-campo { position: relative; }
+.ajuda-campo > div { position: absolute; left: .5rem; right: .5rem; top: 2.6rem; z-index: 15; background: var(--card); border: 1px solid var(--borda); border-left: 4px solid var(--pri); border-radius: 8px; padding: .6rem .8rem; font-size: .85rem; line-height: 1.45; box-shadow: 0 8px 22px rgba(14,59,50,.18); }
