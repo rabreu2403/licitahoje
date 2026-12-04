@@ -1,0 +1,29 @@
+<%- include('partials/header', { titulo: 'Revisões do Agente Machado' }) %>
+<p class="muted"><a href="/time">Time de Licitação</a> › Agente Machado</p>
+<h1>Revisões do Agente Machado</h1>
+<p class="muted" style="max-width:900px">O Machado revisa os pareceres da Alana que foram aprovados e os editais acompanhados com parecer "vale a pena" ou "talvez": diz se concorda, aponta riscos, recomenda a estratégia de preço e confere nossos atestados e balanço no cofre de documentos. <% if (agente.parceiro) { %><strong><%= agente.parceiro.name %></strong> aprova<% } else { %>O administrador aprova<% } %> ou pede ajuste.</p>
+<% if (!iaLigada) { %><div class="flash aviso">A IA está desligada: falta a chave ANTHROPIC_API_KEY nos Secrets do Replit.</div><% } %>
+<% if (!agente.ativo) { %><div class="flash aviso">O Agente Machado está pausado. <a href="/time#machado">Ative no Time de Licitação</a>.</div><% } %>
+<nav class="abas" style="margin-bottom:1rem">
+  <% for (const [k, v] of Object.entries(FILTROS)) { %><a href="?f=<%= k %>" class="<%= filtro === k ? 'on' : '' %>"><%= v %><% if (contagem[k]) { %><span class="badge"><%= contagem[k] %></span><% } %></a><% } %>
+</nav>
+<% if (!lista.length) { %><div class="card vazio"><%= filtro === 'aguardando' ? 'Nenhuma revisão aguardando aprovação. Aprove pareceres da Alana para o Machado revisar.' : 'Nada por aqui.' %></div><% } %>
+<% const cr = { alta: 'danger', media: 'warn', baixa: 'ok' }; const rr = { alta: 'risco alto', media: 'risco médio', baixa: 'risco baixo' }; const cc = { sim: 'concorda com a Alana', em_parte: 'concorda em parte', nao: 'discorda da Alana' }; %>
+<% for (const r of lista) { %>
+<section class="card alana-item">
+  <div class="linha">
+    <div style="flex:1;min-width:260px">
+      <div>
+        <% if (r.status === 'pronto') { %><span class="tag <%= cr[r.risco] %>"><%= rr[r.risco] %></span> <span class="tag"><%= cc[r.concorda] %></span><% if (r.n_frag) { %> <span class="tag warn"><%= r.n_frag %> fragilidade(s)</span><% } %>
+        <% } else if (r.status === 'gerando') { %><span class="tag warn">Revisando…</span><% } else { %><span class="tag danger">Não gerada</span><% } %>
+        <small class="muted"><%= r.orgao_nome %><%= r.uf ? ' · ' + r.uf : '' %><% if (r.data_encerramento) { %> · propostas até <%= dataHora(r.data_encerramento) %><% } %><%= r.versao > 1 ? ' · versão ' + r.versao : '' %></small>
+      </div>
+      <p style="margin:.4rem 0"><a href="/time/machado/revisao/<%= r.licitacao_id %>"><strong><%= resumo(r.objeto, 220) %></strong></a></p>
+      <p class="muted" style="margin:0"><%= r.status === 'erro' ? r.erro : (r.resumo_rev || '') %></p>
+      <% if (r.revisao === 'aprovado' && r.revisor) { %><p class="muted" style="margin:.3rem 0 0"><small>Aprovada por <%= r.revisor %> em <%= dataHora(r.revisado_em) %></small></p><% } %>
+    </div>
+    <div class="alana-acoes"><a class="btn sec" href="/time/machado/revisao/<%= r.licitacao_id %>">Abrir revisão</a></div>
+  </div>
+</section>
+<% } %>
+<%- include('partials/footer') %>

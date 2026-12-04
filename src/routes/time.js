@@ -4,6 +4,7 @@ const express = require('express');
 const T = require('../time-licitacao');
 const Alana = require('../agente-alana');
 const Vin = require('../agente-vinicius');
+const Mac = require('../agente-machado');
 const MAX_DOC_MB = 20;
 const uploadDoc = require('multer')({ storage: require('multer').memoryStorage(), limits: { fileSize: MAX_DOC_MB * 1024 * 1024, files: 1 } });
 const parecerIA = require('../parecer');
@@ -31,7 +32,7 @@ const voltar = (req, padrao) => {
 router.get('/time', async (req, res, next) => {
   try {
     const { agentes, usuarios } = await T.listar(req.user.company_id);
-    const numeros = { alana: await Alana.numeros(req.user.company_id), vinicius: await Vin.numeros(req.user.company_id) };
+    const numeros = { alana: await Alana.numeros(req.user.company_id), vinicius: await Vin.numeros(req.user.company_id), machado: await Mac.numeros(req.user.company_id) };
     res.render('time', { agentes, usuarios, numeros, podeEditar: ehAdmin(req), iaLigada: parecerIA.configurado() });
   } catch (e) { next(e); }
 });
@@ -64,7 +65,7 @@ router.get('/time/alana/parecer/:lid', async (req, res, next) => {
     const { rows: [l] } = await db.query('SELECT id, objeto, orgao_nome, numero, uf, data_encerramento FROM licitacoes WHERE id = $1', [lid]);
     if (!parecer || !l) return res.status(404).render('erro', { titulo: 'Parecer não encontrado', mensagem: 'A Agente Alana ainda não analisou este edital.' });
     const { rows: [fav] } = await db.query('SELECT 1 FROM favoritos WHERE company_id = $1 AND licitacao_id = $2', [req.user.company_id, lid]);
-    res.render('time-alana-parecer', { l, parecer, parecerIA, acompanhado: !!fav, podeRevisar: await podeRevisar(req), base: `/time/alana/parecer/${lid}` });
+    res.render('time-alana-parecer', { l, parecer, parecerIA, acompanhado: !!fav, podeRevisar: await podeRevisar(req), base: `/time/alana/parecer/${lid}`, revMachado: await Mac.obter(req.user.company_id, lid) });
   } catch (e) { next(e); }
 });
 
@@ -178,6 +179,58 @@ router.post('/time/vinicius/pedir/:lid', async (req, res, next) => {
     const n = itens.length ? await Vin.pedir(req.user.company_id, itens, { user: req.user }) : 0;
     flash(req, n ? 'ok' : 'aviso', n ? `${n} documento(s) pedido(s) por e-mail.` : 'Nada a pedir: os documentos deste edital estão em dia.');
     res.redirect(`/time/vinicius/documentos#edital-${ch.licitacao.id}`);
+  } catch (e) { next(e); }
+});
+
+// ---------- Agente Machado: revisões ----------
+async function parceiroOuAdmin(req, codigo) {
+  if (ehAdmin(req)) return true;
+  const { agente } = await T.obter(req.user.company_id, codigo);
+  return !!(agente && agente.parceiro && agente.parceiro.id === req.user.id);
+}
+const FILTROS_MAC = { aguardando: 'Aguardando aprovação', aprovado: 'Aprovadas', andamento: 'Revisando ou com erro' };
+
+router.get('/time/machado/revisoes', async (req, res, next) => {
+  try {
+    const ci = req.user.company_id;
+    const filtro = FILTROS_MAC[req.query.f] ? req.query.f : 'aguardando';
+    const [{ agente }, lista, numeros] = await Promise.all([T.obter(ci, 'machado'), Mac.listar(ci, filtro), Mac.numeros(ci)]);
+    const { rows: [and] } = await db.query("SELECT count(*)::int AS n FROM revisoes_machado WHERE company_id = $1 AND status IN ('gerando', 'erro')", [ci]);
+    res.render('time-machado', { agente, lista, filtro, FILTROS: FILTROS_MAC, contagem: { aguardando: numeros.aguardando, aprovado: numeros.aprovadas, andamento: and.n },
+      pode: await parceiroOuAdmin(req, 'machado'), podeEditar: ehAdmin(req), iaLigada: Mac.configurado(), VEREDITOS: parecerIA.VEREDITOS });
+  } catch (e) { next(e); }
+});
+
+router.get('/time/machado/revisao/:lid', async (req, res, next) => {
+  try {
+    const lid = Number(req.params.lid) || 0;
+    const rev = await Mac.obter(req.user.company_id, lid);
+    const { rows: [l] } = await db.query('SELECT id, objeto, orgao_nome, numero, uf, data_encerramento, valor_estimado FROM licitacoes WHERE id = $1', [lid]);
+    if (!rev || !l) return res.status(404).render('erro', { titulo: 'Revisão não encontrada', mensagem: 'O Agente Machado ainda não revisou este edital.' });
+    const parecer = await parecerIA.obter(req.user.company_id, lid);
+    res.render('time-machado-revisao', { l, rev, parecer, VEREDITOS: parecerIA.VEREDITOS, pode: await parceiroOuAdmin(req, 'machado') });
+  } catch (e) { next(e); }
+});
+
+router.post('/time/machado/revisao/:lid', async (req, res, next) => {
+  try {
+    const lid = Number(req.params.lid) || 0;
+    if (!(await parceiroOuAdmin(req, 'machado'))) { flash(req, 'erro', 'Somente a pessoa parceira do Machado ou o administrador.'); return res.redirect(`/time/machado/revisao/${lid}`); }
+    const d = String(req.body.decisao || '');
+    const r = d === 'refazer' ? await Mac.iniciar(req.user.company_id, lid) : await Mac.decidir(req.user.company_id, lid, d, req.body.nota, req.user);
+    if (!r.ok) flash(req, 'erro', r.erro || 'Não foi possível.');
+    else flash(req, 'ok', d === 'aprovado' ? 'Revisão aprovada.' : 'O Machado está refazendo a revisão. Fica pronta em 1 a 3 minutos; atualize a página.');
+    res.redirect(`/time/machado/revisao/${lid}`);
+  } catch (e) { next(e); }
+});
+
+// Pedir a revisão do Machado para um edital (a partir do parecer da Alana).
+router.post('/time/machado/pedir/:lid', async (req, res, next) => {
+  try {
+    const lid = Number(req.params.lid) || 0;
+    const r = await Mac.iniciar(req.user.company_id, lid);
+    flash(req, r.ok ? 'ok' : 'erro', r.ok ? 'O Machado começou a revisar. Fica pronto em 1 a 3 minutos.' : r.erro);
+    res.redirect(r.ok ? `/time/machado/revisao/${lid}` : `/time/alana/parecer/${lid}`);
   } catch (e) { next(e); }
 });
 

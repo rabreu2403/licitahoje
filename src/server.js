@@ -109,6 +109,7 @@ app.use((err, req, res, next) => {
   require('./comunicados').iniciar(); // comunicados oficiais do PNCP e do Portal de Compras
   require('./agente-vinicius').iniciar(); // Time de Licitação: Agente Vinicius (documentos vencendo e faltantes)
   require('./agente-alana').iniciar(); // Time de Licitação: Agente Alana analisa os editais filtrados no Perfil
+  require('./agente-machado').iniciarAgenda(); // Time de Licitação: Agente Machado revisa os pareceres aprovados
   if (!require('./assistente').configurado()) console.warn('[aviso] Assistente de IA desligado: defina ANTHROPIC_API_KEY nos Secrets do Replit.');
 })().catch((e) => { console.error('Falha ao iniciar:', e); process.exit(1); });
 

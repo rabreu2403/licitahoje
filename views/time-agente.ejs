@@ -40,18 +40,18 @@
     <% if (!podeEditar) { %><p class="muted"><small>Somente o administrador da empresa altera os agentes.</small></p><% } %>
   </section>
   <aside>
-    <% if (agente.codigo === 'alana') { %>
-    <form class="card form" id="ajustes" method="post" action="/time/alana/ajustes">
+    <% if (agente.config && Object.keys(agente.config).length) { %>
+    <form class="card form" id="ajustes" method="post" action="/time/<%= agente.codigo %>/ajustes">
       <input type="hidden" name="_csrf" value="<%= csrf %>">
       <h2 style="margin:0">Ajustes de trabalho</h2>
       <fieldset<%= podeEditar ? '' : ' disabled' %> style="border:0;padding:0">
-        <label>Nota mínima do edital
+        <% if ('nota_minima' in agente.config) { %><label>Nota mínima do edital
           <select name="nota_minima"><% for (const n of [5, 4, 3]) { %><option value="<%= n %>"<%= agente.config.nota_minima === n ? ' selected' : '' %>><%= n === 5 ? 'Só nota 5' : n === 4 ? 'Nota 4 e 5' : 'Nota 3, 4 e 5' %></option><% } %></select>
-        </label>
-        <label>Limite de pareceres por dia <small>cada parecer gasta créditos da API</small><input type="number" name="limite_dia" min="1" max="200" value="<%= agente.config.limite_dia %>"></label>
+        </label><% } %>
+        <label>Limite de <%= agente.codigo === 'alana' ? 'pareceres' : 'revisões' %> por dia <small>cada parecer gasta créditos da API</small><input type="number" name="limite_dia" min="1" max="200" value="<%= agente.config.limite_dia %>"></label>
       </fieldset>
       <% if (podeEditar) { %><button class="btn sec">Salvar ajustes</button><% } %>
-      <a href="/time/alana/pareceres">Ver pareceres da Alana →</a>
+      <% if (agente.codigo === 'alana') { %><a href="/time/alana/pareceres">Ver pareceres da Alana →</a><% } else if (agente.codigo === 'machado') { %><a href="/time/machado/revisoes">Ver revisões do Machado →</a><% } %>
     </form>
     <% } %>
     <div class="card"><h2>Lê</h2><p class="muted" style="margin:0"><%= agente.le %></p></div>

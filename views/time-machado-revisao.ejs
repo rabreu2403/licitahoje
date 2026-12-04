@@ -1,0 +1,49 @@
+<%- include('partials/header', { titulo: 'Revisão do Agente Machado' }) %>
+<p class="muted"><a href="/time">Time de Licitação</a> › <a href="/time/machado/revisoes">Agente Machado</a> › revisão</p>
+<h1 style="font-size:2rem"><%= resumo(l.objeto, 160) %></h1>
+<p class="muted"><%= l.orgao_nome %><%= l.numero ? ' · ' + l.numero : '' %><% if (l.valor_estimado) { %> · estimado <%= moeda(l.valor_estimado) %><% } %><% if (l.data_encerramento) { %> · propostas até <%= dataHora(l.data_encerramento) %><% } %> · <a href="/time/alana/parecer/<%= l.id %>">parecer da Alana</a> · <a href="/licitacoes/<%= l.id %>">edital</a></p>
+<% const c = rev.conteudo; const cr = { alta: 'danger', media: 'warn', baixa: 'claro' }; const cc = { sim: 'Concorda com a Alana', em_parte: 'Concorda em parte com a Alana', nao: 'Discorda da Alana' }; %>
+<% if (rev.status === 'gerando') { %>
+  <div class="card"><span class="tag warn">Revisando…</span> Fica pronto em 1 a 3 minutos. <a href="">Atualizar</a></div>
+<% } else if (rev.status === 'erro') { %>
+  <div class="card"><span class="tag danger">Não foi possível revisar</span> <%= rev.erro %></div>
+<% } %>
+<% if (pode && rev.status !== 'gerando') { %>
+<section class="card">
+  <div class="linha">
+    <div><strong>Aprovação:</strong> <% if (rev.revisao === 'aprovado') { %><span class="tag ok">aprovada</span><% if (rev.revisor) { %> <small class="muted">por <%= rev.revisor %> em <%= dataHora(rev.revisado_em) %></small><% } %><% } else { %><span class="tag warn">aguardando</span><% } %>
+      <% if (rev.pedido_ajuste) { %><br><small class="muted">Último ajuste pedido: <%= rev.pedido_ajuste %></small><% } %></div>
+  </div>
+  <form method="post" action="/time/machado/revisao/<%= l.id %>" class="form inline">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <input name="nota" placeholder="Observação, ou o que o Machado deve ajustar" maxlength="2000">
+    <% if (rev.status === 'pronto' && rev.revisao !== 'aprovado') { %><button class="btn" name="decisao" value="aprovado">Aprovar</button><% } %>
+    <button class="btn sec" name="decisao" value="ajustar">Pedir ajuste</button>
+    <button class="btn sec" name="decisao" value="refazer" formnovalidate>Revisar de novo</button>
+  </form>
+</section>
+<% } %>
+<% if (rev.status === 'pronto' && c) { %>
+<section class="card parecer-ia">
+  <h2>Revisão <span class="tag <%= cr[c.risco_geral] %>">risco <%= c.risco_geral === 'media' ? 'médio' : c.risco_geral === 'alta' ? 'alto' : 'baixo' %></span> <span class="tag"><%= cc[c.concorda_com_alana] %></span></h2>
+  <p><strong><%= c.resumo %></strong></p>
+  <p class="muted"><%= c.comentario_alana %></p>
+  <h3>Estratégia de preço</h3>
+  <p><b><%= c.estrategia_preco.recomendacao %></b> · <%= c.estrategia_preco.faixa %></p>
+  <p><%= c.estrategia_preco.justificativa %></p>
+  <% if (c.estrategia_preco.cuidados.length) { %><ul><% for (const x of c.estrategia_preco.cuidados) { %><li><%= x %></li><% } %></ul><% } %>
+  <h3>Fragilidades da nossa documentação</h3>
+  <% if (!c.fragilidades.length) { %><p class="muted">Nenhuma fragilidade encontrada.</p><% } else { %>
+  <table class="tabela"><thead><tr><th>Documento</th><th>Problema</th><th>Ajuste recomendado</th></tr></thead><tbody>
+  <% for (const f of c.fragilidades) { %><tr><td><span class="tag <%= cr[f.gravidade] %>"><%= f.gravidade === 'media' ? 'média' : f.gravidade %></span> <%= f.documento %></td><td><%= f.problema %></td><td><%= f.ajuste %></td></tr><% } %>
+  </tbody></table>
+  <p><small><a href="/time/vinicius/documentos">Abrir o cofre de documentos (Agente Vinicius)</a></small></p>
+  <% } %>
+  <h3>Riscos</h3>
+  <ul><% for (const r of c.riscos) { %><li><span class="tag <%= cr[r.gravidade] %>"><%= r.gravidade === 'media' ? 'média' : r.gravidade %></span> <%= r.descricao %> <span class="muted">· <%= r.mitigacao %></span></li><% } %></ul>
+  <h3>Próximos passos</h3>
+  <ol><% for (const p of c.proximos_passos) { %><li><%= p %></li><% } %></ol>
+  <p class="muted"><small>Base: <%= c.base %> · Versão <%= rev.versao %>, gerada em <%= dataHora(rev.atualizado_em) %>. A IA pode errar: confira sempre no edital.</small></p>
+</section>
+<% } %>
+<%- include('partials/footer') %>

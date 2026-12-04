@@ -20,5 +20,9 @@
   <% } %>
 </section>
 <% } %>
+<% if (parecer.status === 'pronto' && ['vale', 'talvez'].includes(parecer.veredito)) { %>
+<section class="card linha"><span><strong>Agente Machado:</strong> <% if (locals.revMachado) { %><a href="/time/machado/revisao/<%= l.id %>">ver a revisão de riscos e estratégia</a><% } else { %><span class="muted">revisa quando o parecer for aprovado.</span><% } %></span>
+  <% if (!locals.revMachado) { %><form method="post" action="/time/machado/pedir/<%= l.id %>"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn sec">Pedir a revisão agora</button></form><% } %></section>
+<% } %>
 <%- include('partials/parecer-ia', { base }) %>
 <%- include('partials/footer') %>
