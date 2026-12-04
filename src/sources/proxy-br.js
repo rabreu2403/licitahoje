@@ -131,7 +131,10 @@ function confWireguard() {
 const configurada = () => !!estado.modo;
 const disponivel = () => !!(estado.modo && estado.pronto && proxy);
 const automatico = () => process.env.PROXY_BR_AUTO !== '0';
-const hostsFixos = () => String(process.env.PROXY_BR_HOSTS || '').split(/[\s,;]+/).map((h) => h.trim().toLowerCase()).filter(Boolean);
+// Sites que só abrem por IP do Brasil e não avisam com 403 (redirecionam para uma página de erro com HTTP 200), então
+// a tentativa automática não percebe: sempre pela saída no Brasil, quando ela existe.
+const HOSTS_BR_PADRAO = ['redeempresas.com.br'];
+const hostsFixos = () => [...HOSTS_BR_PADRAO, ...String(process.env.PROXY_BR_HOSTS || '').split(/[\s,;]+/).map((h) => h.trim().toLowerCase()).filter(Boolean)];
 
 // Fonte em coleta: config.proxy_br vale para todos os pedidos dela.
 const contexto = new AsyncLocalStorage();

@@ -20,8 +20,10 @@ const api = require('./api');
 const licitar = require('./licitar');
 const caixa = require('./caixa');
 const petronect = require('./petronect');
+const sebrae = require('./sebrae');
+const paradigma = require('./paradigma');
 
-const CONECTORES = { pncp, comprasgov, dou, doe, web, api, licitar, caixa, petronect };
+const CONECTORES = { pncp, comprasgov, dou, doe, web, api, licitar, caixa, petronect, sebrae, paradigma };
 
 const TIPOS = {
   pncp: 'API do PNCP',
@@ -34,6 +36,8 @@ const TIPOS = {
   licitar: 'Portal de compras próprio feito na Licitar Digital (ex.: Cemig)',
   caixa: 'Licitações CAIXA (pelos avisos da Caixa no DOU; o portal barra robôs)',
   petronect: 'Petronect (portal de compras da Petrobras; feed público das oportunidades abertas)',
+  sebrae: 'Canal do Fornecedor Sebrae (licitações em andamento de todos os Sebrae)',
+  paradigma: 'Portal de compras WBC da Paradigma (ex.: Rede Empresas)',
 };
 
 module.exports = { CONECTORES, TIPOS };

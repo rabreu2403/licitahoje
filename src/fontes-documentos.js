@@ -155,6 +155,16 @@ async function localizar(l) {
       erros.push(`PNCP (${e.message})`);
     }
   }
+  // Canal do Fornecedor Sebrae: arquivos da página do processo, baixados com a sessão do portal.
+  if (require('./sources/sebrae').ehSebrae(l)) {
+    try {
+      const lista = await require('./sources/sebrae').documentos(l);
+      if (lista.length) return { lista, origem: 'Canal do Fornecedor Sebrae' };
+      erros.push('o Canal do Fornecedor Sebrae não tem arquivos publicados para este processo');
+    } catch (e) {
+      erros.push(`Canal do Fornecedor Sebrae (${e.message})`);
+    }
+  }
   // Portal próprio na Licitar Digital (ex.: Cemig): o edital é o ZIP indicado pela própria busca do portal.
   const doPortal = await require('./sources/licitar').documentos(l);
   if (doPortal.length) return { lista: doPortal, origem: 'portal de compras da fonte' };

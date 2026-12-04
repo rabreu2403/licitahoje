@@ -72,6 +72,10 @@ function alvos(fonte, hoje = new Date()) {
     }
     case 'licitar':
       return require('./sources/licitar').alvoSondagem(fonte);
+    case 'sebrae':
+      return require('./sources/sebrae').alvoSondagem(fonte);
+    case 'paradigma':
+      return require('./sources/paradigma').alvoSondagem(fonte);
     case 'web':
       return cfg.url ? [{ componente: 'site', nome: 'Página', url: cfg.url, site: true, livre: true, cabecalhos: cfg.cabecalhos }] : site;
     default:
