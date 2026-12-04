@@ -46,7 +46,7 @@
 
 <nav class="abas abas-lista">
   <a href="/licitacoes?<%= qs({ lista: '', pagina: '' }) %>" class="<%= lista === 'avaliar' ? 'on' : '' %>">A avaliar - <%= contagem.avaliar.toLocaleString('pt-BR') %> Encontradas</a>
-  <a href="/licitacoes?<%= qs({ lista: 'analise', pagina: '' }) %>" class="<%= lista === 'analise' ? 'on' : '' %>">Em Análise - <%= contagem.analise.toLocaleString('pt-BR') %></a>
+  <a href="/licitacoes?<%= qs({ lista: 'analise', pagina: '' }) %>" class="<%= lista === 'analise' ? 'on' : '' %>">Acompanhando - <%= contagem.analise.toLocaleString('pt-BR') %></a>
 </nav>
 <div class="resultado-topo">
   <p><strong><%= total.toLocaleString('pt-BR') %></strong> licitação(ões) <%= lista === 'analise' ? 'em análise' : 'a avaliar' %>
