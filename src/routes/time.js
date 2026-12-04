@@ -3,6 +3,9 @@
 const express = require('express');
 const T = require('../time-licitacao');
 const Alana = require('../agente-alana');
+const Vin = require('../agente-vinicius');
+const MAX_DOC_MB = 20;
+const uploadDoc = require('multer')({ storage: require('multer').memoryStorage(), limits: { fileSize: MAX_DOC_MB * 1024 * 1024, files: 1 } });
 const parecerIA = require('../parecer');
 const db = require('../db');
 const { requireLogin, flash } = require('../middleware');
@@ -28,7 +31,7 @@ const voltar = (req, padrao) => {
 router.get('/time', async (req, res, next) => {
   try {
     const { agentes, usuarios } = await T.listar(req.user.company_id);
-    const numeros = { alana: await Alana.numeros(req.user.company_id) };
+    const numeros = { alana: await Alana.numeros(req.user.company_id), vinicius: await Vin.numeros(req.user.company_id) };
     res.render('time', { agentes, usuarios, numeros, podeEditar: ehAdmin(req), iaLigada: parecerIA.configurado() });
   } catch (e) { next(e); }
 });
@@ -98,6 +101,83 @@ router.post('/time/alana/rodar', soAdmin, async (req, res, next) => {
     Alana.rodarEmpresa(ci, { maximo: 5 }).catch((e) => console.error('[alana] analisar agora:', e.message));
     flash(req, 'ok', 'A Alana começou a analisar os próximos editais (até 5 agora). Cada parecer leva de 1 a 3 minutos.');
     res.redirect('/time/alana/pareceres?f=andamento');
+  } catch (e) { next(e); }
+});
+
+// ---------- Agente Vinicius: cofre de documentos e pedidos ----------
+router.get('/time/vinicius/documentos', async (req, res, next) => {
+  try {
+    const ci = req.user.company_id;
+    const [cof, { agente, usuarios }, pedidos] = await Promise.all([Vin.cofre(ci), T.obter(ci, 'vinicius'), Vin.pedidosRecentes(ci)]);
+    const { cnpjs } = cof;
+    const editais = [];
+    for (const l of await Vin.editaisAcompanhados(ci)) {
+      const ch = await Vin.checklistEdital(ci, l.licitacao_id, cof);
+      if (ch) editais.push(ch);
+    }
+    res.render('time-vinicius', { cnpjs, agente, usuarios, editais, pedidos, TIPOS: Vin.TIPOS, MOTIVOS: Vin.MOTIVOS, podeEditar: ehAdmin(req), MAX_DOC_MB, formatarCnpj: require('../perfil').formatarCnpj });
+  } catch (e) { next(e); }
+});
+
+router.post('/time/vinicius/documentos', (req, res, next) => {
+  uploadDoc.single('arquivo')(req, res, async (err) => {
+    const volta = `/time/vinicius/documentos#cnpj-${Number(req.body && req.body.cnpj_id) || ''}`;
+    if (err) { flash(req, 'erro', err.code === 'LIMIT_FILE_SIZE' ? `Arquivo maior que ${MAX_DOC_MB} MB.` : `Falha no envio: ${err.message}`); return res.redirect(volta); }
+    try {
+      if (!req.file) { flash(req, 'erro', 'Selecione o arquivo do documento.'); return res.redirect(volta); }
+      await Vin.guardar(req.user.company_id, {
+        cnpjId: req.body.cnpj_id, tipo: req.body.tipo, titulo: req.body.titulo, validade: req.body.validade,
+        arquivo: { nome: Buffer.from(req.file.originalname, 'latin1').toString('utf8'), mime: req.file.mimetype, buffer: req.file.buffer },
+      }, req.user);
+      flash(req, 'ok', `${Vin.POR_TIPO.get(req.body.tipo).nome}: documento guardado.`);
+      res.redirect(volta);
+    } catch (e) {
+      if (e.publico) { flash(req, 'erro', e.message); return res.redirect(volta); }
+      next(e);
+    }
+  });
+});
+
+router.get('/time/vinicius/documento/:id', async (req, res, next) => {
+  try {
+    const d = await Vin.conteudo(req.user.company_id, Number(req.params.id) || 0);
+    if (!d) return res.status(404).render('erro', { titulo: 'Documento não encontrado', mensagem: 'O documento não existe.' });
+    res.setHeader('Content-Type', d.mime || 'application/octet-stream');
+    res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(d.nome_arquivo)}`);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.send(d.conteudo);
+  } catch (e) { next(e); }
+});
+
+router.post('/time/vinicius/documento/:id/arquivar', async (req, res, next) => {
+  try {
+    if (await Vin.arquivar(req.user.company_id, Number(req.params.id) || 0)) flash(req, 'ok', 'Documento arquivado (continua guardado, só sai da lista).');
+    res.redirect('/time/vinicius/documentos');
+  } catch (e) { next(e); }
+});
+
+router.post('/time/vinicius/responsavel', async (req, res, next) => {
+  try {
+    const { agente } = await T.obter(req.user.company_id, 'vinicius');
+    if (!ehAdmin(req) && !(agente.parceiro && agente.parceiro.id === req.user.id)) { flash(req, 'erro', 'Somente o administrador ou a pessoa parceira do Vinicius.'); return res.redirect('/time/vinicius/documentos#responsaveis'); }
+    await Vin.definirResponsavel(req.user.company_id, req.body.tipo, req.body.user_id);
+    flash(req, 'ok', 'Responsável atualizado.');
+    res.redirect('/time/vinicius/documentos#responsaveis');
+  } catch (e) {
+    if (e.publico || /inválido/.test(e.message)) { flash(req, 'erro', e.message); return res.redirect('/time/vinicius/documentos#responsaveis'); }
+    next(e);
+  }
+});
+
+// Pedir agora os documentos que faltam num edital (qualquer usuário da empresa).
+router.post('/time/vinicius/pedir/:lid', async (req, res, next) => {
+  try {
+    const ch = await Vin.checklistEdital(req.user.company_id, Number(req.params.lid) || 0);
+    if (!ch || !ch.cnpj) { flash(req, 'erro', 'Vincule um CNPJ ao edital acompanhado antes de pedir os documentos.'); return res.redirect('/time/vinicius/documentos#editais'); }
+    const itens = ch.itens.filter((i) => i.situacao !== 'ok').map((i) => ({ cnpjId: ch.cnpj.id, cnpj: ch.cnpj.cnpj, tipo: i.tipo, licitacaoId: ch.licitacao.id, edital: ch.licitacao.objeto, motivo: i.situacao }));
+    const n = itens.length ? await Vin.pedir(req.user.company_id, itens, { user: req.user }) : 0;
+    flash(req, n ? 'ok' : 'aviso', n ? `${n} documento(s) pedido(s) por e-mail.` : 'Nada a pedir: os documentos deste edital estão em dia.');
+    res.redirect(`/time/vinicius/documentos#edital-${ch.licitacao.id}`);
   } catch (e) { next(e); }
 });
 

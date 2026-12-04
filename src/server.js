@@ -107,6 +107,7 @@ app.use((err, req, res, next) => {
   require('./revisao-acesso-ia').iniciar(); // revisão do modelo de acesso das fontes pela IA (4 falhas seguidas)
   require('./sondagem').iniciar(); // sondagem leve das fontes a cada 5 min (separada da coleta)
   require('./comunicados').iniciar(); // comunicados oficiais do PNCP e do Portal de Compras
+  require('./agente-vinicius').iniciar(); // Time de Licitação: Agente Vinicius (documentos vencendo e faltantes)
   require('./agente-alana').iniciar(); // Time de Licitação: Agente Alana analisa os editais filtrados no Perfil
   if (!require('./assistente').configurado()) console.warn('[aviso] Assistente de IA desligado: defina ANTHROPIC_API_KEY nos Secrets do Replit.');
 })().catch((e) => { console.error('Falha ao iniciar:', e); process.exit(1); });
