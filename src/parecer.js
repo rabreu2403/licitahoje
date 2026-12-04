@@ -187,26 +187,31 @@ async function obter(companyId, licitacaoId) {
  * Inicia o parecer em segundo plano. Retorna { ok, erro? } na hora; o resultado fica em pareceres_ia.
  * Só gera para licitação acompanhada pela empresa.
  */
-async function iniciar(companyId, licitacaoId, userId) {
+async function iniciar(companyId, licitacaoId, userId, { origem = 'manual' } = {}) {
   if (!configurado()) return { ok: false, erro: 'O parecer de IA não está configurado (falta a chave ANTHROPIC_API_KEY nos Secrets).' };
   const chave = `${companyId}:${licitacaoId}`;
   if (emAndamento.has(chave)) return { ok: true, jaRodando: true };
-  const { rows: [fav] } = await db.query('SELECT 1 FROM favoritos WHERE company_id=$1 AND licitacao_id=$2', [companyId, licitacaoId]);
-  if (!fav) return { ok: false, erro: 'O parecer de IA é feito só para licitações acompanhadas. Clique em "Acompanhar" primeiro.' };
+  if (origem !== 'alana') {
+    const { rows: [fav] } = await db.query('SELECT 1 FROM favoritos WHERE company_id=$1 AND licitacao_id=$2', [companyId, licitacaoId]);
+    // Parecer já feito pela Agente Alana pode ser refeito mesmo sem acompanhar.
+    const { rows: [daAlana] } = fav ? { rows: [] } : await db.query("SELECT 1 FROM pareceres_ia WHERE company_id=$1 AND licitacao_id=$2 AND origem='alana'", [companyId, licitacaoId]);
+    if (!fav && !daAlana) return { ok: false, erro: 'O parecer de IA é feito só para licitações acompanhadas. Clique em "Acompanhar" primeiro.' };
+  }
   emAndamento.add(chave);
   await db.query(
-    `INSERT INTO pareceres_ia (company_id, licitacao_id, status, solicitado_por, erro, atualizado_em)
-     VALUES ($1,$2,'gerando',$3,NULL,now())
+    `INSERT INTO pareceres_ia (company_id, licitacao_id, status, solicitado_por, erro, atualizado_em, origem, revisao)
+     VALUES ($1,$2,'gerando',$3,NULL,now(),$4,$5)
      ON CONFLICT (company_id, licitacao_id) DO UPDATE SET status='gerando', solicitado_por=$3, erro=NULL, atualizado_em=now()`,
-    [companyId, licitacaoId, userId || null]);
-  gerar(companyId, licitacaoId)
+    [companyId, licitacaoId, userId || null, origem, origem === 'alana' ? 'aguardando' : null]);
+  const p = gerar(companyId, licitacaoId)
     .catch(async (e) => {
       console.error('[parecer]', e.status || '', e.message);
       await db.query(`UPDATE pareceres_ia SET status='erro', erro=$3, atualizado_em=now() WHERE company_id=$1 AND licitacao_id=$2`,
         [companyId, licitacaoId, mensagemErro(e)]).catch(() => {});
+      return null;
     })
     .finally(() => emAndamento.delete(chave));
-  return { ok: true };
+  return { ok: true, pronto: p };
 }
 
 function mensagemErro(e) {
@@ -221,11 +226,11 @@ function mensagemErro(e) {
 }
 
 let semFallback = false;
-async function chamarModelo(content) {
+async function chamarModelo(content, sistema = SISTEMA) {
   const pedido = {
     model: MODELO,
     max_tokens: 32000,
-    system: SISTEMA,
+    system: sistema,
     messages: [{ role: 'user', content }],
     output_config: { effort: ESFORCO, format: { type: 'json_schema', schema: SCHEMA } },
     // Se o modelo principal recusar por engano, a própria API tenta de novo com um modelo alternativo.
@@ -237,7 +242,7 @@ async function chamarModelo(content) {
     const Anthropic = require('@anthropic-ai/sdk');
     if (!semFallback && e instanceof Anthropic.BadRequestError && /fallback/i.test(e.message)) {
       semFallback = true;
-      return chamarModelo(content);
+      return chamarModelo(content, sistema);
     }
     throw e;
   }
@@ -274,7 +279,7 @@ async function gerar(companyId, licitacaoId) {
     ].filter((x) => x !== null).join('\n'),
   });
 
-  const r = await chamarModelo(content);
+  const r = await chamarModelo(content, await sistemaDaEmpresa(companyId));
   if (r.stop_reason === 'refusal') throw Object.assign(new Error('refusal'), { publico: 'A IA não conseguiu analisar este edital.' });
   if (r.stop_reason === 'max_tokens') throw Object.assign(new Error('max_tokens'), { publico: 'O parecer ficou longo demais. Tente de novo.' });
   const texto = r.content.filter((b) => b.type === 'text').map((b) => b.text).join('');
@@ -292,8 +297,23 @@ async function gerar(companyId, licitacaoId) {
   return parecer;
 }
 
+// Instruções do parecer + job description da Agente Alana (Time de Licitação), com as regras da empresa.
+async function sistemaDaEmpresa(companyId) {
+  try {
+    const T = require('./time-licitacao');
+    const { agente } = await T.obter(companyId, 'alana');
+    if (!agente) return SISTEMA;
+    return `${SISTEMA}\n\n${T.instrucao(agente)}`;
+  } catch (e) {
+    console.error('[parecer] job description da Alana:', e.message);
+    return SISTEMA;
+  }
+}
+
 // Preenche só os campos VAZIOS da etapa 1 (o que o usuário escreveu nunca é sobrescrito).
 async function preencherEtapa1(companyId, licitacaoId, p) {
+  const { rows: [fav] } = await db.query('SELECT 1 FROM favoritos WHERE company_id=$1 AND licitacao_id=$2', [companyId, licitacaoId]);
+  if (!fav) return; // parecer da Alana em edital ainda não acompanhado: não cria o fluxo
   await P.garantirFluxo(companyId, licitacaoId);
   const { rows: [e] } = await db.query('SELECT dados FROM processo_etapas WHERE company_id=$1 AND licitacao_id=$2 AND etapa=1', [companyId, licitacaoId]);
   if (!e) return;
@@ -307,4 +327,16 @@ async function preencherEtapa1(companyId, licitacaoId, p) {
     [companyId, licitacaoId, JSON.stringify(novo)]);
 }
 
-module.exports = { configurado, iniciar, obter, VEREDITOS, TIPOS_EXIGENCIA, SCHEMA, _internos: { ehPdf, nomeDoCabecalho, contexto } };
+/**
+ * Ao acompanhar um edital que a Agente Alana já analisou, reaproveita o parecer pronto (sem gastar a IA de novo):
+ * preenche a etapa 1 do fluxo e guarda os arquivos. Retorna false se não havia parecer pronto.
+ */
+async function aproveitar(companyId, licitacaoId) {
+  const { rows: [p] } = await db.query("SELECT conteudo FROM pareceres_ia WHERE company_id=$1 AND licitacao_id=$2 AND status='pronto' AND conteudo IS NOT NULL", [companyId, licitacaoId]);
+  if (!p) return false;
+  await preencherEtapa1(companyId, licitacaoId, p.conteudo);
+  AL.guardar(licitacaoId, { forcar: true }).catch((e) => console.error('[arquivos]', e.message));
+  return true;
+}
+
+module.exports = { aproveitar, configurado, iniciar, obter, VEREDITOS, TIPOS_EXIGENCIA, SCHEMA, _internos: { ehPdf, nomeDoCabecalho, contexto } };
