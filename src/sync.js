@@ -119,6 +119,9 @@ async function coletar(fonte, { tag, log }) {
     const prazoMin = config.sync.prazoFonteMinutos;
     const fim = Date.now() + prazoMin * 60000;
     log(`[sync] ${fonte.nome}: iniciando`);
+    // Plataforma > Fontes: "Não trazer Dispensa e Inexigibilidade" (src/dispensa-inexig.js).
+    const DI = require('./dispensa-inexig');
+    const semDispensa = await DI.ligada().catch(() => false);
     let it = null;
     try {
       it = conector.fetchAll({ fonte, daysBack: config.sync.daysBack, maxPages: config.sync.maxPages, log: logFonte, info })[Symbol.asyncIterator]();
@@ -135,7 +138,8 @@ async function coletar(fonte, { tag, log }) {
         recebidos += itens.length;
         // Diário Oficial: o aviso não vira licitação própria (duplicaria o edital da fonte original, que tem os
         // documentos); fica em avisos_diario para localizar o edital e apontar plataformas não mapeadas.
-        novos += diarios.ehDiario(fonte) ? await diarios.guardar(itens, fonte.slug) : await upsertBatch(itens);
+        novos += diarios.ehDiario(fonte) ? await diarios.guardar(itens, fonte.slug)
+          : await upsertBatch(semDispensa ? itens.filter((x) => !DI.ehDispensaInexig(x)) : itens);
         await db.query('UPDATE sync_runs SET recebidos=$2, novos=$3, caminho=$4 WHERE id=$1', [run.id, recebidos, novos, info.caminho || null]);
       }
       await db.query("UPDATE sync_runs SET status='ok', finished_at=now(), recebidos=$2, novos=$3, mensagem=$4, caminho=$5 WHERE id=$1",

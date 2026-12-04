@@ -891,6 +891,14 @@ CREATE TABLE IF NOT EXISTS base_dados_config (
   atualizado_por         INTEGER REFERENCES users(id) ON DELETE SET NULL
 );
 INSERT INTO base_dados_config (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
+-- Plataforma > Fontes (src/dispensa-inexig.js): "Não trazer Dispensa e Inexigibilidade". Começa desligada.
+CREATE TABLE IF NOT EXISTS coleta_config (
+  id                  INTEGER PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+  sem_dispensa_inexig BOOLEAN NOT NULL DEFAULT false,
+  atualizado_em       TIMESTAMPTZ NOT NULL DEFAULT now(),
+  atualizado_por      INTEGER REFERENCES users(id) ON DELETE SET NULL
+);
+INSERT INTO coleta_config (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
 CREATE TABLE IF NOT EXISTS base_dados_limpezas (
   id             BIGSERIAL PRIMARY KEY,
   inicio         TIMESTAMPTZ NOT NULL DEFAULT now(),

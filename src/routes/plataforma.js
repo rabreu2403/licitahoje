@@ -81,12 +81,39 @@ router.get('/plataforma/fontes', async (req, res, next) => {
     const comunicados = require('../comunicados');
     const sondagens = await sondagem.resumo().catch(() => ({}));
     const oficiais = await comunicados.recentes().catch(() => []);
+    // "Não trazer Dispensa e Inexigibilidade": ao ligar, a tela pergunta se exclui os que já estão na base.
+    const DI = require('../dispensa-inexig');
+    const dispensa = { ligada: await DI.ligada(), estado: { ...DI.estado }, perguntar: null };
+    if (dispensa.ligada && req.query.dispensa === 'perguntar' && !DI.estado.rodando) dispensa.perguntar = await DI.contar();
     res.render('fontes', {
+      dispensa,
       fontes, TIPOS, EXEMPLOS, editar: null, previa, problemas, porSlug, naoLocalizados, duplicatas, remocao, sincronizando, mapeamentos, iaLigada, revisoesIa,
       semAcento: require('../sources/text').sem,
       sondagens, sondagemSituacao: sondagem.situacao(), oficiais, oficiaisEstado: comunicados.estado, ORGAOS: comunicados.ORGAOS,
       saidaBr: require('../sources/proxy-br').situacao(),
     });
+  } catch (e) { next(e); }
+});
+
+router.post('/plataforma/fontes/dispensa-inexig', async (req, res, next) => {
+  try {
+    const DI = require('../dispensa-inexig');
+    const antes = await DI.ligada();
+    const ligar = req.body.ligada === 'on' || req.body.ligada === '1';
+    await DI.salvar(ligar, req.user && req.user.id);
+    if (ligar && !antes) return res.redirect('/plataforma/fontes?dispensa=perguntar#dispensa');
+    flash(req, 'ok', ligar ? 'A coleta não traz Dispensa e Inexigibilidade.' : 'A coleta volta a trazer Dispensa e Inexigibilidade.');
+    res.redirect('/plataforma/fontes#dispensa');
+  } catch (e) { next(e); }
+});
+
+router.post('/plataforma/fontes/dispensa-inexig/excluir', async (req, res, next) => {
+  try {
+    const DI = require('../dispensa-inexig');
+    if (!(await DI.ligada())) flash(req, 'aviso', 'Ligue a opção antes de excluir.');
+    else if (DI.iniciar()) flash(req, 'ok', 'Exclusão iniciada (backup do banco primeiro). Recarregue a página para acompanhar.');
+    else flash(req, 'aviso', 'A exclusão já está em andamento.');
+    res.redirect('/plataforma/fontes#dispensa');
   } catch (e) { next(e); }
 });
 

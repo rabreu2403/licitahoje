@@ -19,6 +19,37 @@
 <% if (sincronizando) { %>
 <p class="fonte-ok"><span class="tag warn">Sincronização em andamento</span> desde <%= dataHora(sincronizando.desde) %>, coletando agora: <strong><%= sincronizando.fonte %></strong>. Os avisos de cada fonte mudam quando a coleta dela terminar.</p>
 <% } %>
+<section class="card" id="dispensa">
+  <h2>Dispensa e Inexigibilidade</h2>
+  <form method="post" action="/plataforma/fontes/dispensa-inexig" class="form-inline">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <label class="check"><input type="checkbox" name="ligada" <%= dispensa.ligada ? 'checked' : '' %>> Não trazer editais de Dispensa e Inexigibilidade para o LicitaOK</label>
+    <button class="btn">Salvar</button>
+  </form>
+  <small class="muted">Desligada, a coleta traz essas modalidades de todas as fontes. Ligada, elas deixam de entrar na base.</small>
+  <% if (dispensa.estado.rodando) { %>
+    <p><span class="girando" role="img" aria-label="Em execução"></span><span class="tag warn">excluindo</span> <%= dispensa.estado.backup ? `${dispensa.estado.excluidos.toLocaleString('pt-BR')} excluído(s) até agora` : 'fazendo o backup do banco' %></p>
+  <% } else if (dispensa.estado.fim && dispensa.estado.erro) { %>
+    <p><span class="tag danger">exclusão não concluída</span> <%= dispensa.estado.erro %></p>
+  <% } else if (dispensa.estado.fim) { %>
+    <p><span class="tag ok">exclusão concluída</span> <%= dispensa.estado.excluidos.toLocaleString('pt-BR') %> edital(is) excluído(s). <small class="muted">Backup: <%= dispensa.estado.backup %></small></p>
+  <% } %>
+  <% if (dispensa.perguntar !== null) { %>
+    <div class="fonte-ok">
+      <% if (dispensa.perguntar > 0) { %>
+        <p><strong>Deseja excluir da base os <%= dispensa.perguntar.toLocaleString('pt-BR') %> editais de Dispensa e Inexigibilidade que não têm acompanhamento?</strong>
+          <br><small class="muted">Ficam os que alguma empresa acompanha ou em que alguém registrou algo (processo, análise, "não tem relevância"...). Antes de excluir é feito um backup do banco.</small></p>
+        <form method="post" action="/plataforma/fontes/dispensa-inexig/excluir" class="form-inline" data-em-execucao>
+          <input type="hidden" name="_csrf" value="<%= csrf %>">
+          <button class="btn perigo">Excluir</button>
+          <a class="btn sec" href="/plataforma/fontes#dispensa">Manter na base</a>
+        </form>
+      <% } else { %>
+        <p>Não há editais de Dispensa e Inexigibilidade sem acompanhamento na base.</p>
+      <% } %>
+    </div>
+  <% } %>
+</section>
 <% if (problemas.length) { %>
 <%# Recolhido como a pasta "Diários Oficiais": a linha fechada já diz quantas e quais fontes. %>
 <details class="grupo-fontes com-problema fonte-problemas">
