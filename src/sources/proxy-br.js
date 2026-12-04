@@ -424,11 +424,28 @@ function iniciar() {
   else depois();
 }
 
+/**
+ * No processo da coleta (src/coletor.js): usa a saída que o processo do site já abriu, sem subir outro wireproxy.
+ * Antes disso o coletor não ligava a saída pelo Brasil, e as fontes coletadas lá nunca saíam por ela (achado em
+ * 04/12/2026: a Licitar Digital dava 403 na coleta e respondia normal pelo /diag/buscar, que roda no site).
+ */
+function iniciarNoColetor() {
+  configurar();
+  if (estado.modo !== 'wireguard') return;
+  const conferir = () => portaAberta().then((ok) => {
+    if (ok && !estado.pronto) estado.desde = new Date();
+    estado.pronto = ok;
+    estado.erro = ok ? null : 'a saída pelo Brasil do processo do site ainda não está aberta';
+  }).catch(() => {});
+  conferir();
+  setInterval(conferir, 30_000).unref();
+}
+
 function parar() { if (filho) filho.kill(); }
 process.once('exit', parar);
 
 module.exports = {
-  iniciar, testar, situacao, comFonte, deveUsar, vale, aprender, soAprendido, esquecer, conectar, disponivel, configurada,
+  iniciar, iniciarNoColetor, testar, situacao, comFonte, deveUsar, vale, aprender, soAprendido, esquecer, conectar, disponivel, configurada,
   // para os testes
   _lerUrl: lerUrl,
   _normalizarConf: normalizarConf,

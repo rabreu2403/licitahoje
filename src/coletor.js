@@ -17,6 +17,8 @@
 // As threads abertas depois (leitura de PDF) herdam essa prioridade.
 try { require('os').setPriority(0, 19); } catch { /* sem permissão: segue com a prioridade normal */ }
 const db = require('./db');
+// Saída pelo Brasil: a mesma que o site abriu (VPN WireGuard em 127.0.0.1 ou proxy do secret).
+require('./sources/proxy-br').iniciarNoColetor();
 const sync = require('./sync');
 
 // Testes: um módulo pode trocar conectores neste processo (COLETOR_TESTE_MODULO=caminho).

@@ -223,3 +223,21 @@ test('mostra o servidor e o endereço do arquivo do Proton (para conferir o paí
   assert.deepStrictEqual(br._servidorWireguard(PROTON), { servidor: 'BR#15', endpoint: '146.70.1.2:51820' });
   assert.deepStrictEqual(br._servidorWireguard(PROTON.replace('BR#15', 'US-FL#110').replace(/\n+/g, ' ')), { servidor: 'US-FL#110', endpoint: '146.70.1.2:51820' });
 });
+
+test('proxy-br: o coletor usa a saída já aberta pelo site, sem subir outro wireproxy', async () => {
+  const net = require('net');
+  const srv = net.createServer((s) => s.end());
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const porta = srv.address().port;
+  const codigo = `
+    const br = require(${JSON.stringify(require.resolve('../src/sources/proxy-br'))});
+    br.iniciarNoColetor();
+    setTimeout(() => { console.log(JSON.stringify({ pronta: br.disponivel() })); process.exit(0); }, 1500);`;
+  const out = await new Promise((resolve, reject) => {
+    require('child_process').execFile(process.execPath, ['-e', codigo], {
+      env: { ...process.env, PROXY_BR_URL: '', WIREGUARD_BR_CONF: '[Interface]\nPrivateKey = abc\nAddress = 10.0.0.2/32\n[Peer]\nPublicKey = def\nEndpoint = 1.2.3.4:51820\nAllowedIPs = 0.0.0.0/0', PROXY_BR_PORTA_LOCAL: String(porta) },
+    }, (e, so) => (e ? reject(e) : resolve(so)));
+  });
+  srv.close();
+  assert.deepStrictEqual(JSON.parse(out.trim().split('\n').pop()), { pronta: true });
+});
