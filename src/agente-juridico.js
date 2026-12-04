@@ -12,7 +12,7 @@
 const db = require('./db');
 const T = require('./time-licitacao');
 
-const MODELO = process.env.JURIDICO_MODELO || process.env.PARECER_MODELO || 'claude-opus-5-5';
+const MODELO = require('./ia-modelos').modelo('juridico');
 const MAX_PDFS = 4;
 const MAX_BYTES = 20 * 1024 * 1024;
 const TRAVADO_MIN = 20;

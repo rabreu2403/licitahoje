@@ -1,12 +1,12 @@
 <%- include('partials/header', { titulo: 'Time de Licitação' }) %>
 <h1>Time de Licitação · <%= user.company_name %></h1>
-<p class="muted" style="max-width:900px">Cinco agentes de IA trabalham nos editais junto com pessoas da sua equipe. Eles só <strong>preparam e sugerem</strong>: pareceres, preços, propostas e minutas ficam como rascunho até a pessoa parceira aprovar. Cada agente pode ser pausado ou ativado a qualquer hora.</p>
+<p class="muted" style="max-width:900px">Seis agentes trabalham nos editais junto com pessoas da sua equipe. Eles só <strong>preparam e sugerem</strong>: pareceres, preços, propostas e minutas ficam como rascunho até a pessoa parceira aprovar. Cada agente pode ser pausado ou ativado a qualquer hora.</p>
 <div class="time-fluxo">
   <span class="passo"><i>1</i>Alana analisa</span><span class="seta">→</span>
   <span class="passo"><i>2</i>Machado revisa riscos e estratégia</span><span class="seta">→</span>
   <span class="passo"><i>3</i>Precificador monta preço e proposta</span><span class="seta">→</span>
   <span class="passo"><i>4</i>Jurídico prepara defesa e recursos</span>
-  <span class="passo sempre">◆ o tempo todo: Vinicius cuida dos documentos</span>
+  <span class="passo sempre">◆ o tempo todo: Gerente do Bid coordena e Vinicius cuida dos documentos</span>
 </div>
 <div class="time-grade">
 <% for (const ag of agentes) { %>
@@ -27,6 +27,9 @@
     <% } else if (ag.codigo === 'precificador') { const n = numeros.precificador; %>
     <div class="ag-numeros"><span><b><%= n.aguardando %></b>propostas aguardando</span><span><b><%= n.aprovadas %></b>aprovadas</span></div>
     <p class="muted ag-breve"><small>Começa quando a estratégia do Machado é aprovada num edital acompanhado.</small></p>
+    <% } else if (ag.codigo === 'gerente') { const n = numeros.gerente; %>
+    <div class="ag-numeros"><span><b><%= n.andamento %></b>editais em andamento</span><span><b><%= n.urgentes %></b>perto do prazo</span><span><b><%= n.sem_gerente %></b>sem Gestor do Bid</span></div>
+    <p class="muted ag-breve"><small>Não usa IA: junta o que os outros agentes entregaram e aponta o próximo passo.</small></p>
     <% } else if (ag.codigo === 'juridico') { const n = numeros.juridico; %>
     <div class="ag-numeros"><span><b><%= n.aguardando %></b>minutas aguardando</span><span><b><%= n.aprovadas %></b>aprovadas</span><span><b><%= n.perdidos %></b>perdidos sem recurso</span></div>
     <p class="muted ag-breve"><small>Prepara as contrarrazões sozinho quando um edital vira "ganhou". As demais peças, sob pedido.</small></p>
@@ -35,7 +38,7 @@
     <% } else { %>
     <p class="muted ag-breve"><small>O trabalho automático deste agente começa na etapa <%= ag.etapa %> do Time de Licitação.</small></p>
     <% } %>
-    <div class="ag-acoes"><% if (ag.codigo === 'alana') { %><a class="btn" href="/time/alana/pareceres">Ver pareceres</a><% } else if (ag.codigo === 'vinicius') { %><a class="btn" href="/time/vinicius/documentos">Ver documentos</a><% } else if (ag.codigo === 'machado') { %><a class="btn" href="/time/machado/revisoes">Ver revisões</a><% } else if (ag.codigo === 'precificador') { %><a class="btn" href="/time/precificador/propostas">Ver propostas</a><% } else if (ag.codigo === 'juridico') { %><a class="btn" href="/time/juridico/minutas">Ver minutas</a><% } %><a class="btn sec" href="/time/<%= ag.codigo %>">📝 Job description</a><% if (ag.personalizado) { %> <span class="tag">versão <%= ag.versao %></span><% } %></div>
+    <div class="ag-acoes"><% if (ag.codigo === 'gerente') { %><a class="btn" href="/time/gerente/painel">Ver painel do bid</a><% } else if (ag.codigo === 'alana') { %><a class="btn" href="/time/alana/pareceres">Ver pareceres</a><% } else if (ag.codigo === 'vinicius') { %><a class="btn" href="/time/vinicius/documentos">Ver documentos</a><% } else if (ag.codigo === 'machado') { %><a class="btn" href="/time/machado/revisoes">Ver revisões</a><% } else if (ag.codigo === 'precificador') { %><a class="btn" href="/time/precificador/propostas">Ver propostas</a><% } else if (ag.codigo === 'juridico') { %><a class="btn" href="/time/juridico/minutas">Ver minutas</a><% } %><a class="btn sec" href="/time/<%= ag.codigo %>">📝 Job description</a><% if (ag.personalizado) { %> <span class="tag">versão <%= ag.versao %></span><% } %></div>
   </section>
 <% } %>
 </div>

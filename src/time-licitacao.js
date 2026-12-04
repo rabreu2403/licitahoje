@@ -23,6 +23,15 @@ const GATILHOS = {
 
 const AGENTES = [
   {
+    codigo: 'gerente', icone: 'gerente', nome: 'Agente Gerente do Bid', cargo: 'Coordenação de cada edital',
+    resumo: ['Acompanha cada edital do início ao resultado: prazo, etapa do fluxo e o que cada agente já entregou', 'Aponta o próximo passo e quem precisa agir', 'Manda ao Gestor do Bid um resumo diário do que vence e do que está parado'],
+    missao: 'Coordenar o Time de Licitação em cada edital acompanhado: conferir prazos, a etapa do fluxo e as entregas da Alana, do Machado, do Vinicius, do Precificador e do Jurídico, apontar o próximo passo e avisar o Gestor do Bid do que está atrasado ou perto do prazo.',
+    gatilhos: ['acompanhamento'], gestorBid: true,
+    le: 'Editais acompanhados, etapas do fluxo, pareceres, revisões, documentos, propostas e minutas dos outros agentes.',
+    entrega: 'Painel do bid com o próximo passo de cada edital e e-mail diário ao Gestor do Bid. Não usa IA: não gasta créditos.',
+    etapa: 0,
+  },
+  {
     codigo: 'alana', icone: 'alana', nome: 'Agente Alana', cargo: 'Analista de Licitação',
     resumo: ['Lê os editais que passam no filtro do Perfil', 'Baixa Edital, Termo de Referência e Especificação Técnica', 'Escreve o parecer: vale a pena, exigências, prazos e riscos'],
     missao: 'Analisar os editais filtrados no Perfil, baixando todos os documentos que o edital tiver, principalmente o Edital, o Termo de Referência e a Especificação Técnica, e fazer um parecer: se vale a pena participar, exigências de habilitação, prazos, riscos e perguntas a esclarecer.',
@@ -71,8 +80,9 @@ const AGENTES = [
 const POR_CODIGO = new Map(AGENTES.map((a) => [a.codigo, a]));
 
 // Ícones de traço (verde-limão sobre o círculo verde-mata).
-const S = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
+const S = '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
 const ICONES = {
+  gerente: `${S}<path d="M5 21V4"/><path d="M5 4h12l-2.5 4L17 12H5"/><path d="M3 21h6"/></svg>`,
   alana: `${S}<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5"/><path d="M14 3l5 5v3"/><path d="M14 3v5h5"/><path d="M8 12h4M8 16h2"/><circle cx="16.5" cy="16.5" r="3"/><path d="M18.7 18.7 21 21"/></svg>`,
   machado: `${S}<path d="M8 21h8"/><path d="M7 18h10"/><path d="M9 18c0-3 .5-5 1.5-7l-2-1.5L11 4l2.5 1 2 3.5-1.5 1.5c1 2 1.5 4 1.5 8"/></svg>`,
   precificador: `${S}<rect x="5" y="2.5" width="14" height="19" rx="2"/><rect x="8" y="5.5" width="8" height="4" rx=".6"/><path d="M8.5 13h.01M12 13h.01M15.5 13h.01M8.5 16.5h.01M12 16.5h.01M15.5 16.5v2"/></svg>`,
@@ -93,7 +103,7 @@ function montar(padrao, linha, usuarios) {
     missao: l.missao || padrao.missao,
     regras: l.regras || '',
     gatilhos: Array.isArray(l.gatilhos) ? l.gatilhos.filter((g) => GATILHOS[g]) : padrao.gatilhos,
-    ativo: linha ? l.ativo !== false : true,
+    ativo: linha ? l.ativo === true : false, // começa pausado (pedido do Roberto, 2026-12-04)
     versao: l.versao || 1,
     alteradoEm: linha ? l.alterado_em : null,
     alteradoPor: l.alterado_por_nome || null,

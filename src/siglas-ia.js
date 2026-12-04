@@ -12,7 +12,7 @@
  */
 const db = require('./db');
 
-const MODELO = process.env.APELIDO_MODELO || 'claude-haiku-5-5';
+const MODELO = require('./ia-modelos').modelo('apelido');
 const LOTE = 50;
 const POR_SYNC = 200;
 const configurado = () => !!process.env.ANTHROPIC_API_KEY;

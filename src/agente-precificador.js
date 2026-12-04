@@ -15,7 +15,7 @@ const db = require('./db');
 const T = require('./time-licitacao');
 
 const INTERVALO_MIN = (() => { const n = parseInt(process.env.PRECIFICADOR_INTERVALO_MIN, 10); return Number.isNaN(n) ? 20 : n; })();
-const MODELO = process.env.PRECIFICADOR_MODELO || process.env.PARECER_MODELO || 'claude-opus-5-5';
+const MODELO = require('./ia-modelos').modelo('precificador');
 const MAX_PDFS = 5;
 const MAX_BYTES = 20 * 1024 * 1024;
 const TRAVADO_MIN = 20;
@@ -173,7 +173,7 @@ async function rodada() {
   try {
     const { rows } = await db.query(
       `SELECT DISTINCT r.company_id AS id FROM revisoes_machado r WHERE r.revisao = 'aprovado'
-          AND NOT EXISTS (SELECT 1 FROM agentes_time a WHERE a.company_id = r.company_id AND a.codigo = 'precificador' AND NOT a.ativo)`);
+          AND EXISTS (SELECT 1 FROM agentes_time a WHERE a.company_id = r.company_id AND a.codigo = 'precificador' AND a.ativo)`);
     for (const { id } of rows) {
       try {
         const r = await rodarEmpresa(id, { maximo: 3 });

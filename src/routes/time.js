@@ -7,6 +7,7 @@ const Vin = require('../agente-vinicius');
 const Mac = require('../agente-machado');
 const Pre = require('../agente-precificador');
 const Jur = require('../agente-juridico');
+const Ger = require('../agente-gerente');
 const MAX_DOC_MB = 20;
 const uploadDoc = require('multer')({ storage: require('multer').memoryStorage(), limits: { fileSize: MAX_DOC_MB * 1024 * 1024, files: 1 } });
 const parecerIA = require('../parecer');
@@ -34,7 +35,7 @@ const voltar = (req, padrao) => {
 router.get('/time', async (req, res, next) => {
   try {
     const { agentes, usuarios } = await T.listar(req.user.company_id);
-    const numeros = { alana: await Alana.numeros(req.user.company_id), vinicius: await Vin.numeros(req.user.company_id), machado: await Mac.numeros(req.user.company_id), precificador: await Pre.numeros(req.user.company_id), juridico: await Jur.numeros(req.user.company_id) };
+    const numeros = { alana: await Alana.numeros(req.user.company_id), vinicius: await Vin.numeros(req.user.company_id), machado: await Mac.numeros(req.user.company_id), precificador: await Pre.numeros(req.user.company_id), juridico: await Jur.numeros(req.user.company_id), gerente: await Ger.numeros(req.user.company_id) };
     res.render('time', { agentes, usuarios, numeros, podeEditar: ehAdmin(req), iaLigada: parecerIA.configurado() });
   } catch (e) { next(e); }
 });
@@ -293,6 +294,17 @@ router.post('/time/precificador/pedir/:lid', async (req, res, next) => {
     const r = await Pre.iniciar(req.user.company_id, lid);
     flash(req, r.ok ? 'ok' : 'erro', r.ok ? 'O Precificador começou. Fica pronto em 1 a 3 minutos.' : r.erro);
     res.redirect(r.ok ? `/time/precificador/proposta/${lid}` : `/time/machado/revisao/${lid}`);
+  } catch (e) { next(e); }
+});
+
+// ---------- Agente Gerente do Bid: painel com o próximo passo de cada edital ----------
+router.get('/time/gerente/painel', async (req, res, next) => {
+  try {
+    const ci = req.user.company_id;
+    const { rows: [meu] } = await db.query("SELECT count(*)::int AS n FROM favoritos WHERE company_id = $1 AND gerente_id = $2 AND status NOT IN ('ganhou', 'perdeu', 'descartada')", [ci, req.user.id]);
+    const filtro = req.query.f === 'meus' || req.query.f === 'todos' ? req.query.f : (meu.n ? 'meus' : 'todos');
+    const [{ agente }, lista] = await Promise.all([T.obter(ci, 'gerente'), Ger.painel(ci, { gerenteId: filtro === 'meus' ? req.user.id : null })]);
+    res.render('time-gerente', { agente, lista, filtro, meus: meu.n });
   } catch (e) { next(e); }
 });
 
