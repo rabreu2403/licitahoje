@@ -6,6 +6,7 @@ const Alana = require('../agente-alana');
 const Vin = require('../agente-vinicius');
 const Mac = require('../agente-machado');
 const Pre = require('../agente-precificador');
+const Jur = require('../agente-juridico');
 const MAX_DOC_MB = 20;
 const uploadDoc = require('multer')({ storage: require('multer').memoryStorage(), limits: { fileSize: MAX_DOC_MB * 1024 * 1024, files: 1 } });
 const parecerIA = require('../parecer');
@@ -33,7 +34,7 @@ const voltar = (req, padrao) => {
 router.get('/time', async (req, res, next) => {
   try {
     const { agentes, usuarios } = await T.listar(req.user.company_id);
-    const numeros = { alana: await Alana.numeros(req.user.company_id), vinicius: await Vin.numeros(req.user.company_id), machado: await Mac.numeros(req.user.company_id), precificador: await Pre.numeros(req.user.company_id) };
+    const numeros = { alana: await Alana.numeros(req.user.company_id), vinicius: await Vin.numeros(req.user.company_id), machado: await Mac.numeros(req.user.company_id), precificador: await Pre.numeros(req.user.company_id), juridico: await Jur.numeros(req.user.company_id) };
     res.render('time', { agentes, usuarios, numeros, podeEditar: ehAdmin(req), iaLigada: parecerIA.configurado() });
   } catch (e) { next(e); }
 });
@@ -292,6 +293,80 @@ router.post('/time/precificador/pedir/:lid', async (req, res, next) => {
     const r = await Pre.iniciar(req.user.company_id, lid);
     flash(req, r.ok ? 'ok' : 'erro', r.ok ? 'O Precificador começou. Fica pronto em 1 a 3 minutos.' : r.erro);
     res.redirect(r.ok ? `/time/precificador/proposta/${lid}` : `/time/machado/revisao/${lid}`);
+  } catch (e) { next(e); }
+});
+
+// ---------- Agente Jurídico: minutas de impugnação, defesa, contrarrazões e recurso ----------
+const FILTROS_JUR = { aguardando: 'Aguardando aprovação', aprovado: 'Aprovadas', andamento: 'Preparando ou com erro' };
+router.get('/time/juridico/minutas', async (req, res, next) => {
+  try {
+    const ci = req.user.company_id;
+    const filtro = FILTROS_JUR[req.query.f] ? req.query.f : 'aguardando';
+    const [{ agente }, lista, n, perdidos] = await Promise.all([T.obter(ci, 'juridico'), Jur.listar(ci, filtro), Jur.numeros(ci), Jur.perdidosSemRecurso(ci)]);
+    const { rows: [and] } = await db.query("SELECT count(*)::int AS n FROM minutas_juridico WHERE company_id = $1 AND status IN ('gerando', 'erro')", [ci]);
+    res.render('time-juridico', { agente, lista, perdidos, filtro, FILTROS: FILTROS_JUR, TIPOS: Jur.TIPOS, contagem: { aguardando: n.aguardando, aprovado: n.aprovadas, andamento: and.n }, iaLigada: Jur.configurado() });
+  } catch (e) { next(e); }
+});
+
+router.get('/time/juridico/nova/:lid', async (req, res, next) => {
+  try {
+    const lid = Number(req.params.lid) || 0;
+    const ci = req.user.company_id;
+    const { rows: [l] } = await db.query(
+      `SELECT l.id, l.objeto, l.orgao_nome, l.numero, l.data_encerramento, f.status AS status_fav FROM licitacoes l
+         LEFT JOIN favoritos f ON f.company_id = $1 AND f.licitacao_id = l.id WHERE l.id = $2`, [ci, lid]);
+    if (!l) return res.status(404).render('erro', { titulo: 'Edital não encontrado', mensagem: 'Este edital não existe.' });
+    const sugerido = Jur.ehTipo(req.query.tipo) ? req.query.tipo
+      : l.status_fav === 'ganhou' ? 'contrarrazoes' : l.status_fav === 'perdeu' ? 'recurso'
+        : l.data_encerramento && new Date(l.data_encerramento) > new Date() ? 'impugnacao' : 'defesa';
+    res.render('time-juridico-nova', { l, TIPOS: Jur.TIPOS, sugerido, existentes: await Jur.doEdital(ci, lid), iaLigada: Jur.configurado(), MAX_DOC_MB });
+  } catch (e) { next(e); }
+});
+
+router.post('/time/juridico/nova/:lid', (req, res, next) => {
+  uploadDoc.single('arquivo')(req, res, async (err) => {
+    const lid = Number(req.params.lid) || 0;
+    if (err) { flash(req, 'erro', err.code === 'LIMIT_FILE_SIZE' ? `Arquivo maior que ${MAX_DOC_MB} MB.` : `Falha no envio: ${err.message}`); return res.redirect(`/time/juridico/nova/${lid}`); }
+    try {
+      const arquivo = req.file ? { nome: Buffer.from(req.file.originalname, 'latin1').toString('utf8'), buffer: req.file.buffer } : null;
+      const r = await Jur.iniciar(req.user.company_id, lid, String(req.body.tipo || ''), { contexto: req.body.contexto, arquivo, user: req.user });
+      if (!r.ok) { flash(req, 'erro', r.erro); return res.redirect(`/time/juridico/nova/${lid}`); }
+      flash(req, 'ok', 'O Agente Jurídico começou. A minuta fica pronta em 2 a 4 minutos; atualize a página.');
+      res.redirect(`/time/juridico/minuta/${r.id}`);
+    } catch (e) { next(e); }
+  });
+});
+
+router.get('/time/juridico/minuta/:id', async (req, res, next) => {
+  try {
+    const min = await Jur.obter(req.user.company_id, Number(req.params.id) || 0);
+    if (!min) return res.status(404).render('erro', { titulo: 'Minuta não encontrada', mensagem: 'Esta minuta não existe.' });
+    const { rows: [l] } = await db.query('SELECT id, objeto, orgao_nome, numero, data_encerramento FROM licitacoes WHERE id = $1', [min.licitacao_id]);
+    res.render('time-juridico-minuta', { l, min, TIPOS: Jur.TIPOS, pode: await Jur.podeAprovar(req.user.company_id, req.user) });
+  } catch (e) { next(e); }
+});
+
+router.get('/time/juridico/minuta/:id/word', async (req, res, next) => {
+  try {
+    const min = await Jur.obter(req.user.company_id, Number(req.params.id) || 0);
+    if (!min || min.status !== 'pronto') return res.status(404).render('erro', { titulo: 'Minuta não encontrada', mensagem: 'A minuta ainda não está pronta.' });
+    const { rows: [l] } = await db.query('SELECT orgao_nome, numero FROM licitacoes WHERE id = $1', [min.licitacao_id]);
+    res.setHeader('Content-Type', 'application/msword; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${min.tipo}-${min.licitacao_id}.doc"`);
+    res.send(Jur.documentoWord(l || {}, min.conteudo));
+  } catch (e) { next(e); }
+});
+
+router.post('/time/juridico/minuta/:id', async (req, res, next) => {
+  try {
+    const id = Number(req.params.id) || 0;
+    const ci = req.user.company_id;
+    if (!(await Jur.podeAprovar(ci, req.user))) { flash(req, 'erro', 'Somente a pessoa parceira do Jurídico e o administrador.'); return res.redirect(`/time/juridico/minuta/${id}`); }
+    const d = String(req.body.decisao || '');
+    const r = await Jur.decidir(ci, id, d, req.body.nota, req.user);
+    if (!r.ok) flash(req, 'erro', r.erro || 'Não foi possível.');
+    else flash(req, 'ok', d === 'aprovado' ? 'Minuta aprovada. Revise os pontos a conferir antes de protocolar.' : 'O Jurídico está refazendo a minuta. Fica pronta em 2 a 4 minutos; atualize a página.');
+    res.redirect(`/time/juridico/minuta/${id}`);
   } catch (e) { next(e); }
 });
 

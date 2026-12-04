@@ -698,3 +698,10 @@ span.ag-chave { cursor: default; }
 #responsaveis .form.inline { flex-wrap: nowrap; } #responsaveis select { width: auto; flex: 1; min-width: 200px; }
 .prop-doc { background: #fff; border: 1px solid var(--borda); border-radius: 10px; padding: 1rem 1.2rem; }
 .prop-doc h4 { font-family: var(--serif); font-weight: 400; font-size: 1.4rem; margin: 0 0 .6rem; }
+
+/* Agente Jurídico: escolha do tipo de peça */
+.jur-tipos { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: .5rem; margin: .3rem 0 1rem; }
+.jur-tipo { display: flex; gap: .5rem; align-items: flex-start; padding: .6rem .7rem; border: 1px solid #ddd6c6; border-radius: 10px; background: #fff; cursor: pointer; font-weight: normal; }
+.jur-tipo:has(input:checked) { border-color: var(--verde, #0e3b32); box-shadow: 0 0 0 2px #c8f16966; }
+.jur-tipo span { display: flex; flex-direction: column; gap: .15rem; }
+.jur-tipo input { margin-top: .25rem; width: auto; }

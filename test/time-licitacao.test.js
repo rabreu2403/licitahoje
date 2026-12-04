@@ -41,11 +41,13 @@ test('agentes padrão: cinco, na ordem do fluxo, com ícone e parceiro sugerido'
 test('telas: página do Time e job description renderizam', async () => {
   const usuarios = [{ id: 1, name: 'Roberto', email: 'r@x.com' }];
   const agentes = T.AGENTES.map((a, i) => T.montar(a, i === 4 ? { ativo: false } : null, usuarios));
-  const html = await ejs.renderFile(path.join(VIEWS, 'time.ejs'), { ...base, path: '/time', agentes, usuarios, podeEditar: true, iaLigada: true, numeros: { alana: { hoje: 2, aguardando: 1, sem_tr: 0 }, vinicius: { vencendo: 1, vencidos: 0, faltando: 2 }, machado: { aguardando: 1, aprovadas: 0, risco_alto: 0 }, precificador: { aguardando: 0, aprovadas: 0 } } });
+  const html = await ejs.renderFile(path.join(VIEWS, 'time.ejs'), { ...base, path: '/time', agentes, usuarios, podeEditar: true, iaLigada: true, numeros: { alana: { hoje: 2, aguardando: 1, sem_tr: 0 }, vinicius: { vencendo: 1, vencidos: 0, faltando: 2 }, machado: { aguardando: 1, aprovadas: 0, risco_alto: 0 }, precificador: { aguardando: 0, aprovadas: 0 }, juridico: { aguardando: 1, aprovadas: 0, perdidos: 2 } } });
   assert.strictEqual((html.match(/<section class="ag/g) || []).length, 5);
   assert.match(html, /class="ag pausado" id="vinicius"/);
   assert.match(html, /action="\/time\/juridico\/parceiro"/);
-  const leitura = await ejs.renderFile(path.join(VIEWS, 'time.ejs'), { ...base, path: '/time', agentes, usuarios, podeEditar: false, iaLigada: false, numeros: { alana: { hoje: 0, aguardando: 0, sem_tr: 0 }, vinicius: { vencendo: 0, vencidos: 0, faltando: 0 }, machado: { aguardando: 0, aprovadas: 0, risco_alto: 0 }, precificador: { aguardando: 0, aprovadas: 0 } } });
+  assert.match(html, /href="\/time\/juridico\/minutas"/);
+  assert.match(html, /<b>2<\/b>perdidos sem recurso/);
+  const leitura = await ejs.renderFile(path.join(VIEWS, 'time.ejs'), { ...base, path: '/time', agentes, usuarios, podeEditar: false, iaLigada: false, numeros: { alana: { hoje: 0, aguardando: 0, sem_tr: 0 }, vinicius: { vencendo: 0, vencidos: 0, faltando: 0 }, machado: { aguardando: 0, aprovadas: 0, risco_alto: 0 }, precificador: { aguardando: 0, aprovadas: 0 }, juridico: { aguardando: 0, aprovadas: 0, perdidos: 0 } } });
   assert.doesNotMatch(leitura, /action="\/time\//);
   const job = await ejs.renderFile(path.join(VIEWS, 'time-agente.ejs'), { ...base, path: '/time/machado', agente: agentes[1], usuarios, historico: [{ criado_em: new Date(), quem: 'Roberto', acao: 'job', versao: 2, copia: { nome: 'Agente Machado', cargo: 'x', missao: 'm', regras: 'r' } }], GATILHOS: T.GATILHOS, ACOES: T.ACOES, podeEditar: true });
   assert.match(job, /Job description · Agente Machado/);
@@ -93,7 +95,7 @@ test('banco: pausar, trocar parceiro, salvar job, voltar ao padrão e histórico
   assert.strictEqual(await T.salvarConfig(c.id, 'alana', { nota_minima: '5', limite_dia: '999' }, u), true);
   const { agente: al } = await T.obter(c.id, 'alana');
   assert.deepStrictEqual(al.config, { nota_minima: 5, limite_dia: 200 });
-  await assert.rejects(T.salvarConfig(c.id, 'juridico', {}, u), /não tem ajustes/);
+  await assert.rejects(T.salvarConfig(c.id, 'vinicius', {}, u), /não tem ajustes/);
 });
 
 test('banco: Agente Alana escolhe editais, respeita pausa e limite, e a parceira revisa', { skip: !BANCO && 'defina TEST_DATABASE_URL para rodar' }, async () => {
@@ -330,6 +332,86 @@ test('banco: Precificador só em edital acompanhado com estratégia aprovada; Ge
     const prop = await Pr.obter(c.id, sim);
     const doc = Pr.documentoWord({ orgao_nome: 'IBGE', numero: '9/2026' }, prop.conteudo);
     assert.match(doc, /Valor global/); assert.match(doc, /R\$\s?48\.450,00/);
+  } finally {
+    assistente.criarMensagem = orig.criar;
+    if (orig.chave === undefined) delete process.env.ANTHROPIC_API_KEY; else process.env.ANTHROPIC_API_KEY = orig.chave;
+  }
+});
+
+test('banco: Jurídico prepara contrarrazões quando vence, recurso com a ata enviada, e só parceiro/admin aprova', { skip: !BANCO && 'defina TEST_DATABASE_URL para rodar' }, async () => {
+  const db = require('../src/db');
+  await db.migrate();
+  const J = require('../src/agente-juridico');
+  const assistente = require('../src/assistente');
+  const ejs2 = require('ejs');
+  const s = Date.now();
+  const { rows: [c] } = await db.query("INSERT INTO companies (name) VALUES ('Jur SA') RETURNING id");
+  const { rows: [adm] } = await db.query("INSERT INTO users (company_id, name, email, password_hash, role) VALUES ($1, 'Adm', $2, 'x', 'admin') RETURNING id, name, role", [c.id, `jadm${s}@x.com`]);
+  const { rows: [adv] } = await db.query("INSERT INTO users (company_id, name, email, password_hash) VALUES ($1, 'Advogada', $2, 'x') RETURNING id, name, role", [c.id, `jadv${s}@x.com`]);
+  const nova = async (chave, status) => {
+    const { rows: [l] } = await db.query(`INSERT INTO licitacoes (chave, fontes, objeto, orgao_nome, data_publicacao, data_encerramento, valor_estimado)
+      VALUES ($1, '{pncp}', 'Suporte de TI', 'TRT', now() - interval '20 days', now() - interval '2 days', 200000) RETURNING id`, [chave]);
+    await db.query('INSERT INTO favoritos (company_id, licitacao_id, status) VALUES ($1, $2, $3)', [c.id, l.id, status]);
+    return l.id;
+  };
+  const venceu = await nova(`jur1-${s}`, 'ganhou');
+  const perdeu = await nova(`jur2-${s}`, 'perdeu');
+  await db.query("INSERT INTO revisoes_machado (company_id, licitacao_id, status, conteudo, revisao) VALUES ($1, $2, 'pronto', $3, 'aprovado')",
+    [c.id, venceu, JSON.stringify({ riscos: [], fragilidades: [{ documento: 'Atestado', problema: 'quantidade baixa', ajuste: 'somar atestados', gravidade: 'media' }], estrategia_preco: {} })]);
+  const resposta = { titulo: 'Contrarrazões', destinatario: 'Pregoeiro do TRT', resumo: 'Defende a habilitação.', fatos: 'f',
+    fundamentos: [{ norma: 'Lei 14.133, art. 165', aplicacao: 'prazo', confianca: 'certo' }, { norma: 'TCU, soma de atestados [acórdão a confirmar]', aplicacao: 'atestados', confianca: 'a_confirmar' }],
+    argumentos: [{ titulo: 'Atestados', texto: 'Somam a quantidade.' }], pedidos: ['Negar provimento ao recurso'], prazo: '3 dias úteis', riscos: [], pendencias: ['Anexar o recurso do concorrente'], texto: 'Ilustríssimo Senhor Pregoeiro,\n\n[texto]', base: 'b' };
+  const pedidos = [];
+  const orig = { criar: assistente.criarMensagem, chave: process.env.ANTHROPIC_API_KEY };
+  process.env.ANTHROPIC_API_KEY = 'teste';
+  assistente.criarMensagem = async (p) => { pedidos.push(p); return { stop_reason: 'end_turn', model: 'teste', content: [{ type: 'text', text: JSON.stringify(resposta) }] }; };
+  try {
+    // "perdeu" não chama a IA sozinho: aparece na lista pedindo a ata.
+    assert.strictEqual((await J.aoResultado(c.id, perdeu, 'perdeu')).ok, false);
+    assert.deepStrictEqual((await J.perdidosSemRecurso(c.id)).map((p) => p.id), [perdeu]);
+    // Pausado: não prepara.
+    await T.definirAtivo(c.id, 'juridico', false, adm);
+    assert.strictEqual((await J.aoResultado(c.id, venceu, 'ganhou')).motivo, 'pausado');
+    await T.definirAtivo(c.id, 'juridico', true, adm);
+    const r = await J.aoResultado(c.id, venceu, 'ganhou');
+    assert.ok(r.ok); await r.pronto;
+    assert.match(pedidos[0].messages[0].content.at(-1).text, /somar atestados/); // usa as fragilidades do Machado
+    assert.match(pedidos[0].messages[0].content.at(-1).text, /Contrarrazões/);
+    assert.strictEqual((await J.aoResultado(c.id, venceu, 'ganhou')).motivo, 'já existe');
+    // Recurso com a ata em PDF enviada pela equipe.
+    const rec = await J.iniciar(c.id, perdeu, 'recurso', { contexto: 'Vencedora 45% abaixo do estimado', arquivo: { nome: 'ata.pdf', buffer: Buffer.from('%PDF-1.4 ata') }, user: adv });
+    await rec.pronto;
+    const doc = pedidos[1].messages[0].content;
+    assert.strictEqual(doc[0].type, 'document'); assert.match(doc[0].title, /ata\.pdf/);
+    assert.match(doc.at(-1).text, /45% abaixo/);
+    assert.deepStrictEqual(await J.perdidosSemRecurso(c.id), []);
+    // Aprovação: sem parceiro, só o admin; com a advogada como parceira, ela também.
+    assert.strictEqual(await J.podeAprovar(c.id, adv), false);
+    await T.definirParceiro(c.id, 'juridico', adv.id, adm);
+    assert.strictEqual(await J.podeAprovar(c.id, adv), true);
+    assert.strictEqual((await J.decidir(c.id, rec.id, 'ajustar', '', adv)).ok, false);
+    const aj = await J.decidir(c.id, rec.id, 'ajustar', 'Foque na inexequibilidade', adv);
+    await aj.pronto;
+    assert.match(pedidos[2].messages[0].content.at(-1).text, /Foque na inexequibilidade/);
+    assert.strictEqual(pedidos[2].messages[0].content[0].type, 'document'); // a ata continua junto
+    assert.strictEqual((await J.decidir(c.id, rec.id, 'aprovado', null, adv)).ok, true);
+    const min = await J.obter(c.id, rec.id);
+    assert.deepStrictEqual([min.versao, min.revisao, min.contexto], [2, 'aprovado', 'Vencedora 45% abaixo do estimado']);
+    const n = await J.numeros(c.id);
+    assert.deepStrictEqual([n.aguardando, n.aprovadas, n.perdidos], [1, 1, 0]);
+    const word = J.documentoWord({ orgao_nome: 'TRT' }, min.conteudo);
+    assert.match(word, /Conferir: TCU, soma de atestados/); assert.match(word, /Anexar o recurso/);
+    // Telas
+    const fmt2 = require('../src/format');
+    const b = { user: { name: 'Adm', company_name: 'Jur SA', role: 'admin' }, csrf: 't', flash: [], path: '/time/juridico', ...fmt2 };
+    const l = { id: perdeu, objeto: 'Suporte de TI', orgao_nome: 'TRT', numero: '1/2026', data_encerramento: new Date() };
+    const h1 = await ejs2.renderFile(path.join(VIEWS, 'time-juridico-minuta.ejs'), { ...b, l, min, TIPOS: J.TIPOS, pode: true });
+    assert.match(h1, /a confirmar/); assert.match(h1, /Baixar minuta \(Word\)/);
+    const { agente } = await T.obter(c.id, 'juridico');
+    const h2 = await ejs2.renderFile(path.join(VIEWS, 'time-juridico.ejs'), { ...b, agente, lista: await J.listar(c.id, 'aprovado'), perdidos: [{ id: 1, objeto: 'x', orgao_nome: 'y', updated_at: new Date() }], filtro: 'aprovado', FILTROS: { aguardando: 'A', aprovado: 'B', andamento: 'C' }, TIPOS: J.TIPOS, contagem: {}, iaLigada: true });
+    assert.match(h2, /Recurso administrativo/); assert.match(h2, /Preparar recurso/);
+    const h3 = await ejs2.renderFile(path.join(VIEWS, 'time-juridico-nova.ejs'), { ...b, l: { ...l, status_fav: 'perdeu' }, TIPOS: J.TIPOS, sugerido: 'recurso', existentes: await J.doEdital(c.id, perdeu), iaLigada: true, MAX_DOC_MB: 20 });
+    assert.match(h3, /value="recurso" checked/); assert.match(h3, /enctype="multipart\/form-data"/);
   } finally {
     assistente.criarMensagem = orig.criar;
     if (orig.chave === undefined) delete process.env.ANTHROPIC_API_KEY; else process.env.ANTHROPIC_API_KEY = orig.chave;

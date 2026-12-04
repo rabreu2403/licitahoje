@@ -1,0 +1,27 @@
+<%- include('partials/header', { titulo: 'Minutas do Agente Jurídico' }) %>
+<p class="muted"><a href="/time">Time de Licitação</a> › Agente Jurídico</p>
+<h1>Minutas do Agente Jurídico</h1>
+<p class="muted" style="max-width:900px">O Jurídico prepara impugnações, pedidos de esclarecimento, defesas, contrarrazões e recursos com base na Lei 14.133, nas normas do órgão e na jurisprudência do TCU. Peça uma minuta no edital ou na revisão do Machado. Quando um edital acompanhado vira <strong>ganhou</strong>, ele prepara sozinho as contrarrazões. <% if (agente.parceiro) { %><strong><%= agente.parceiro.name %></strong> aprova<% } else { %>O administrador aprova (o Jurídico ainda não tem pessoa parceira)<% } %>; nada é enviado ao órgão.</p>
+<% if (!iaLigada) { %><div class="flash aviso">A IA está desligada: falta a chave ANTHROPIC_API_KEY nos Secrets do Replit.</div><% } %>
+<% if (!agente.ativo) { %><div class="flash aviso">O Agente Jurídico está pausado: ele não prepara contrarrazões sozinho. <a href="/time#juridico">Ative no Time de Licitação</a>.</div><% } %>
+<% if (perdidos.length) { %>
+<section class="card">
+  <h2 style="font-size:1.2rem">Perdidos nos últimos 30 dias, sem recurso</h2>
+  <p class="muted">O prazo do recurso é curto: a intenção de recorrer é manifestada logo após o resultado e as razões em 3 dias úteis. Envie a ata ou a proposta do vencedor para o Jurídico procurar motivos de desclassificação.</p>
+  <% for (const p of perdidos) { %><div class="linha" style="padding:.3rem 0;border-top:1px solid var(--linha, #e5e0d5)"><span><strong><%= resumo(p.objeto, 140) %></strong> <small class="muted"><%= p.orgao_nome %> · marcado em <%= dataHora(p.updated_at) %></small></span><a class="btn sec" href="/time/juridico/nova/<%= p.id %>?tipo=recurso">Preparar recurso</a></div><% } %>
+</section>
+<% } %>
+<nav class="abas" style="margin-bottom:1rem"><% for (const [k, v] of Object.entries(FILTROS)) { %><a href="?f=<%= k %>" class="<%= filtro === k ? 'on' : '' %>"><%= v %><% if (contagem[k]) { %><span class="badge"><%= contagem[k] %></span><% } %></a><% } %></nav>
+<% if (!lista.length) { %><div class="card vazio"><%= filtro === 'aguardando' ? 'Nenhuma minuta aguardando aprovação. Abra um edital e clique em "Pedir minuta ao Agente Jurídico".' : 'Nada por aqui.' %></div><% } %>
+<% for (const m of lista) { %>
+<section class="card alana-item"><div class="linha">
+  <div style="flex:1;min-width:260px">
+    <div><span class="tag"><%= TIPOS[m.tipo].nome %></span><% if (m.origem === 'resultado') { %> <span class="tag ok">automática: vencemos</span><% } %><% if (m.status === 'gerando') { %> <span class="tag warn">Preparando…</span><% } else if (m.status === 'erro') { %> <span class="tag danger">Não gerada</span><% } %>
+      <small class="muted"><%= m.orgao_nome %><%= m.prazo ? ' · prazo: ' + m.prazo : '' %></small></div>
+    <p style="margin:.4rem 0"><a href="/time/juridico/minuta/<%= m.id %>"><strong><%= resumo(m.objeto, 220) %></strong></a></p>
+    <p class="muted" style="margin:0"><%= m.status === 'erro' ? m.erro : (m.resumo_min || '') %></p>
+  </div>
+  <div class="alana-acoes"><a class="btn sec" href="/time/juridico/minuta/<%= m.id %>">Abrir minuta</a></div>
+</div></section>
+<% } %>
+<%- include('partials/footer') %>
