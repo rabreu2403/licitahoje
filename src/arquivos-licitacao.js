@@ -59,7 +59,9 @@ async function baixarArquivos(lista) {
     if (a.tipo === 'qa') continue;
     if (baixados.length >= MAX_DOWNLOADS || total >= MAX_BAIXADO) { ignorados.push(`${a.titulo} (limite de arquivos)`); continue; }
     try {
-      const r = await baixar(a.url, { maxBytes: Math.min(MAX_POR_ARQUIVO, MAX_BAIXADO - total) });
+      // Fonte com download próprio (ex.: Sebrae, que entrega o arquivo pela sessão do portal).
+      const lim = { maxBytes: Math.min(MAX_POR_ARQUIVO, MAX_BAIXADO - total) };
+      const r = typeof a.baixar === 'function' ? await a.baixar(lim) : await baixar(a.url, lim);
       total += r.buf.length;
       const nome = r.nome && !String(a.titulo).toLowerCase().includes(String(r.nome).toLowerCase()) ? `${a.titulo} (${r.nome})` : a.titulo;
       baixados.push({ titulo: nome, tipoInformado: a.tipoInformado, tipoId: a.tipoId, buf: r.buf, url: a.url });

@@ -133,7 +133,7 @@ CREATE TABLE IF NOT EXISTS fontes (
   id          SERIAL PRIMARY KEY,
   slug        TEXT NOT NULL UNIQUE,
   nome        TEXT NOT NULL,
-  tipo        TEXT NOT NULL CHECK (tipo IN ('pncp', 'comprasgov', 'plataforma', 'dou', 'doe', 'web', 'api', 'licitar', 'caixa')),
+  tipo        TEXT NOT NULL CHECK (tipo IN ('pncp', 'comprasgov', 'plataforma', 'dou', 'doe', 'web', 'api', 'licitar', 'caixa', 'petronect', 'sebrae', 'paradigma')),
   config      JSONB NOT NULL DEFAULT '{}',
   ativo       BOOLEAN NOT NULL DEFAULT true,
   site        TEXT,
@@ -151,7 +151,7 @@ ON CONFLICT (slug) DO NOTHING;
 
 -- Diários Oficiais dos Estados (começando por SP). Só amplia a regra de tipos e cadastra a fonte nova.
 ALTER TABLE fontes DROP CONSTRAINT IF EXISTS fontes_tipo_check;
-ALTER TABLE fontes ADD CONSTRAINT fontes_tipo_check CHECK (tipo IN ('pncp', 'comprasgov', 'plataforma', 'dou', 'doe', 'web', 'api', 'licitar', 'caixa', 'petronect'));
+ALTER TABLE fontes ADD CONSTRAINT fontes_tipo_check CHECK (tipo IN ('pncp', 'comprasgov', 'plataforma', 'dou', 'doe', 'web', 'api', 'licitar', 'caixa', 'petronect', 'sebrae', 'paradigma'));
 INSERT INTO fontes (slug, nome, tipo, config, site, ativo) VALUES
   ('doe-sp', 'Diário Oficial do Estado de São Paulo', 'doe',
      '{"uf": "SP"}', 'https://doe.sp.gov.br', true)
@@ -1058,3 +1058,13 @@ CREATE TABLE IF NOT EXISTS ia_erros (
   request_id TEXT
 );
 CREATE INDEX IF NOT EXISTS ia_erros_quando ON ia_erros (criado_em DESC);
+
+-- Canal do Fornecedor Sebrae (tipo 'sebrae', src/sources/sebrae.js): licitações em andamento de todos os Sebrae
+-- (Sistema S, fora da obrigação do PNCP; dez/2026: ~290 em andamento, quase nenhuma na base). Os que também estão no
+-- PNCP/Compras.gov.br são pulados. Rede Empresas (tipo 'paradigma', src/sources/paradigma.js): portal WBC da Paradigma
+-- onde compram Sesc/Senac do Acre, Defensoria de PE e FAMESP (os Sebrae de lá já vêm pela fonte do Sebrae). Só abre
+-- por IP do Brasil. Os dois tipos entram na regra fontes_tipo_check lá em cima.
+INSERT INTO fontes (slug, nome, tipo, config, site, ativo) VALUES
+  ('sebrae', 'Canal do Fornecedor Sebrae', 'sebrae', '{"pular_duplicados": true, "alerta_horas": 168}', 'https://www.scf3.sebrae.com.br/PortalCf/Licitacoes', true),
+  ('redeempresas', 'Rede Empresas (Paradigma)', 'paradigma', '{"site": "https://www.redeempresas.com.br", "nome_plataforma": "Rede Empresas", "proxy_br": true, "paginas": 6, "dias": 120, "ignorar": ["sebrae", "servico de apoio as micro"], "ufs": {"acre": "AC", "pernambuco": "PE", "famesp": "SP", "fundacao para o desenvolvimento medico": "SP"}, "alerta_horas": 336}', 'https://www.redeempresas.com.br', true)
+ON CONFLICT (slug) DO NOTHING;
