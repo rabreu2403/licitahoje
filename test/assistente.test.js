@@ -53,6 +53,59 @@ test('assistente: descrição dos cartões', () => {
   assert.match(aplicar.descrever('licitante', { modalidades: ['6', '8'] }), /Pregão - Eletrônico, Dispensa de Licitação/);
 });
 
+test('assistente: histórico limpo tira raciocínio de respostas antigas e campos extras', () => {
+  const assistente = require('../src/assistente');
+  const msgs = [
+    { role: 'user', content: [{ type: 'text', text: 'oi' }] },
+    { role: 'assistant', content: [{ type: 'tool_use', id: 't', name: 'ver_perfil', input: {}, caller: { type: 'direct' } }] },
+    { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't', content: '{}' }] },
+    { role: 'assistant', content: [{ type: 'thinking', thinking: '', signature: 'x' }, { type: 'text', text: 'Olá', citations: null }] },
+    { role: 'user', content: [{ type: 'text', text: 'e agora?' }] },
+    { role: 'assistant', content: [{ type: 'thinking', thinking: '', signature: 'y' }, { type: 'tool_use', id: 'u', name: 'ver_historico', input: {} }] },
+    { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'u', content: '{}' }] },
+  ];
+  const l = assistente.historicoLimpo(msgs);
+  assert.deepStrictEqual(l[1].content, [{ type: 'tool_use', id: 't', name: 'ver_perfil', input: {} }]);
+  assert.deepStrictEqual(l[3].content, [{ type: 'text', text: 'Olá' }]);
+  assert.strictEqual(l[5].content[0].type, 'thinking'); // turno em andamento fica intacto
+  assert.strictEqual(msgs[3].content.length, 2); // não altera o original
+});
+
+test('assistente: pedido recusado (400) tenta de novo com histórico limpo; erro aparece com detalhe', async () => {
+  const assistente = require('../src/assistente');
+  const Anthropic = require('@anthropic-ai/sdk');
+  const db = require('../src/db');
+  const q = db.query; db.query = async (sql, params) => {
+    if (/FROM assistente_conversas WHERE id/.test(sql)) return { rows: [{ id: 1, user_id: 1, mensagens: [
+      { role: 'user', content: [{ type: 'text', text: 'oi' }] },
+      { role: 'assistant', content: [{ type: 'thinking', thinking: '', signature: 'velha' }, { type: 'text', text: 'Olá' }] },
+      { role: 'user', content: [{ type: 'text', text: 'tudo bem?' }] },
+    ] }] };
+    return { rows: [] };
+  };
+  const erro400 = () => new Anthropic.BadRequestError(400, { type: 'error', error: { type: 'invalid_request_error', message: 'Invalid signature in thinking block' } }, 'Invalid signature in thinking block', new Headers());
+  try {
+    const pedidos = [];
+    assistente._definirCliente({ beta: { messages: { create: async (p) => {
+      pedidos.push(p);
+      if (p.messages.some((m) => (m.content || []).some((b) => b.type === 'thinking'))) throw erro400();
+      return { stop_reason: 'end_turn', content: [{ type: 'text', text: 'Tudo!' }] };
+    } } } });
+    process.env.ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY || 'teste';
+    const r = await assistente.conversar(1, { companyId: 1 });
+    assert.ok(r.ok, r.erro);
+    assert.strictEqual(pedidos.length, 2);
+
+    assistente._definirCliente({ beta: { messages: { create: async () => { throw erro400(); } } } });
+    const r2 = await assistente.conversar(1, { companyId: 1 });
+    assert.strictEqual(r2.ok, false);
+    assert.match(r2.erro, /detalhe técnico: 400/);
+  } finally {
+    db.query = q;
+    assistente._definirCliente(null);
+  }
+});
+
 test('assistente: banco + laço de ferramentas + aceitar/recusar', { skip: !BANCO && 'defina TEST_DATABASE_URL para rodar' }, async () => {
   const db = require('../src/db');
   await db.migrate();
