@@ -1,6 +1,6 @@
 <%- include('partials/header', { titulo: 'Licitações' }) %>
 <div class="pagina-topo">
-  <h1><%= p.compat ? 'Licitações compatíveis' : 'Todas as licitações' %> <span class="destaque"><%= contagem.avaliar.toLocaleString('pt-BR') %></span> <%= contagem.avaliar < 2 ? 'nova' : 'novas' %> e <span class="destaque"><%= contagem.analise.toLocaleString('pt-BR') %></span> acompanhando</h1>
+  <h1><%= p.compat ? 'Licitações compatíveis' : 'Todas as licitações' %> <span class="destaque"><%= contagem.avaliar.toLocaleString('pt-BR') %></span> a avaliar e <span class="destaque"><%= contagem.analise.toLocaleString('pt-BR') %></span> acompanhando</h1>
   <div class="abas">
     <a href="/licitacoes?<%= qs({ compat: '1', pagina: '', ordem: 'aderencia' }) %>" class="<%= p.compat ? 'on' : '' %>">Compatíveis com o perfil</a>
     <a href="/a-verificar">A verificar</a>
