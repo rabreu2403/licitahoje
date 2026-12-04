@@ -115,6 +115,15 @@
     <% } %>
   </section>
   <% } %>
+<% if (!fav && parecer && parecer.origem === 'alana') { const cv = { vale: 'ok', talvez: 'warn', nao: 'danger' }; %>
+<section class="card">
+  <p><strong>Agente Alana:</strong>
+    <% if (parecer.status === 'pronto' && parecer.conteudo) { %><span class="tag <%= cv[parecer.conteudo.veredito] %>"><%= VEREDITOS[parecer.conteudo.veredito] %></span> <%= parecer.conteudo.motivo_veredito %>
+    <% } else if (parecer.status === 'gerando') { %><span class="tag warn">Lendo o edital…</span> fica pronto em 1 a 3 minutos.
+    <% } else { %><span class="tag danger">Não gerado</span><% } %>
+    <a href="/time/alana/parecer/<%= l.id %>">Ver parecer completo</a></p>
+</section>
+<% } %>
 <% if (fav) { %>
 <section class="card">
   <div class="linha"><h2>Acompanhamento da empresa</h2><a class="btn" href="/processos/<%= l.id %>">Abrir fluxo da licitação (7 etapas)</a></div>

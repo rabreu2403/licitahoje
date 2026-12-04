@@ -29,7 +29,7 @@ const AGENTES = [
     gatilhos: ['filtro_perfil', 'acompanhamento'], parceiroEmail: 'alana.oliveira@kron.digital',
     le: 'Documentos do edital publicados na fonte (PNCP, portais, Diários), arquivos anexados na Análise Inicial e o Perfil da empresa.',
     entrega: 'Parecer do edital com veredito, resumo, exigências, prazos, riscos e perguntas.',
-    etapa: 2,
+    etapa: 2, config: { nota_minima: 4, limite_dia: 20 },
   },
   {
     codigo: 'machado', icone: 'machado', nome: 'Agente Machado', cargo: 'Especialista de Licitação',
@@ -99,6 +99,7 @@ function montar(padrao, linha, usuarios) {
     alteradoPor: l.alterado_por_nome || null,
     personalizado: !!(l.nome || l.cargo || l.missao || l.regras || Array.isArray(l.gatilhos)),
     svg: ICONES[padrao.icone],
+    config: { ...(padrao.config || {}), ...(l.config || {}) },
   };
   // Pessoa parceira: a escolhida pela empresa; enquanto ninguém escolheu, o padrão (e-mail sugerido ou Gestor do Bid).
   let parceiro = null; let gestorBid = false;
@@ -247,6 +248,27 @@ function instrucao(ag) {
   return partes.join('\n\n');
 }
 
-const ACOES = { job: 'Job description alterado', padrao: 'Voltou ao padrão', ativado: 'Ativado', pausado: 'Pausado', parceiro: 'Pessoa parceira' };
+/** Ajustes de trabalho do agente (ex.: Alana: nota mínima e limite de pareceres por dia). */
+async function salvarConfig(companyId, codigo, dados, user) {
+  const padrao = POR_CODIGO.get(codigo);
+  if (!padrao || !padrao.config) throw new Error('Este agente não tem ajustes.');
+  const cfg = {};
+  if ('nota_minima' in padrao.config) cfg.nota_minima = Math.min(5, Math.max(3, parseInt(dados.nota_minima, 10) || padrao.config.nota_minima));
+  if ('limite_dia' in padrao.config) cfg.limite_dia = Math.min(200, Math.max(1, parseInt(dados.limite_dia, 10) || padrao.config.limite_dia));
+  return transacao(async (q) => {
+    await garantirLinha(q, companyId, codigo);
+    const { rows: [a] } = await q.query('SELECT config FROM agentes_time WHERE company_id = $1 AND codigo = $2 FOR UPDATE', [companyId, codigo]);
+    const antes = { ...padrao.config, ...(a.config || {}) };
+    const mudou = Object.keys(cfg).filter((k) => antes[k] !== cfg[k]);
+    if (!mudou.length) return false;
+    await q.query('UPDATE agentes_time SET config = config || $3::jsonb, alterado_por = $4, alterado_em = now() WHERE company_id = $1 AND codigo = $2',
+      [companyId, codigo, JSON.stringify(cfg), user ? user.id : null]);
+    const nomes = { nota_minima: 'nota mínima', limite_dia: 'limite por dia' };
+    await registrar(q, companyId, codigo, user, 'ajustes', mudou.map((k) => `${nomes[k]}: ${antes[k]} → ${cfg[k]}`).join('; '));
+    return true;
+  });
+}
 
-module.exports = { AGENTES, GATILHOS, ACOES, ICONES, ehCodigo, listar, obter, definirAtivo, definirParceiro, salvarJob, voltarAoPadrao, historico, instrucao, montar };
+const ACOES = { ajustes: 'Ajustes de trabalho', job: 'Job description alterado', padrao: 'Voltou ao padrão', ativado: 'Ativado', pausado: 'Pausado', parceiro: 'Pessoa parceira' };
+
+module.exports = { salvarConfig, AGENTES, GATILHOS, ACOES, ICONES, ehCodigo, listar, obter, definirAtivo, definirParceiro, salvarJob, voltarAoPadrao, historico, instrucao, montar };

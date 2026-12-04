@@ -1109,3 +1109,12 @@ CREATE TABLE IF NOT EXISTS agentes_time_historico (
   criado_em     TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS agentes_time_historico_ag ON agentes_time_historico (company_id, codigo, criado_em DESC);
+-- Time de Licitação, etapa 2 (Agente Alana): pareceres feitos sozinhos para editais filtrados no Perfil.
+ALTER TABLE agentes_time ADD COLUMN IF NOT EXISTS config JSONB NOT NULL DEFAULT '{}';
+ALTER TABLE agentes_time ADD COLUMN IF NOT EXISTS aviso_em TIMESTAMPTZ;   -- último e-mail de resumo à pessoa parceira
+ALTER TABLE pareceres_ia ADD COLUMN IF NOT EXISTS origem TEXT NOT NULL DEFAULT 'manual'; -- manual | alana
+ALTER TABLE pareceres_ia ADD COLUMN IF NOT EXISTS revisao TEXT;           -- aguardando | aprovado | descartado (pareceres da Alana)
+ALTER TABLE pareceres_ia ADD COLUMN IF NOT EXISTS revisao_nota TEXT;
+ALTER TABLE pareceres_ia ADD COLUMN IF NOT EXISTS revisado_por INTEGER REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE pareceres_ia ADD COLUMN IF NOT EXISTS revisado_em TIMESTAMPTZ;
+CREATE INDEX IF NOT EXISTS pareceres_ia_origem ON pareceres_ia (company_id, origem, criado_em DESC);

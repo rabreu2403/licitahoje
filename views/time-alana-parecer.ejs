@@ -1,0 +1,24 @@
+<%- include('partials/header', { titulo: 'Parecer da Agente Alana' }) %>
+<p class="muted"><a href="/time">Time de Licitação</a> › <a href="/time/alana/pareceres">Agente Alana</a> › parecer</p>
+<h1 style="font-size:2rem"><%= resumo(l.objeto, 160) %></h1>
+<p class="muted"><%= l.orgao_nome %><%= l.numero ? ' · ' + l.numero : '' %><%= l.uf ? ' · ' + l.uf : '' %><% if (l.data_encerramento) { %> · propostas até <%= dataHora(l.data_encerramento) %><% } %> · <a href="/licitacoes/<%= l.id %>">ver o edital no LicitaOK</a><% if (acompanhado) { %> · <a href="/processos/<%= l.id %>">abrir o fluxo</a><% } %></p>
+<% if (parecer.origem === 'alana' && parecer.status === 'pronto') { %>
+<section class="card linha">
+  <div>
+    <strong>Revisão:</strong>
+    <% if (parecer.revisao === 'aprovado') { %><span class="tag ok">aprovado</span><% } else if (parecer.revisao === 'descartado') { %><span class="tag muted">descartado</span><% } else { %><span class="tag warn">aguardando</span><% } %>
+    <% if (parecer.revisao_nota) { %> <span class="muted"><%= parecer.revisao_nota %></span><% } %>
+    <% if (!acompanhado) { %><br><small class="muted">Para seguir com este edital, abra-o e clique em Acompanhar: o parecer é reaproveitado no fluxo.</small><% } %>
+  </div>
+  <% if (podeRevisar) { %>
+  <form method="post" action="/time/alana/parecer/<%= l.id %>/revisao" class="form inline">
+    <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="voltar" value="/time/alana/parecer/<%= l.id %>">
+    <input name="nota" placeholder="Observação (opcional)" maxlength="2000" value="<%= parecer.revisao_nota || '' %>">
+    <% if (parecer.revisao !== 'aprovado') { %><button class="btn" name="decisao" value="aprovado">Aprovar</button><% } %>
+    <% if (parecer.revisao !== 'descartado') { %><button class="btn sec" name="decisao" value="descartado">Descartar</button><% } %>
+  </form>
+  <% } %>
+</section>
+<% } %>
+<%- include('partials/parecer-ia', { base }) %>
+<%- include('partials/footer') %>

@@ -679,3 +679,7 @@ span.ag-chave { cursor: default; }
   .time-fluxo .sempre { margin-left: 0; }
 }
 .mini-av.sem { background: #fff; color: var(--muted); border: 1px dashed #b9b19f; }
+.alana-acoes { display: flex; gap: .4rem; align-items: center; flex-wrap: wrap; }
+.alana-acoes form { margin: 0; }
+.ag-numeros { display: flex; gap: 1.2rem; font-size: .85rem; color: var(--muted); }
+.ag-numeros b { display: block; font-size: 1.4rem; color: var(--txt); font-family: var(--serif); font-weight: 400; }

@@ -176,7 +176,7 @@ router.get('/licitacoes/:id', requireLogin, async (req, res, next) => {
     const notaDe = new Map(notas.map((n) => [n.id, n.nota]));
     const sugerido = [...meusCnpjs].sort((a, b) => (notaDe.get(b.id) || 1) - (notaDe.get(a.id) || 1))[0];
     const parecerIA = require('../parecer');
-    const parecer = fav ? await parecerIA.obter(req.user.company_id, id) : null;
+    const parecer = await parecerIA.obter(req.user.company_id, id); // sem acompanhar, só existe se a Agente Alana analisou
     const AL = require('../arquivos-licitacao');
     const arquivos = fav ? await AL.listar(id) : [];
     const arqSit = fav ? await AL.situacao(id) : null;
@@ -291,7 +291,8 @@ router.post('/licitacoes/:id/favorito', requireLogin, async (req, res, next) => 
     // Licitação acompanhada ganha o parecer de IA do edital (em segundo plano).
     const parecerIA = require('../parecer');
     // ...e o Edital e o Termo de Referência são baixados e guardados na hora (o parecer também os guarda).
-    if (rowCount && parecerIA.configurado()) parecerIA.iniciar(req.user.company_id, id, req.user.id).catch((e) => console.error('[parecer]', e.message));
+    // Se a Agente Alana já fez o parecer, ele é reaproveitado (sem ler o edital de novo).
+    if (rowCount && await parecerIA.aproveitar(req.user.company_id, id).catch(() => false)) { /* reaproveitado */ } else if (rowCount && parecerIA.configurado()) parecerIA.iniciar(req.user.company_id, id, req.user.id).catch((e) => console.error('[parecer]', e.message));
     else if (rowCount) require('../arquivos-licitacao').guardar(id, { forcar: true }).catch((e) => console.error('[arquivos]', e.message));
     voltar();
   } catch (e) { next(e); }
