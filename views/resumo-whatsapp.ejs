@@ -1,0 +1,36 @@
+<%- include('partials/header', { titulo: 'Resumo para WhatsApp' }) %>
+<p><a href="/favoritos">← Acompanhamento</a></p>
+<h1>Resumo para WhatsApp</h1>
+<p class="muted">Escolha a empresa e copie o texto pronto com os editais, do que tem menos dias faltando para o que tem mais.</p>
+<% if (!empresas.length) { %>
+  <div class="card vazio">Você ainda não está habilitado em nenhuma empresa (CNPJ). Escolha as suas em <a href="/conta">Minha conta</a>.</div>
+<% } else { %>
+  <form method="get" action="/favoritos/whatsapp" class="form card resumo-wpp-form">
+    <label>Empresa
+      <select name="cnpj_id" required>
+        <% if (!escolhida) { %><option value="">Escolha a empresa…</option><% } %>
+        <% for (const e of empresas) { %><option value="<%= e.id %>" <%= escolhida && escolhida.id === e.id ? 'selected' : '' %>><%= e.nome_fantasia || e.razao_social || formatarCnpj(e.cnpj) %> · <%= formatarCnpj(e.cnpj) %></option><% } %>
+      </select>
+    </label>
+    <label>Editais
+      <select name="escopo">
+        <option value="em_analise" <%= escopo === 'em_analise' ? 'selected' : '' %>>Em análise</option>
+        <option value="todos" <%= escopo === 'todos' ? 'selected' : '' %>>Todos em acompanhamento</option>
+      </select>
+    </label>
+    <button class="btn">Gerar resumo</button>
+  </form>
+  <% if (texto !== null) { %>
+    <div class="card">
+      <p class="muted"><small><%= qtd %> edita<%= qtd === 1 ? 'l' : 'is' %> de <%= escolhida.nome_fantasia || escolhida.razao_social || formatarCnpj(escolhida.cnpj) %>. Você pode ajustar o texto antes de copiar.</small></p>
+      <textarea id="resumo-wpp" rows="<%= Math.min(20, qtd + 3) %>" class="resumo-wpp" aria-label="Texto do resumo"><%= texto %></textarea>
+      <p class="acoes-wpp">
+        <button type="button" class="btn" id="copiar-resumo-wpp">Copiar texto</button>
+        <a class="btn sec" id="abrir-wpp" href="https://wa.me/?text=<%= encodeURIComponent(texto) %>" target="_blank" rel="noopener">Abrir no WhatsApp</a>
+        <span id="aviso-resumo-wpp" class="muted" role="status"></span>
+      </p>
+    </div>
+  <% } %>
+<% } %>
+<script src="/static/resumo-whatsapp.js" defer></script>
+<%- include('partials/footer') %>

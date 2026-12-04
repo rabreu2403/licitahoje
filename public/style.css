@@ -705,3 +705,10 @@ span.ag-chave { cursor: default; }
 .jur-tipo:has(input:checked) { border-color: var(--verde, #0e3b32); box-shadow: 0 0 0 2px #c8f16966; }
 .jur-tipo span { display: flex; flex-direction: column; gap: .15rem; }
 .jur-tipo input { margin-top: .25rem; width: auto; }
+
+/* Resumo para WhatsApp (/favoritos/whatsapp) */
+.resumo-wpp-form { display: flex; flex-wrap: wrap; gap: .8rem; align-items: flex-end; }
+.resumo-wpp-form label { display: flex; flex-direction: column; gap: .25rem; }
+.resumo-wpp { width: 100%; box-sizing: border-box; font: inherit; line-height: 1.5; padding: .7rem; border-radius: 7px; border: 1px solid #cfd8c8; }
+.acoes-topo { margin: .4rem 0 1rem; }
+.acoes-wpp { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; margin-top: .8rem; }
