@@ -1,0 +1,43 @@
+<%- include('partials/header', { titulo: 'Proposta do Agente Precificador' }) %>
+<p class="muted"><a href="/time">Time de Licitação</a> › <a href="/time/precificador/propostas">Agente Precificador</a> › proposta</p>
+<h1 style="font-size:2rem"><%= resumo(l.objeto, 160) %></h1>
+<p class="muted"><%= l.orgao_nome %><%= l.numero ? ' · ' + l.numero : '' %><% if (l.valor_estimado) { %> · estimado <%= moeda(l.valor_estimado) %><% } %><% if (l.data_encerramento) { %> · propostas até <%= dataHora(l.data_encerramento) %><% } %> · <a href="/time/machado/revisao/<%= l.id %>">estratégia do Machado</a> · <a href="/processos/<%= l.id %>">fluxo</a></p>
+<% const c = prop.conteudo; %>
+<% if (prop.status === 'gerando') { %><div class="card"><span class="tag warn">Precificando…</span> Fica pronto em 1 a 3 minutos. <a href="">Atualizar</a></div>
+<% } else if (prop.status === 'erro') { %><div class="card"><span class="tag danger">Não foi possível</span> <%= prop.erro %></div><% } %>
+<% if (prop.status !== 'gerando') { %>
+<section class="card">
+  <div class="linha">
+    <div><strong>Aprovação:</strong> <% if (prop.revisao === 'aprovado') { %><span class="tag ok">aprovada</span><% if (prop.revisor) { %> <small class="muted">por <%= prop.revisor %> em <%= dataHora(prop.revisado_em) %></small><% } %><% } else { %><span class="tag warn">aguardando o Gestor do Bid</span><% } %>
+      <% if (prop.aplicado_em) { %> <span class="tag ok">preços no fluxo desde <%= dataHora(prop.aplicado_em) %></span><% } %>
+      <% if (prop.pedido_ajuste) { %><br><small class="muted">Último ajuste pedido: <%= prop.pedido_ajuste %></small><% } %></div>
+    <% if (prop.status === 'pronto') { %><a class="btn sec" href="/time/precificador/proposta/<%= l.id %>/word">Baixar proposta (Word)</a><% } %>
+  </div>
+  <% if (pode) { %>
+  <form method="post" action="/time/precificador/proposta/<%= l.id %>" class="form inline">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <input name="nota" placeholder="Observação, ou o que o Precificador deve ajustar" maxlength="2000">
+    <% if (prop.status === 'pronto' && prop.revisao !== 'aprovado') { %><button class="btn" name="decisao" value="aprovado">Aprovar</button><% } %>
+    <% if (prop.revisao === 'aprovado') { %><button class="btn lima" name="decisao" value="aplicar">Levar preços para a etapa Precificação</button><% } %>
+    <button class="btn sec" name="decisao" value="ajustar">Pedir ajuste</button>
+    <button class="btn sec" name="decisao" value="refazer">Precificar de novo</button>
+  </form>
+  <% } else { %><p class="muted"><small>Quem aprova é o Gestor do Bid deste edital (ou a pessoa parceira do Precificador) e o administrador.</small></p><% } %>
+</section>
+<% } %>
+<% if (prop.status === 'pronto' && c) { const total = c.itens.reduce((s, i) => s + (Number(i.preco_unitario) || 0) * (Number(i.quantidade) || 0), 0); %>
+<section class="card parecer-ia">
+  <h2>Planilha de preços <span class="tag">valor global <%= moeda(total) %></span><% if (l.valor_estimado) { %> <span class="tag <%= total > Number(l.valor_estimado) ? 'danger' : 'ok' %>"><%= ((1 - total / Number(l.valor_estimado)) * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) %>% abaixo do estimado</span><% } %></h2>
+  <p><strong><%= c.resumo %></strong></p>
+  <table class="tabela"><thead><tr><th>Item</th><th>Descrição</th><th>Qtd.</th><th>Referência</th><th>Custo</th><th>Preço</th><th>Mínimo</th></tr></thead><tbody>
+  <% for (const i of c.itens) { %><tr><td><%= i.numero %></td><td><%= i.descricao %><% if (i.observacao) { %><br><small class="muted"><%= i.observacao %></small><% } %></td><td><%= Number(i.quantidade).toLocaleString('pt-BR') %> <%= i.unidade %></td><td><%= i.valor_referencia == null ? '—' : moeda(i.valor_referencia) %></td><td><%= i.custo_unitario == null ? '—' : moeda(i.custo_unitario) %></td><td><b><%= moeda(i.preco_unitario) %></b></td><td><%= i.preco_minimo == null ? '—' : moeda(i.preco_minimo) %></td></tr><% } %>
+  </tbody></table>
+  <% if (c.alertas.length) { %><h3>Alertas</h3><ul><% for (const a of c.alertas) { %><li><span class="tag warn">atenção</span> <%= a %></li><% } %></ul><% } %>
+  <% if (c.composicao.length) { %><h3>Composição de custos</h3><table class="tabela"><tbody><% for (const x of c.composicao) { %><tr><td><%= x.componente %></td><td><%= x.valor %></td><td class="muted"><%= x.observacao %></td></tr><% } %></tbody></table><% } %>
+  <% if (c.premissas.length) { %><h3>Premissas</h3><ul><% for (const p of c.premissas) { %><li><%= p %></li><% } %></ul><% } %>
+  <h3>Proposta comercial (rascunho)</h3>
+  <div class="prop-doc"><h4><%= c.proposta.titulo %></h4><% for (const s of c.proposta.secoes) { %><p><b><%= s.titulo %></b></p><p style="white-space:pre-wrap"><%= s.texto %></p><% } %></div>
+  <p class="muted"><small>Base: <%= c.base %> · Versão <%= prop.versao %>, gerada em <%= dataHora(prop.atualizado_em) %>. Revise antes de assinar e enviar.</small></p>
+</section>
+<% } %>
+<%- include('partials/footer') %>

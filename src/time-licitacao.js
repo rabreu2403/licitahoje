@@ -47,7 +47,7 @@ const AGENTES = [
     gatilhos: ['estrategia_aprovada'], gestorBid: true,
     le: 'Itens e modelo de proposta do edital, estratégia aprovada pelo Machado e preços de contratos anteriores do órgão.',
     entrega: 'Planilha de preços e proposta comercial em rascunho para o Gestor do Bid aprovar.',
-    etapa: 4,
+    etapa: 4, config: { limite_dia: 10 },
   },
   {
     codigo: 'juridico', icone: 'juridico', nome: 'Agente Jurídico', cargo: 'Defesa, recursos e impugnações',

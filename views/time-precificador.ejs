@@ -1,0 +1,20 @@
+<%- include('partials/header', { titulo: 'Propostas do Agente Precificador' }) %>
+<p class="muted"><a href="/time">Time de Licitação</a> › Agente Precificador</p>
+<h1>Propostas do Agente Precificador</h1>
+<p class="muted" style="max-width:900px">Quando a estratégia do Machado é aprovada num edital acompanhado, o Precificador lê o Edital, o Termo de Referência e o modelo de proposta e monta a planilha de preços e a proposta comercial. <% if (agente.parceiro) { %><strong><%= agente.parceiro.name %></strong> aprova<% } else if (agente.parceiroGestorBid) { %>O Gestor do Bid de cada edital aprova<% } else { %>O administrador aprova<% } %>; só então os preços vão para a etapa Precificação do fluxo.</p>
+<% if (!iaLigada) { %><div class="flash aviso">A IA está desligada: falta a chave ANTHROPIC_API_KEY nos Secrets do Replit.</div><% } %>
+<% if (!agente.ativo) { %><div class="flash aviso">O Agente Precificador está pausado. <a href="/time#precificador">Ative no Time de Licitação</a>.</div><% } %>
+<nav class="abas" style="margin-bottom:1rem"><% for (const [k, v] of Object.entries(FILTROS)) { %><a href="?f=<%= k %>" class="<%= filtro === k ? 'on' : '' %>"><%= v %><% if (contagem[k]) { %><span class="badge"><%= contagem[k] %></span><% } %></a><% } %></nav>
+<% if (!lista.length) { %><div class="card vazio"><%= filtro === 'aguardando' ? 'Nenhuma proposta aguardando aprovação. Aprove a revisão do Machado num edital acompanhado para o Precificador começar.' : 'Nada por aqui.' %></div><% } %>
+<% for (const p of lista) { %>
+<section class="card alana-item"><div class="linha">
+  <div style="flex:1;min-width:260px">
+    <div><% if (p.status === 'pronto') { %><span class="tag"><%= p.n_itens %> item(ns)</span><% if (p.aplicado_em) { %> <span class="tag ok">no fluxo</span><% } %><% } else if (p.status === 'gerando') { %><span class="tag warn">Precificando…</span><% } else { %><span class="tag danger">Não gerada</span><% } %>
+      <small class="muted"><%= p.orgao_nome %><% if (p.valor_estimado) { %> · estimado <%= moeda(p.valor_estimado) %><% } %><% if (p.data_encerramento) { %> · propostas até <%= dataHora(p.data_encerramento) %><% } %><%= p.gestor ? ' · Gestor do Bid: ' + p.gestor : '' %></small></div>
+    <p style="margin:.4rem 0"><a href="/time/precificador/proposta/<%= p.licitacao_id %>"><strong><%= resumo(p.objeto, 220) %></strong></a></p>
+    <p class="muted" style="margin:0"><%= p.status === 'erro' ? p.erro : (p.resumo_prop || '') %></p>
+  </div>
+  <div class="alana-acoes"><a class="btn sec" href="/time/precificador/proposta/<%= p.licitacao_id %>">Abrir proposta</a></div>
+</div></section>
+<% } %>
+<%- include('partials/footer') %>

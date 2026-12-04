@@ -1177,3 +1177,23 @@ CREATE TABLE IF NOT EXISTS revisoes_machado (
   atualizado_em  TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (company_id, licitacao_id)
 );
+
+-- Time de Licitação, Agente Precificador: planilha de preços e proposta comercial em rascunho (Gestor do Bid aprova).
+CREATE TABLE IF NOT EXISTS propostas_precificador (
+  company_id     INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  licitacao_id   BIGINT NOT NULL REFERENCES licitacoes(id) ON DELETE CASCADE,
+  status         TEXT NOT NULL DEFAULT 'gerando' CHECK (status IN ('gerando', 'pronto', 'erro')),
+  conteudo       JSONB,
+  erro           TEXT,
+  modelo         TEXT,
+  pedido_ajuste  TEXT,
+  revisao        TEXT NOT NULL DEFAULT 'aguardando', -- aguardando | aprovado
+  revisao_nota   TEXT,
+  revisado_por   INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  revisado_em    TIMESTAMPTZ,
+  aplicado_em    TIMESTAMPTZ,              -- quando os preços foram levados para a etapa Precificação do fluxo
+  versao         INTEGER NOT NULL DEFAULT 1,
+  criado_em      TIMESTAMPTZ NOT NULL DEFAULT now(),
+  atualizado_em  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (company_id, licitacao_id)
+);

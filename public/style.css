@@ -696,3 +696,5 @@ span.ag-chave { cursor: default; }
 .vin-edital form { margin: 0; }
 @media (max-width: 760px) { .vin-tabela thead { display: none; } .vin-tabela tr, .vin-tabela td { display: block; } .vin-tabela tr { border-bottom: 1px solid var(--borda); } .vin-tabela td { border: 0; padding: .3rem .7rem; } }
 #responsaveis .form.inline { flex-wrap: nowrap; } #responsaveis select { width: auto; flex: 1; min-width: 200px; }
+.prop-doc { background: #fff; border: 1px solid var(--borda); border-radius: 10px; padding: 1rem 1.2rem; }
+.prop-doc h4 { font-family: var(--serif); font-weight: 400; font-size: 1.4rem; margin: 0 0 .6rem; }
