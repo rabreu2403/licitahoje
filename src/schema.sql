@@ -1044,3 +1044,17 @@ ALTER TABLE licitacao_arquivos ADD COLUMN IF NOT EXISTS enviado_por INTEGER;
 INSERT INTO fontes (slug, nome, tipo, config, site, ativo) VALUES
   ('licitardigital-estatais', 'Licitar Digital - estatais de MG (Gasmig e Codemge)', 'licitar', '{"api": "https://manager-api.licitardigital.com.br", "site": "https://app2.licitardigital.com.br", "filtro": {"state": "MG"}, "orgaos": ["gasmig", "gas de minas", "codemge"], "uf": "MG", "esfera": "Estadual", "paginas_abertas": 40, "paginas_recentes": 10, "alerta_horas": 720, "nome_plataforma": "Licitar Digital"}', 'https://app2.licitardigital.com.br/pesquisa', true)
 ON CONFLICT (slug) DO NOTHING;
+
+-- Erros da API da Anthropic (assistente, catálogo, mapeamento, revisão de acesso...): o texto real do erro fica
+-- aqui para diagnosticar pela API /diag, já que o usuário só vê uma mensagem simples. Sem dados do usuário.
+CREATE TABLE IF NOT EXISTS ia_erros (
+  id         SERIAL PRIMARY KEY,
+  criado_em  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  origem     TEXT,
+  modelo     TEXT,
+  status     INTEGER,
+  tipo       TEXT,
+  mensagem   TEXT,
+  request_id TEXT
+);
+CREATE INDEX IF NOT EXISTS ia_erros_quando ON ia_erros (criado_em DESC);

@@ -142,7 +142,9 @@ async function conversar(conversaId, { texto = '', user = null, companyId, orige
   } catch (e) {
     console.error('[assistente]', e.status || '', e.message);
     const Anthropic = require('@anthropic-ai/sdk');
-    let erro = 'Não consegui falar com o assistente agora. Tente de novo em instantes.';
+    if (!(e instanceof Anthropic.APIError)) registrarErro(e, { origem: 'assistente (app)', modelo: MODELO });
+    const detalhe = [e.status, String(e.message || '').replace(/\s+/g, ' ').slice(0, 160)].filter(Boolean).join(': ');
+    let erro = `Não consegui falar com o assistente agora. Tente de novo em instantes.${detalhe ? ` (detalhe técnico: ${detalhe})` : ''}`;
     if (e instanceof Anthropic.AuthenticationError) erro = 'A chave ANTHROPIC_API_KEY é inválida. O administrador da plataforma precisa corrigi-la nos Secrets do Replit.';
     else if (e instanceof Anthropic.PermissionDeniedError) erro = 'A chave da Anthropic não tem permissão para este modelo, ou acabou o crédito da conta.';
     else if (e instanceof Anthropic.RateLimitError) erro = 'Muitas mensagens ao mesmo tempo. Aguarde um minuto e tente de novo.';
@@ -155,6 +157,20 @@ async function conversar(conversaId, { texto = '', user = null, companyId, orige
 
 let semFallback = false;
 async function chamarModelo(messages) {
+  try {
+    return await chamarModeloCom(messages);
+  } catch (e) {
+    // Pedido recusado (400) por algo no histórico: tenta uma vez com o histórico limpo.
+    const Anthropic = require('@anthropic-ai/sdk');
+    if (e instanceof Anthropic.BadRequestError && !/credit|billing|saldo/i.test(e.message)) {
+      console.warn('[assistente] pedido recusado, tentando com o histórico limpo:', e.message);
+      return chamarModeloCom(historicoLimpo(messages));
+    }
+    throw e;
+  }
+}
+
+async function chamarModeloCom(messages) {
   return criarMensagem({
     model: MODELO,
     max_tokens: 16000,
@@ -163,14 +179,14 @@ async function chamarModelo(messages) {
     messages,
     output_config: { effort: ESFORCO },
     cache_control: { type: 'ephemeral' },
-  });
+  }, { origem: 'assistente' });
 }
 
 /**
  * Chamada à API de mensagens da Anthropic, usada pelo assistente e pelo Catálogo Inteligente.
  * Se o modelo principal recusar por engano, a própria API tenta de novo com um modelo alternativo.
  */
-async function criarMensagem(pedido) {
+async function criarMensagem(pedido, opcoes = {}) {
   const completo = { ...pedido, ...(semFallback ? {} : { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' }) };
   try {
     return await api().beta.messages.create(completo);
@@ -180,10 +196,42 @@ async function criarMensagem(pedido) {
     if (!semFallback && e instanceof Anthropic.BadRequestError && /fallback/i.test(e.message)) {
       semFallback = true;
       console.warn('[assistente] seguindo sem modelo alternativo:', e.message);
-      return criarMensagem(pedido);
+      return criarMensagem(pedido, opcoes);
     }
+    registrarErro(e, { origem: opcoes.origem, modelo: pedido.model });
     throw e;
   }
+}
+
+/** Guarda o erro real da API em ia_erros (consultável pela API /diag). Nunca lança. */
+function registrarErro(e, { origem = null, modelo = null } = {}) {
+  const status = Number(e && e.status) || null;
+  const tipo = (e && e.error && e.error.error && e.error.error.type) || (e && e.constructor && e.constructor.name) || null;
+  const requestId = (e && (e.request_id || e.requestID || (e.headers && typeof e.headers.get === 'function' && e.headers.get('request-id')))) || null;
+  const mensagem = String((e && e.message) || e).slice(0, 2000);
+  db.query('INSERT INTO ia_erros (origem, modelo, status, tipo, mensagem, request_id) VALUES ($1, $2, $3, $4, $5, $6)',
+    [origem, modelo, status, tipo, mensagem, requestId]).catch(() => {});
+}
+
+/**
+ * Tira do histórico o que a API pode recusar ao reler uma conversa antiga: blocos de raciocínio
+ * (thinking) de respostas já concluídas e campos extras que a API devolve nos blocos (ex.: caller).
+ * O raciocínio do turno em andamento (depois da última mensagem de texto do usuário) é mantido.
+ */
+function historicoLimpo(msgs) {
+  let corte = 0;
+  msgs.forEach((m, i) => { if (m.role === 'user' && (m.content || []).some((b) => b.type === 'text')) corte = i; });
+  return msgs.map((m, i) => {
+    if (m.role !== 'assistant' || !Array.isArray(m.content)) return m;
+    let content = m.content.map((b) => {
+      if (b.type === 'tool_use') return { type: 'tool_use', id: b.id, name: b.name, input: b.input || {} };
+      if (b.type === 'text') return { type: 'text', text: b.text };
+      return b;
+    });
+    if (i < corte) content = content.filter((b) => b.type !== 'thinking' && b.type !== 'redacted_thinking');
+    if (!content.length) content = [{ type: 'text', text: '(sem texto)' }];
+    return { ...m, content };
+  });
 }
 
 /** Mensagem de erro da API em português, para mostrar ao usuário. */
@@ -242,4 +290,4 @@ function formatar(texto) {
 // Testes: troca o cliente da API por um falso.
 const _definirCliente = (c) => { cliente = c; };
 
-module.exports = { criarMensagem, mensagemDeErro, ESFORCO, _definirCliente, configurado, criarConversa, conversar, paraTela, formatar, abertura, pedidoRevisao, pendente, emAndamento, SISTEMA, MODELO, OCULTA };
+module.exports = { criarMensagem, registrarErro, historicoLimpo, mensagemDeErro, ESFORCO, _definirCliente, configurado, criarConversa, conversar, paraTela, formatar, abertura, pedidoRevisao, pendente, emAndamento, SISTEMA, MODELO, OCULTA };
