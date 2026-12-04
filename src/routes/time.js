@@ -5,6 +5,7 @@ const T = require('../time-licitacao');
 const Alana = require('../agente-alana');
 const Vin = require('../agente-vinicius');
 const Mac = require('../agente-machado');
+const Pre = require('../agente-precificador');
 const MAX_DOC_MB = 20;
 const uploadDoc = require('multer')({ storage: require('multer').memoryStorage(), limits: { fileSize: MAX_DOC_MB * 1024 * 1024, files: 1 } });
 const parecerIA = require('../parecer');
@@ -32,7 +33,7 @@ const voltar = (req, padrao) => {
 router.get('/time', async (req, res, next) => {
   try {
     const { agentes, usuarios } = await T.listar(req.user.company_id);
-    const numeros = { alana: await Alana.numeros(req.user.company_id), vinicius: await Vin.numeros(req.user.company_id), machado: await Mac.numeros(req.user.company_id) };
+    const numeros = { alana: await Alana.numeros(req.user.company_id), vinicius: await Vin.numeros(req.user.company_id), machado: await Mac.numeros(req.user.company_id), precificador: await Pre.numeros(req.user.company_id) };
     res.render('time', { agentes, usuarios, numeros, podeEditar: ehAdmin(req), iaLigada: parecerIA.configurado() });
   } catch (e) { next(e); }
 });
@@ -231,6 +232,66 @@ router.post('/time/machado/pedir/:lid', async (req, res, next) => {
     const r = await Mac.iniciar(req.user.company_id, lid);
     flash(req, r.ok ? 'ok' : 'erro', r.ok ? 'O Machado começou a revisar. Fica pronto em 1 a 3 minutos.' : r.erro);
     res.redirect(r.ok ? `/time/machado/revisao/${lid}` : `/time/alana/parecer/${lid}`);
+  } catch (e) { next(e); }
+});
+
+// ---------- Agente Precificador: planilha de preços e proposta comercial ----------
+const FILTROS_PRE = { aguardando: 'Aguardando aprovação', aprovado: 'Aprovadas', andamento: 'Precificando ou com erro' };
+router.get('/time/precificador/propostas', async (req, res, next) => {
+  try {
+    const ci = req.user.company_id;
+    const filtro = FILTROS_PRE[req.query.f] ? req.query.f : 'aguardando';
+    const [{ agente }, lista, n] = await Promise.all([T.obter(ci, 'precificador'), Pre.listar(ci, filtro), Pre.numeros(ci)]);
+    const { rows: [and] } = await db.query("SELECT count(*)::int AS n FROM propostas_precificador WHERE company_id = $1 AND status IN ('gerando', 'erro')", [ci]);
+    res.render('time-precificador', { agente, lista, filtro, FILTROS: FILTROS_PRE, contagem: { aguardando: n.aguardando, aprovado: n.aprovadas, andamento: and.n }, iaLigada: Pre.configurado() });
+  } catch (e) { next(e); }
+});
+
+router.get('/time/precificador/proposta/:lid', async (req, res, next) => {
+  try {
+    const lid = Number(req.params.lid) || 0;
+    const prop = await Pre.obter(req.user.company_id, lid);
+    const { rows: [l] } = await db.query('SELECT id, objeto, orgao_nome, numero, data_encerramento, valor_estimado FROM licitacoes WHERE id = $1', [lid]);
+    if (!prop || !l) return res.status(404).render('erro', { titulo: 'Proposta não encontrada', mensagem: 'O Precificador ainda não trabalhou neste edital.' });
+    res.render('time-precificador-proposta', { l, prop, pode: await Pre.podeAprovar(req.user.company_id, lid, req.user) });
+  } catch (e) { next(e); }
+});
+
+router.get('/time/precificador/proposta/:lid/word', async (req, res, next) => {
+  try {
+    const lid = Number(req.params.lid) || 0;
+    const prop = await Pre.obter(req.user.company_id, lid);
+    const { rows: [l] } = await db.query('SELECT id, orgao_nome, numero FROM licitacoes WHERE id = $1', [lid]);
+    if (!prop || prop.status !== 'pronto' || !l) return res.status(404).render('erro', { titulo: 'Proposta não encontrada', mensagem: 'A proposta ainda não está pronta.' });
+    res.setHeader('Content-Type', 'application/msword; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="proposta-comercial-${lid}.doc"`);
+    res.send(Pre.documentoWord(l, prop.conteudo));
+  } catch (e) { next(e); }
+});
+
+router.post('/time/precificador/proposta/:lid', async (req, res, next) => {
+  try {
+    const lid = Number(req.params.lid) || 0;
+    const ci = req.user.company_id;
+    if (!(await Pre.podeAprovar(ci, lid, req.user))) { flash(req, 'erro', 'Somente o Gestor do Bid deste edital (ou a pessoa parceira do Precificador) e o administrador.'); return res.redirect(`/time/precificador/proposta/${lid}`); }
+    const d = String(req.body.decisao || '');
+    let r;
+    if (d === 'aplicar') r = await Pre.aplicar(ci, lid);
+    else if (d === 'refazer') r = await Pre.iniciar(ci, lid);
+    else r = await Pre.decidir(ci, lid, d, req.body.nota, req.user);
+    if (!r.ok) flash(req, 'erro', r.erro || 'Não foi possível.');
+    else if (d === 'aplicar') flash(req, 'ok', `Preços levados para a etapa Precificação: ${r.criados} item(ns) novo(s), ${r.atualizados} completado(s).`);
+    else flash(req, 'ok', d === 'aprovado' ? 'Proposta aprovada.' : 'O Precificador está refazendo a proposta. Fica pronta em 1 a 3 minutos; atualize a página.');
+    res.redirect(`/time/precificador/proposta/${lid}`);
+  } catch (e) { next(e); }
+});
+
+router.post('/time/precificador/pedir/:lid', async (req, res, next) => {
+  try {
+    const lid = Number(req.params.lid) || 0;
+    const r = await Pre.iniciar(req.user.company_id, lid);
+    flash(req, r.ok ? 'ok' : 'erro', r.ok ? 'O Precificador começou. Fica pronto em 1 a 3 minutos.' : r.erro);
+    res.redirect(r.ok ? `/time/precificador/proposta/${lid}` : `/time/machado/revisao/${lid}`);
   } catch (e) { next(e); }
 });
 

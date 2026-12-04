@@ -48,10 +48,10 @@
         <% if ('nota_minima' in agente.config) { %><label>Nota mínima do edital
           <select name="nota_minima"><% for (const n of [5, 4, 3]) { %><option value="<%= n %>"<%= agente.config.nota_minima === n ? ' selected' : '' %>><%= n === 5 ? 'Só nota 5' : n === 4 ? 'Nota 4 e 5' : 'Nota 3, 4 e 5' %></option><% } %></select>
         </label><% } %>
-        <label>Limite de <%= agente.codigo === 'alana' ? 'pareceres' : 'revisões' %> por dia <small>cada parecer gasta créditos da API</small><input type="number" name="limite_dia" min="1" max="200" value="<%= agente.config.limite_dia %>"></label>
+        <label>Limite de <%= { alana: 'pareceres', machado: 'revisões', precificador: 'propostas' }[agente.codigo] || 'trabalhos' %> por dia <small>cada parecer gasta créditos da API</small><input type="number" name="limite_dia" min="1" max="200" value="<%= agente.config.limite_dia %>"></label>
       </fieldset>
       <% if (podeEditar) { %><button class="btn sec">Salvar ajustes</button><% } %>
-      <% if (agente.codigo === 'alana') { %><a href="/time/alana/pareceres">Ver pareceres da Alana →</a><% } else if (agente.codigo === 'machado') { %><a href="/time/machado/revisoes">Ver revisões do Machado →</a><% } %>
+      <% if (agente.codigo === 'alana') { %><a href="/time/alana/pareceres">Ver pareceres da Alana →</a><% } else if (agente.codigo === 'machado') { %><a href="/time/machado/revisoes">Ver revisões do Machado →</a><% } else if (agente.codigo === 'precificador') { %><a href="/time/precificador/propostas">Ver propostas →</a><% } %>
     </form>
     <% } %>
     <div class="card"><h2>Lê</h2><p class="muted" style="margin:0"><%= agente.le %></p></div>

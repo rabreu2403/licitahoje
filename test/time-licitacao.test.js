@@ -41,11 +41,11 @@ test('agentes padrão: cinco, na ordem do fluxo, com ícone e parceiro sugerido'
 test('telas: página do Time e job description renderizam', async () => {
   const usuarios = [{ id: 1, name: 'Roberto', email: 'r@x.com' }];
   const agentes = T.AGENTES.map((a, i) => T.montar(a, i === 4 ? { ativo: false } : null, usuarios));
-  const html = await ejs.renderFile(path.join(VIEWS, 'time.ejs'), { ...base, path: '/time', agentes, usuarios, podeEditar: true, iaLigada: true, numeros: { alana: { hoje: 2, aguardando: 1, sem_tr: 0 }, vinicius: { vencendo: 1, vencidos: 0, faltando: 2 }, machado: { aguardando: 1, aprovadas: 0, risco_alto: 0 } } });
+  const html = await ejs.renderFile(path.join(VIEWS, 'time.ejs'), { ...base, path: '/time', agentes, usuarios, podeEditar: true, iaLigada: true, numeros: { alana: { hoje: 2, aguardando: 1, sem_tr: 0 }, vinicius: { vencendo: 1, vencidos: 0, faltando: 2 }, machado: { aguardando: 1, aprovadas: 0, risco_alto: 0 }, precificador: { aguardando: 0, aprovadas: 0 } } });
   assert.strictEqual((html.match(/<section class="ag/g) || []).length, 5);
   assert.match(html, /class="ag pausado" id="vinicius"/);
   assert.match(html, /action="\/time\/juridico\/parceiro"/);
-  const leitura = await ejs.renderFile(path.join(VIEWS, 'time.ejs'), { ...base, path: '/time', agentes, usuarios, podeEditar: false, iaLigada: false, numeros: { alana: { hoje: 0, aguardando: 0, sem_tr: 0 }, vinicius: { vencendo: 0, vencidos: 0, faltando: 0 }, machado: { aguardando: 0, aprovadas: 0, risco_alto: 0 } } });
+  const leitura = await ejs.renderFile(path.join(VIEWS, 'time.ejs'), { ...base, path: '/time', agentes, usuarios, podeEditar: false, iaLigada: false, numeros: { alana: { hoje: 0, aguardando: 0, sem_tr: 0 }, vinicius: { vencendo: 0, vencidos: 0, faltando: 0 }, machado: { aguardando: 0, aprovadas: 0, risco_alto: 0 }, precificador: { aguardando: 0, aprovadas: 0 } } });
   assert.doesNotMatch(leitura, /action="\/time\//);
   const job = await ejs.renderFile(path.join(VIEWS, 'time-agente.ejs'), { ...base, path: '/time/machado', agente: agentes[1], usuarios, historico: [{ criado_em: new Date(), quem: 'Roberto', acao: 'job', versao: 2, copia: { nome: 'Agente Machado', cargo: 'x', missao: 'm', regras: 'r' } }], GATILHOS: T.GATILHOS, ACOES: T.ACOES, podeEditar: true });
   assert.match(job, /Job description · Agente Machado/);
@@ -279,6 +279,57 @@ test('banco: Machado revisa parecer aprovado da Alana, lê atestados do cofre e 
     assert.strictEqual(r.versao, 2);
     assert.strictEqual((await M.decidir(c.id, aprovado, 'aprovado', 'ok', adm)).ok, true);
     assert.strictEqual((await M.listar(c.id, 'aprovado')).length, 1);
+  } finally {
+    assistente.criarMensagem = orig.criar;
+    if (orig.chave === undefined) delete process.env.ANTHROPIC_API_KEY; else process.env.ANTHROPIC_API_KEY = orig.chave;
+  }
+});
+
+test('banco: Precificador só em edital acompanhado com estratégia aprovada; Gestor do Bid aprova e leva os preços ao fluxo', { skip: !BANCO && 'defina TEST_DATABASE_URL para rodar' }, async () => {
+  const db = require('../src/db');
+  await db.migrate();
+  const Pr = require('../src/agente-precificador');
+  const assistente = require('../src/assistente');
+  const s = Date.now();
+  const { rows: [c] } = await db.query("INSERT INTO companies (name) VALUES ('Pre SA') RETURNING id");
+  const { rows: [adm] } = await db.query("INSERT INTO users (company_id, name, email, password_hash, role) VALUES ($1, 'Adm', $2, 'x', 'admin') RETURNING id, name, role", [c.id, `padm${s}@x.com`]);
+  const { rows: [ger] } = await db.query("INSERT INTO users (company_id, name, email, password_hash) VALUES ($1, 'Gestor', $2, 'x') RETURNING id, name, role", [c.id, `pger${s}@x.com`]);
+  const { rows: [out] } = await db.query("INSERT INTO users (company_id, name, email, password_hash) VALUES ($1, 'Outro', $2, 'x') RETURNING id, name, role", [c.id, `pout${s}@x.com`]);
+  const nova = async (chave, acompanha) => {
+    const { rows: [l] } = await db.query(`INSERT INTO licitacoes (chave, fontes, objeto, orgao_nome, data_publicacao, data_encerramento, valor_estimado)
+      VALUES ($1, '{pncp}', 'Notebooks', 'IBGE', now(), now() + interval '9 days', 100000) RETURNING id`, [chave]);
+    await db.query("INSERT INTO revisoes_machado (company_id, licitacao_id, status, conteudo, revisao) VALUES ($1, $2, 'pronto', $3, 'aprovado')", [c.id, l.id, JSON.stringify({ estrategia_preco: { faixa: '5% abaixo' }, riscos: [] })]);
+    if (acompanha) await db.query('INSERT INTO favoritos (company_id, licitacao_id, gerente_id) VALUES ($1, $2, $3)', [c.id, l.id, ger.id]);
+    return l.id;
+  };
+  const sim = await nova(`pre1-${s}`, true);
+  await nova(`pre2-${s}`, false);
+  assert.deepStrictEqual(await Pr.candidatos(c.id, 10), [sim]);
+  // Item já lançado pela equipe com custo: o Precificador não sobrescreve o custo.
+  await db.query("INSERT INTO precos_itens (company_id, licitacao_id, numero, descricao, quantidade, custo) VALUES ($1, $2, '1', 'Notebook i7', 10, 4000)", [c.id, sim]);
+  const resposta = { resumo: 'Preço 5% abaixo.', itens: [
+    { numero: '1', descricao: 'Notebook i7', unidade: 'un', quantidade: 10, valor_referencia: 5000, custo_unitario: 3900, preco_unitario: 4750, preco_minimo: 4400, observacao: '' },
+    { numero: '2', descricao: 'Mouse', unidade: 'un', quantidade: 10, valor_referencia: 100, custo_unitario: null, preco_unitario: 95, preco_minimo: null, observacao: 'confirmar custo' }],
+    composicao: [], premissas: [], alertas: ['Confirmar custo do mouse'], proposta: { titulo: 'Proposta comercial', secoes: [{ titulo: 'Validade', texto: '60 dias' }] }, base: 'b' };
+  const pedidos = [];
+  const orig = { criar: assistente.criarMensagem, chave: process.env.ANTHROPIC_API_KEY };
+  process.env.ANTHROPIC_API_KEY = 'teste';
+  assistente.criarMensagem = async (p) => { pedidos.push(p); return { stop_reason: 'end_turn', model: 'teste', content: [{ type: 'text', text: JSON.stringify(resposta) }] }; };
+  try {
+    assert.strictEqual((await Pr.rodarEmpresa(c.id)).feitos, 1);
+    assert.match(pedidos[0].messages[0].content.at(-1).text, /Notebook i7/);
+    assert.strictEqual(await Pr.podeAprovar(c.id, sim, ger), true); // Gestor do Bid do edital
+    assert.strictEqual(await Pr.podeAprovar(c.id, sim, out), false);
+    assert.strictEqual(await Pr.podeAprovar(c.id, sim, adm), true);
+    assert.strictEqual((await Pr.aplicar(c.id, sim)).ok, false); // precisa aprovar antes
+    assert.strictEqual((await Pr.decidir(c.id, sim, 'aprovado', null, ger)).ok, true);
+    const r = await Pr.aplicar(c.id, sim);
+    assert.deepStrictEqual([r.criados, r.atualizados], [1, 1]);
+    const { rows: itens } = await db.query('SELECT numero, custo::float, preco_bom::float FROM precos_itens WHERE company_id = $1 AND licitacao_id = $2 ORDER BY numero', [c.id, sim]);
+    assert.deepStrictEqual(itens, [{ numero: '1', custo: 4000, preco_bom: 4750 }, { numero: '2', custo: null, preco_bom: 95 }]);
+    const prop = await Pr.obter(c.id, sim);
+    const doc = Pr.documentoWord({ orgao_nome: 'IBGE', numero: '9/2026' }, prop.conteudo);
+    assert.match(doc, /Valor global/); assert.match(doc, /R\$\s?48\.450,00/);
   } finally {
     assistente.criarMensagem = orig.criar;
     if (orig.chave === undefined) delete process.env.ANTHROPIC_API_KEY; else process.env.ANTHROPIC_API_KEY = orig.chave;

@@ -23,6 +23,10 @@
   </form>
 </section>
 <% } %>
+<% if (rev.revisao === 'aprovado') { %>
+<section class="card linha"><span><strong>Agente Precificador:</strong> <a href="/time/precificador/proposta/<%= l.id %>">ver a planilha e a proposta comercial</a> <small class="muted">(começa sozinho em editais acompanhados)</small></span>
+  <form method="post" action="/time/precificador/pedir/<%= l.id %>"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn sec">Precificar agora</button></form></section>
+<% } %>
 <% if (rev.status === 'pronto' && c) { %>
 <section class="card parecer-ia">
   <h2>Revisão <span class="tag <%= cr[c.risco_geral] %>">risco <%= c.risco_geral === 'media' ? 'médio' : c.risco_geral === 'alta' ? 'alto' : 'baixo' %></span> <span class="tag"><%= cc[c.concorda_com_alana] %></span></h2>
