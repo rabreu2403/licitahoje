@@ -258,6 +258,46 @@ MIGRACOES['2026-12-03-petronect-conector-proprio'] = async () => {
   return `${fontes.length} fonte(s) Petronect com conector próprio, ${editais} edital(is) atualizado(s), ${acomp.length} acompanhado(s) com a lista de anexos`;
 };
 
+// Datas de abertura e encerramento das fontes mapeadas pela IA (dez/2026): BBMNET e Portal de Compras Públicas
+// gravavam como "abertura" a hora da disputa e não tinham o fim das propostas, embora a API traga os dois; a
+// leitura de "2026-12-23T08:30:00" (sem fuso) virava hora UTC. Ajusta os mapeamentos e regrava as datas dos editais
+// já coletados a partir do item guardado (raw). Licitar Digital (Cemig etc.): abertura cai no início do certame.
+MIGRACOES['2026-12-04-datas-abertura-encerramento'] = async () => {
+  const API = require('./sources/api');
+  const LICITAR = require('./sources/licitar');
+  const DATAS = [
+    { url: 'jornaldolicitante.com.br', abertura: ['inicioRecebimentoPropostas', 'inicioLances'], encerramento: ['terminoRecebimentoPropostas', 'inicioAnalisePropostas', 'inicioLances'] },
+    { url: 'portaldecompraspublicas.com.br', abertura: ['dataHoraInicioPropostas', 'dataHoraInicioLances'], encerramento: ['dataHoraFinalPropostas', 'dataHoraInicioLances'] },
+  ];
+  let ajustadas = 0;
+  const { rows: apis } = await db.query("SELECT id, slug, config FROM fontes WHERE tipo = 'api'");
+  for (const f of apis) {
+    const d = DATAS.find((x) => String(f.config?.url || '').includes(x.url));
+    if (!d || f.config?.campos?.data_encerramento) continue;
+    f.config.campos = { ...f.config.campos, data_abertura: d.abertura, data_encerramento: d.encerramento };
+    await db.query('UPDATE fontes SET config = $2 WHERE id = $1', [f.id, f.config]);
+    ajustadas++;
+  }
+  const { rows: licitar } = await db.query("SELECT id, slug, config FROM fontes WHERE tipo = 'licitar'");
+  let editais = 0;
+  for (const [mod, fontes] of [[API, apis], [LICITAR, licitar]]) {
+    for (const f of fontes) {
+      const { rows } = await db.query('SELECT id, raw FROM licitacoes WHERE fontes[1] = $1 AND raw IS NOT NULL', [f.slug]);
+      for (const r of rows) {
+        let n = null;
+        try { n = mod.normalizar(r.raw, f); } catch { /* item antigo em outro formato */ }
+        if (!n || (!n.data_abertura && !n.data_encerramento)) continue;
+        const { rowCount } = await db.query(
+          `UPDATE licitacoes SET data_abertura = coalesce($2, data_abertura), data_encerramento = coalesce($3, data_encerramento), updated_at = now()
+            WHERE id = $1 AND (data_abertura IS DISTINCT FROM coalesce($2, data_abertura) OR data_encerramento IS DISTINCT FROM coalesce($3, data_encerramento))`,
+          [r.id, n.data_abertura, n.data_encerramento]);
+        editais += rowCount;
+      }
+    }
+  }
+  return `${ajustadas} mapeamento(s) de fonte ajustado(s), ${editais} edital(is) com datas regravadas`;
+};
+
 async function rodar() {
   await db.query('CREATE TABLE IF NOT EXISTS migracoes_dados (nome TEXT PRIMARY KEY, executada_em TIMESTAMPTZ NOT NULL DEFAULT now(), resultado TEXT)');
   let backupFeito = false;

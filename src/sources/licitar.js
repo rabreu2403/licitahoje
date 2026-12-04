@@ -95,7 +95,7 @@ function normalizar(it, fonte) {
     municipio: cfg.municipio || null,
     codigo_ibge: cfg.codigo_ibge || null,
     data_publicacao: data(it.auctionStartDate) || data(it.dateTimeInsert) || new Date(),
-    data_abertura: data(it.startDateTimeDispute),
+    data_abertura: data(it.startDateTimeDispute) || data(it.auctionStartDate),
     data_encerramento: data(it.auctionEndDate) || data(it.startDateTimeDispute),
     link,
     link_origem: link,

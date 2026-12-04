@@ -45,7 +45,9 @@ Como trabalhar:
    "processo", "licitacao", "pesquisa" para achar os endpoints JSON que a própria página usa.
 3. Prefira, nesta ordem: (a) API JSON pública sem login (tipo "api"); (b) feed RSS ou página HTML com lista de editais (tipo "web");
    (c) se os editais da plataforma chegam ao PNCP com link para o domínio dela, o tipo "plataforma" com "dominios".
-4. Teste com testar_fonte até a configuração trazer editais reais e recentes, com objeto, órgão e, se possível, UF, data e link.
+4. Teste com testar_fonte até a configuração trazer editais reais e recentes, com objeto, órgão e, se possível, UF, datas e link.
+   Datas: "data_abertura" = início do recebimento de propostas (ou abertura da sessão, se só houver essa) e
+   "data_encerramento" = fim do recebimento de propostas / início da disputa. Mapeie as duas sempre que o item tiver.
 5. Chame concluir com a configuração que funcionou. Se, depois de tentar de verdade, não houver forma pública de coletar
    (exige login/captcha, bloqueia o servidor, só PDF), chame nao_foi_possivel com o motivo em uma ou duas frases simples.
 
@@ -198,7 +200,7 @@ async function testar(tipo, config, nome) {
 function descreverTeste(t) {
   const amostra = t.itens.slice(0, 3).map((i) => ({
     objeto: String(i.objeto || '').slice(0, 300), numero: i.numero, orgao: i.orgao_nome, uf: i.uf, municipio: i.municipio,
-    modalidade: i.modalidade, data_publicacao: i.data_publicacao, data_abertura: i.data_abertura, valor: i.valor_estimado, link: i.link,
+    modalidade: i.modalidade, data_publicacao: i.data_publicacao, data_abertura: i.data_abertura, data_encerramento: i.data_encerramento, valor: i.valor_estimado, link: i.link,
   }));
   return [t.erro ? `ERRO: ${t.erro}` : `${t.total} edital(is) encontrados.`, t.logs.slice(0, 10).join('\n'), `Amostra: ${JSON.stringify(amostra, null, 1)}`].join('\n');
 }

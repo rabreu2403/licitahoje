@@ -104,6 +104,8 @@ function lerData(v) {
   if (br) return new Date(`${br[3]}-${br[2]}-${br[1]}T${br[4] || '12'}:${br[5] || '00'}:00-03:00`);
   // Só a data ("2026-12-11"): meio-dia de Brasília. new Date() leria meia-noite UTC e a tela mostraria o dia anterior.
   if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return new Date(`${s}T12:00:00-03:00`);
+  // Data e hora sem fuso ("2026-12-23T08:30:00"): é hora de Brasília. new Date() leria no fuso do servidor (UTC).
+  if (/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(s)) return new Date(`${s.replace(' ', 'T')}-03:00`);
   const d = new Date(s);
   return isNaN(d) ? null : d;
 }
@@ -131,6 +133,7 @@ function normalizar(item, fonte) {
   let uf = texto(get('uf')) || cfg.uf || null;
   if (uf && uf.length !== 2) uf = detectarUf(` ${uf}`) || null;
   const valor = get('valor_estimado');
+  const abertura = lerData(get('data_abertura'));
   const chaveBase = id !== null && id !== undefined && id !== '' ? String(id) : `${numero || ''}|${orgao || ''}|${objeto.slice(0, 200)}`;
   return {
     chave: `${fonte.slug}:${hash(chaveBase)}`,
@@ -150,8 +153,9 @@ function normalizar(item, fonte) {
     municipio: texto(get('municipio')),
     valor_estimado: typeof valor === 'number' ? valor : (toNum(valor) ?? detectarValor(String(valor || ''))),
     data_publicacao: lerData(get('data_publicacao')) || new Date(),
-    data_abertura: lerData(get('data_abertura')),
-    data_encerramento: lerData(get('data_encerramento')),
+    data_abertura: abertura,
+    // Sem fim do recebimento de propostas: as propostas vão até a abertura da sessão.
+    data_encerramento: lerData(get('data_encerramento')) || abertura,
     link,
     link_origem: link,
     plataforma: cfg.plataforma || null,
