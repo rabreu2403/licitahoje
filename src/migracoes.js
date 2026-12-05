@@ -298,6 +298,22 @@ MIGRACOES['2026-12-04-datas-abertura-encerramento'] = async () => {
   return `${ajustadas} mapeamento(s) de fonte ajustado(s), ${editais} edital(is) com datas regravadas`;
 };
 
+// Time de Licitação: os agentes começam pausados (Roberto, 2026-12-04). Pausa uma vez os que nunca foram
+// ativados de propósito (sem "ativado" no histórico).
+MIGRACOES['2026-12-04-agentes-pausados'] = async () => {
+  const { rowCount } = await db.query(
+    `UPDATE agentes_time a SET ativo = false WHERE ativo
+        AND NOT EXISTS (SELECT 1 FROM agentes_time_historico h WHERE h.company_id = a.company_id AND h.codigo = a.codigo AND h.acao = 'ativado')`);
+  return `${rowCount} agente(s) pausado(s)`;
+};
+
+// Agente Alana analisa TODOS os editais selecionados pelo Perfil e pelo Catálogo (Roberto, 2026-12-05):
+// a nota mínima salva antes (4 ou 5) volta ao padrão (3).
+MIGRACOES['2026-12-05-alana-todos-selecionados'] = async () => {
+  const { rowCount } = await db.query("UPDATE agentes_time SET config = config - 'nota_minima' WHERE codigo = 'alana' AND config ? 'nota_minima'");
+  return `${rowCount} empresa(s) com a Alana em todos os selecionados`;
+};
+
 async function rodar() {
   await db.query('CREATE TABLE IF NOT EXISTS migracoes_dados (nome TEXT PRIMARY KEY, executada_em TIMESTAMPTZ NOT NULL DEFAULT now(), resultado TEXT)');
   let backupFeito = false;

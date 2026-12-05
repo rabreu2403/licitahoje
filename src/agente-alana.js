@@ -1,7 +1,8 @@
 'use strict';
 /**
- * Agente Alana (Time de Licitação, etapa 2): faz sozinha o parecer de IA dos editais abertos que passam
- * no filtro do Perfil com nota mínima (padrão 4), sem esperar a empresa clicar em "Acompanhar".
+ * Agente Alana (Time de Licitação, etapa 2): faz sozinha o parecer de IA de TODOS os editais abertos selecionados
+ * pelo Perfil (nota 3 ou mais, como a lista padrão) ou pelo Catálogo Inteligente, sem esperar o "Acompanhar"
+ * (pedido do Roberto, 2026-12-05). Lê no mínimo o Edital e o Termo de Referência.
  *
  * - Roda a cada ALANA_INTERVALO_MIN minutos (padrão 20; 0 desliga), um parecer por vez.
  * - Respeita, por empresa: agente ativo/pausado, gatilho "filtro_perfil", nota mínima e limite por dia.
@@ -18,13 +19,18 @@ const INTERVALO_MIN = (() => { const n = parseInt(process.env.ALANA_INTERVALO_MI
 /** Editais que a Alana ainda deve analisar para a empresa (os de nota mais alta e mais urgentes primeiro). */
 async function candidatos(companyId, notaMinima, limite) {
   const { whereCompleto } = require('./routes/licitacoes');
-  const { where, values } = whereCompleto({ abertas: '1', compat: '1', aderencia_min: String(notaMinima) }, companyId, []);
+  const { where, values } = whereCompleto({ abertas: '1' }, companyId, []);
   values.push(companyId);
   const ci = values.length;
+  values.push(Math.min(5, Math.max(3, Number(notaMinima) || 3)));
+  const nm = values.length;
   values.push(limite);
+  // Selecionados pelo Perfil (nota mínima) ou apontados pelo Catálogo Inteligente / palavra especial ("A verificar").
   const { rows } = await db.query(
     `SELECT l.id FROM licitacoes l
        ${where}
+        AND EXISTS (SELECT 1 FROM aderencias a WHERE a.licitacao_id = l.id AND a.company_id = $${ci}
+                     AND (a.nota >= $${nm} OR cardinality(a.catalogo) > 0 OR a.verificar))
         AND NOT EXISTS (SELECT 1 FROM pareceres_ia p WHERE p.company_id = $${ci} AND p.licitacao_id = l.id)
         AND NOT EXISTS (SELECT 1 FROM irrelevantes i WHERE i.company_id = $${ci} AND i.licitacao_id = l.id)
       ORDER BY (SELECT max(a.nota) FROM aderencias a WHERE a.licitacao_id = l.id AND a.company_id = $${ci}) DESC,

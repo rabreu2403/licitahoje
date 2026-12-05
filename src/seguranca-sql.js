@@ -28,7 +28,7 @@ const REGRAS = [
   [/\bDROP\s+(?!INDEX|CONSTRAINT|DEFAULT|NOT\s+NULL|TRIGGER|FUNCTION|EXPRESSION|IDENTITY)\w/i, 'DROP pode apagar dados'],
   [/\bTRUNCATE\b/i, 'TRUNCATE esvazia a tabela'],
   [/\bDELETE\s+FROM\b/i, 'DELETE apaga linhas existentes'],
-  [/\bUPDATE\s+\w+(\.\w+)?\s+(AS\s+\w+\s+)?SET\b/i, 'UPDATE reescreve dados existentes a cada inicialização'],
+  [/\bUPDATE\s+(ONLY\s+)?\w+(\.\w+)?\s+((AS\s+)?\w+\s+)?SET\b/i, 'UPDATE reescreve dados existentes a cada inicialização'],
   [/\bALTER\s+COLUMN\s+\w+\s+(SET\s+DATA\s+)?TYPE\b/i, 'mudar o tipo da coluna pode perder dados'],
   [/\bRENAME\b/i, 'renomear tabela/coluna quebra os dados já guardados'],
   [/\bCREATE\s+(UNLOGGED\s+)?TABLE\s+(?!IF\s+NOT\s+EXISTS)/i, 'CREATE TABLE sem IF NOT EXISTS'],

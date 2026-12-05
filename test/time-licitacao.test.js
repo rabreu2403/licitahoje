@@ -122,11 +122,16 @@ test('banco: Agente Alana escolhe editais, respeita pausa e limite, e a parceira
     return l.id;
   };
   const cinco = await nova(`al5-${s}`, 5); const quatro = await nova(`al4-${s}`, 4);
-  await nova(`al3-${s}`, 3); await nova(`alF-${s}`, 5, "now() - interval '1 day'");
+  const tres = await nova(`al3-${s}`, 3); await nova(`alF-${s}`, 5, "now() - interval '1 day'");
+  const dois = await nova(`al2-${s}`, 2); // nota baixa: fora
+  const cat = await nova(`alC-${s}`, 2); // nota baixa, mas apontado pelo Catálogo Inteligente: entra
+  await db.query("UPDATE aderencias SET catalogo = '{consultoria em governança}' WHERE licitacao_id = $1", [cat]);
   const irrel = await nova(`alI-${s}`, 5);
   await db.query('INSERT INTO irrelevantes (company_id, cnpj_id, licitacao_id) VALUES ($1, $2, $3)', [c.id, e.id, irrel]);
-  assert.deepStrictEqual(await Alana.candidatos(c.id, 4, 10), [cinco, quatro]);
-  assert.deepStrictEqual(await Alana.candidatos(c.id, 5, 10), [cinco]);
+  assert.deepStrictEqual(await Alana.candidatos(c.id, 3, 10), [cinco, quatro, tres, cat]); // todos os selecionados
+  assert.ok(!(await Alana.candidatos(c.id, 3, 10)).includes(dois));
+  assert.deepStrictEqual(await Alana.candidatos(c.id, 4, 10), [cinco, quatro, cat]);
+  assert.deepStrictEqual(await Alana.candidatos(c.id, 5, 10), [cinco, cat]);
 
   // Parecer falso (sem chamar a IA): grava como a geração real faria.
   const orig = { iniciar: parecer.iniciar, configurado: parecer.configurado };

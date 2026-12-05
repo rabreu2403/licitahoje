@@ -203,7 +203,7 @@ async function iniciar(companyId, licitacaoId, userId, { origem = 'manual' } = {
      VALUES ($1,$2,'gerando',$3,NULL,now(),$4,$5)
      ON CONFLICT (company_id, licitacao_id) DO UPDATE SET status='gerando', solicitado_por=$3, erro=NULL, atualizado_em=now()`,
     [companyId, licitacaoId, userId || null, origem, origem === 'alana' ? 'aguardando' : null]);
-  const p = gerar(companyId, licitacaoId)
+  const p = gerar(companyId, licitacaoId, { leve: origem === 'alana' })
     .catch(async (e) => {
       console.error('[parecer]', e.status || '', e.message);
       await db.query(`UPDATE pareceres_ia SET status='erro', erro=$3, atualizado_em=now() WHERE company_id=$1 AND licitacao_id=$2`,
@@ -248,14 +248,17 @@ async function chamarModelo(content, sistema = SISTEMA) {
   }
 }
 
-async function gerar(companyId, licitacaoId) {
+// Parecer automático da Alana (muitos editais): lê no mínimo o Edital e o Termo de Referência e só mais um anexo,
+// para gastar menos créditos. Ao acompanhar, a equipe pode pedir o parecer completo.
+const LEVE = { maxArquivos: 3, maxBytes: 12 * 1024 * 1024 };
+async function gerar(companyId, licitacaoId, { leve = false } = {}) {
   const { rows: [l] } = await db.query('SELECT * FROM licitacoes WHERE id=$1', [licitacaoId]);
   if (!l) throw Object.assign(new Error('licitação não encontrada'), { publico: 'Licitação não encontrada.' });
   // Baixa de novo e guarda o Edital e o TR (os mesmos arquivos servem à leitura da IA).
   const pncp = await AL.guardar(licitacaoId, { forcar: true });
   const daEmpresa = await arquivosEmpresa(companyId, licitacaoId);
   const ext = EA.extrairPdfs([...pncp.baixados, ...daEmpresa]);
-  const { lidos: pdfs, fora } = EA.escolher(ext.pdfs, { maxBytes: MAX_BYTES_TOTAL, maxArquivos: MAX_ARQUIVOS });
+  const { lidos: pdfs, fora } = EA.escolher(ext.pdfs, leve ? LEVE : { maxBytes: MAX_BYTES_TOTAL, maxArquivos: MAX_ARQUIVOS });
   const ignorados = [...pncp.ignorados, ...ext.ignorados, ...fora];
   const temEdital = pdfs.some((p) => p.tipo === 'edital');
   const temTR = pdfs.some((p) => p.tipo === 'tr');
