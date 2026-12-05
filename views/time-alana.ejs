@@ -9,12 +9,13 @@
 <p class="muted" style="max-width:900px">A Alana lê sozinha os editais abertos que passam no filtro do Perfil com nota <%= agente.config.nota_minima %> ou mais (até <%= agente.config.limite_dia %> por dia), baixa Edital, Termo de Referência e Especificação Técnica e escreve o parecer.
   <% if (agente.parceiro) { %><strong><%= agente.parceiro.name %></strong> revisa<% } else { %>O administrador revisa<% } %>: aprove o que vale seguir ou descarte o que não interessa.</p>
 <% if (!iaLigada) { %><div class="flash aviso">A IA está desligada: o administrador da plataforma precisa definir a chave ANTHROPIC_API_KEY nos Secrets do Replit.</div><% } %>
+<% if (contagem.documentos && filtro !== 'documentos') { %><div class="flash aviso">A Alana não conseguiu baixar o Edital ou o TR de <%= contagem.documentos %> edital(is). <a href="?f=documentos">Envie os arquivos</a> para ela escrever o parecer.</div><% } %>
 <% if (!agente.ativo) { %><div class="flash aviso">A Agente Alana está pausada. <a href="/time#alana">Ative no Time de Licitação</a> para ela voltar a analisar.</div><% } %>
 <nav class="abas" style="margin-bottom:1rem">
   <% for (const [k, v] of Object.entries(FILTROS)) { %><a href="?f=<%= k %>" class="<%= filtro === k ? 'on' : '' %>"><%= v %><% if (contagem[k]) { %><span class="badge"><%= contagem[k] %></span><% } %></a><% } %>
 </nav>
 <% if (!lista.length) { %>
-  <div class="card vazio"><%= filtro === 'aguardando' ? 'Nenhum parecer aguardando revisão.' : 'Nada por aqui.' %></div>
+  <div class="card vazio"><%= filtro === 'aguardando' ? 'Nenhum parecer aguardando revisão.' : (filtro === 'documentos' ? 'Nenhum edital esperando documentos.' : 'Nada por aqui.') %></div>
 <% } %>
 <% const cv = { vale: 'ok', talvez: 'warn', nao: 'danger' }; %>
 <% for (const p of lista) { %>
@@ -22,7 +23,7 @@
   <div class="linha">
     <div style="flex:1;min-width:260px">
       <div>
-        <% if (p.status === 'pronto' && p.veredito) { %><span class="tag <%= cv[p.veredito] %>"><%= VEREDITOS[p.veredito] %></span><% } else if (p.status === 'gerando') { %><span class="tag warn">Lendo o edital…</span><% } else { %><span class="tag danger">Não gerado</span><% } %>
+        <% if (p.faltando && p.faltando.length) { %><span class="tag warn">Falta: <%= p.faltando.join(' e ') %></span><% } else if (p.status === 'pronto' && p.veredito) { %><span class="tag <%= cv[p.veredito] %>"><%= VEREDITOS[p.veredito] %></span><% } else if (p.status === 'gerando') { %><span class="tag warn">Lendo o edital…</span><% } else { %><span class="tag danger">Não gerado</span><% } %>
         <% if (p.nota) { %><span class="tag">nota <%= p.nota %></span><% } %>
         <% if (p.tr === 'nao_encontrado') { %><span class="tag danger">sem Termo de Referência</span><% } %>
         <% if (p.acompanhado) { %><span class="tag fav">acompanhado</span><% } %>
@@ -33,7 +34,7 @@
       <% if (p.revisao !== 'aguardando' && p.revisor) { %><p class="muted" style="margin:.3rem 0 0"><small><%= p.revisao === 'aprovado' ? 'Aprovado' : 'Descartado' %> por <%= p.revisor %> em <%= dataHora(p.revisado_em) %><%= p.revisao_nota ? ': ' + p.revisao_nota : '' %></small></p><% } %>
     </div>
     <div class="alana-acoes">
-      <a class="btn sec" href="/time/alana/parecer/<%= p.licitacao_id %>">Abrir parecer</a>
+      <% if (p.faltando && p.faltando.length) { %><a class="btn" href="/time/alana/parecer/<%= p.licitacao_id %>#documentos">Enviar documentos</a><% } else { %><a class="btn sec" href="/time/alana/parecer/<%= p.licitacao_id %>">Abrir parecer</a><% } %>
       <% if (podeRevisar && p.status === 'pronto') { %>
         <% if (p.revisao === 'aguardando') { %>
         <form method="post" action="/time/alana/parecer/<%= p.licitacao_id %>/revisao"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="voltar" value="/time/alana/pareceres?f=<%= filtro %>"><button class="btn" name="decisao" value="aprovado">Aprovar</button></form>

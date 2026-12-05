@@ -124,12 +124,14 @@ const AL = require('./arquivos-licitacao');
 const { nomeDoCabecalho } = AL;
 const ehPdf = EA.ehPdf;
 
+const TIPOS_ENVIADOS = ['Edital', 'Termo de Referência'];
 // Arquivos anexados pela empresa na etapa 1 do fluxo (PDF ou ZIP; ex.: o TR quando não está no PNCP).
 async function arquivosEmpresa(companyId, licitacaoId) {
   const { rows } = await db.query(
-    `SELECT nome_arquivo, conteudo FROM documentos WHERE company_id=$1 AND licitacao_id=$2 AND etapa=1 ORDER BY created_at`,
+    `SELECT nome_arquivo, conteudo, descricao FROM documentos WHERE company_id=$1 AND licitacao_id=$2 AND etapa=1 ORDER BY created_at`,
     [companyId, licitacaoId]);
-  return rows.map((d) => ({ titulo: `${d.nome_arquivo} (anexado pela empresa)`, tipoInformado: null, buf: d.conteudo }));
+  // A descrição "Edital" ou "Termo de Referência" (envio pedido pela Alana) diz o tipo do arquivo.
+  return rows.map((d) => ({ titulo: `${d.nome_arquivo} (anexado pela empresa)`, tipoInformado: TIPOS_ENVIADOS.includes(d.descricao) ? d.descricao : null, buf: d.conteudo }));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -187,7 +189,7 @@ async function obter(companyId, licitacaoId) {
  * Inicia o parecer em segundo plano. Retorna { ok, erro? } na hora; o resultado fica em pareceres_ia.
  * Só gera para licitação acompanhada pela empresa.
  */
-async function iniciar(companyId, licitacaoId, userId, { origem = 'manual' } = {}) {
+async function iniciar(companyId, licitacaoId, userId, { origem = 'manual', seguirSemDocs = false } = {}) {
   if (!configurado()) return { ok: false, erro: 'O parecer de IA não está configurado (falta a chave ANTHROPIC_API_KEY nos Secrets).' };
   const chave = `${companyId}:${licitacaoId}`;
   if (emAndamento.has(chave)) return { ok: true, jaRodando: true };
@@ -201,9 +203,10 @@ async function iniciar(companyId, licitacaoId, userId, { origem = 'manual' } = {
   await db.query(
     `INSERT INTO pareceres_ia (company_id, licitacao_id, status, solicitado_por, erro, atualizado_em, origem, revisao)
      VALUES ($1,$2,'gerando',$3,NULL,now(),$4,$5)
-     ON CONFLICT (company_id, licitacao_id) DO UPDATE SET status='gerando', solicitado_por=$3, erro=NULL, atualizado_em=now()`,
+     ON CONFLICT (company_id, licitacao_id) DO UPDATE SET status='gerando', solicitado_por=$3, erro=NULL, faltando='{}', atualizado_em=now()`,
     [companyId, licitacaoId, userId || null, origem, origem === 'alana' ? 'aguardando' : null]);
-  const p = gerar(companyId, licitacaoId, { leve: origem === 'alana' })
+  // A Alana (rodada automática) não escreve sem Edital e TR: pede à pessoa parceira que envie os arquivos.
+  const p = gerar(companyId, licitacaoId, { leve: origem === 'alana', exigirDocs: origem === 'alana' && !seguirSemDocs })
     .catch(async (e) => {
       console.error('[parecer]', e.status || '', e.message);
       await db.query(`UPDATE pareceres_ia SET status='erro', erro=$3, atualizado_em=now() WHERE company_id=$1 AND licitacao_id=$2`,
@@ -251,7 +254,7 @@ async function chamarModelo(content, sistema = SISTEMA) {
 // Parecer automático da Alana (muitos editais): lê no mínimo o Edital e o Termo de Referência e só mais um anexo,
 // para gastar menos créditos. Ao acompanhar, a equipe pode pedir o parecer completo.
 const LEVE = { maxArquivos: 3, maxBytes: 12 * 1024 * 1024 };
-async function gerar(companyId, licitacaoId, { leve = false } = {}) {
+async function gerar(companyId, licitacaoId, { leve = false, exigirDocs = false } = {}) {
   const { rows: [l] } = await db.query('SELECT * FROM licitacoes WHERE id=$1', [licitacaoId]);
   if (!l) throw Object.assign(new Error('licitação não encontrada'), { publico: 'Licitação não encontrada.' });
   // Baixa de novo e guarda o Edital e o TR (os mesmos arquivos servem à leitura da IA).
@@ -262,6 +265,15 @@ async function gerar(companyId, licitacaoId, { leve = false } = {}) {
   const ignorados = [...pncp.ignorados, ...ext.ignorados, ...fora];
   const temEdital = pdfs.some((p) => p.tipo === 'edital');
   const temTR = pdfs.some((p) => p.tipo === 'tr');
+  if (exigirDocs && (!temEdital || !temTR)) {
+    const faltando = [!temEdital && 'Edital', !temTR && 'Termo de Referência'].filter(Boolean);
+    await db.query(
+      `UPDATE pareceres_ia SET status='erro', faltando=$3, erro=$4, arquivos=$5, ignorados=$6, docs_avisado_em=NULL, atualizado_em=now()
+        WHERE company_id=$1 AND licitacao_id=$2`,
+      [companyId, licitacaoId, faltando, `Não consegui baixar: ${faltando.join(' e ')}. Envie o arquivo para eu escrever o parecer.`,
+        pdfs.map((p) => `${EA.TIPOS[p.tipo]}: ${p.titulo}`), ignorados]);
+    return null;
+  }
   const ctx = await contexto(companyId, l);
 
   const content = [];
@@ -293,7 +305,7 @@ async function gerar(companyId, licitacaoId, { leve = false } = {}) {
   if (temTR) parecer.termo_referencia = { ...parecer.termo_referencia, situacao: 'arquivo_proprio' };
   const arquivos = pdfs.map((p) => `${EA.TIPOS[p.tipo]}: ${p.titulo}`);
   await db.query(
-    `UPDATE pareceres_ia SET status='pronto', veredito=$3, conteudo=$4, arquivos=$5, ignorados=$6, modelo=$7, erro=NULL, atualizado_em=now()
+    `UPDATE pareceres_ia SET status='pronto', veredito=$3, conteudo=$4, arquivos=$5, ignorados=$6, modelo=$7, erro=NULL, faltando='{}', atualizado_em=now()
       WHERE company_id=$1 AND licitacao_id=$2`,
     [companyId, licitacaoId, parecer.veredito, JSON.stringify(parecer), arquivos, ignorados, r.model || MODELO]);
   await preencherEtapa1(companyId, licitacaoId, parecer);
@@ -342,4 +354,4 @@ async function aproveitar(companyId, licitacaoId) {
   return true;
 }
 
-module.exports = { aproveitar, configurado, iniciar, obter, VEREDITOS, TIPOS_EXIGENCIA, SCHEMA, _internos: { ehPdf, nomeDoCabecalho, contexto } };
+module.exports = { aproveitar, configurado, iniciar, obter, VEREDITOS, TIPOS_EXIGENCIA, SCHEMA, _internos: { ehPdf, nomeDoCabecalho, contexto, gerar, arquivosEmpresa } };

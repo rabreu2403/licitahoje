@@ -16,6 +16,8 @@
     <p class="muted">A IA lê o Edital e o Termo de Referência publicados na fonte da licitação (PNCP, Diário Oficial ou site do órgão, inclusive dentro de arquivos ZIP), os demais anexos e os PDFs que você anexar na etapa 1, e diz se vale a pena participar, o que é exigido e quais são os riscos.</p>
   <% } else if (pa.status === 'gerando') { %>
     <p><span class="tag warn">Lendo o edital…</span> O parecer fica pronto em 1 a 3 minutos. <a href="<%= base %>#parecer">Atualizar</a></p>
+  <% } else if (pa.status === 'erro' && pa.faltando && pa.faltando.length) { %>
+    <p><span class="tag warn">Esperando documentos</span> <%= pa.erro %></p>
   <% } else if (pa.status === 'erro') { %>
     <p><span class="tag danger">Não foi possível gerar</span> <%= pa.erro %></p>
   <% } else if (c) { %>

@@ -1117,6 +1117,8 @@ ALTER TABLE pareceres_ia ADD COLUMN IF NOT EXISTS revisao TEXT;           -- agu
 ALTER TABLE pareceres_ia ADD COLUMN IF NOT EXISTS revisao_nota TEXT;
 ALTER TABLE pareceres_ia ADD COLUMN IF NOT EXISTS revisado_por INTEGER REFERENCES users(id) ON DELETE SET NULL;
 ALTER TABLE pareceres_ia ADD COLUMN IF NOT EXISTS revisado_em TIMESTAMPTZ;
+ALTER TABLE pareceres_ia ADD COLUMN IF NOT EXISTS faltando TEXT[] NOT NULL DEFAULT '{}'; -- Alana: Edital/TR que não baixaram (pede envio à pessoa parceira)
+ALTER TABLE pareceres_ia ADD COLUMN IF NOT EXISTS docs_avisado_em TIMESTAMPTZ;
 CREATE INDEX IF NOT EXISTS pareceres_ia_origem ON pareceres_ia (company_id, origem, criado_em DESC);
 
 -- Time de Licitação, Agente Vinicius: cofre da documentação padrão de edital, por CNPJ (ver src/agente-vinicius.js).
