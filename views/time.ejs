@@ -10,11 +10,19 @@
 </div>
 <div class="time-grade">
 <% for (const ag of agentes) { %>
-  <section class="ag<%= ag.ativo ? '' : ' pausado' %>" id="<%= ag.codigo %>">
+  <% const k = ({ alana: [numeros.alana.aguardando, 'aguardando revisão'], machado: [numeros.machado.aguardando, 'aguardando aprovação'], precificador: [numeros.precificador.aguardando, 'propostas aguardando'], gerente: [numeros.gerente.urgentes, 'perto do prazo'], juridico: [numeros.juridico.aguardando, 'minutas aguardando'], vinicius: [numeros.vinicius.vencendo, 'vencem em 30 dias'] })[ag.codigo]; %>
+  <details class="ag<%= ag.ativo ? '' : ' pausado' %>" id="<%= ag.codigo %>">
+    <summary class="ag-resumo">
+      <%- include('partials/time-avatar', { ag, podeEditar: false }) %>
+      <div class="ag-id"><h3><%= ag.nome %></h3><div class="papel"><%= ag.cargo %></div></div>
+      <span class="ag-status<%= ag.ativo ? '' : ' off' %>"><%= ag.ativo ? 'ativo' : 'pausado' %></span>
+      <% if (k) { %><span class="ag-kpi"><b><%= k[0] %></b><%= k[1] %></span><% } %>
+      <span class="ag-abrir" aria-hidden="true"></span>
+    </summary>
+    <div class="ag-corpo">
     <div class="ag-topo">
-      <%- include('partials/time-avatar', { ag, podeEditar }) %>
-      <div><h3><%= ag.nome %></h3><div class="papel"><%= ag.cargo %></div></div>
       <%- include('partials/time-chave', { ag, podeEditar, voltar: '/time#' + ag.codigo }) %>
+      <% if (podeEditar) { %><a class="btn sec mini" href="/time/<%= ag.codigo %>/avatar">Trocar avatar</a><% } %>
     </div>
     <ul><% for (const r of ag.resumo) { %><li><%= r %></li><% } %></ul>
     <%- include('partials/time-parceiro', { ag, usuarios, podeEditar, voltar: '/time#' + ag.codigo }) %>
@@ -39,8 +47,10 @@
     <p class="muted ag-breve"><small>O trabalho automático deste agente começa na etapa <%= ag.etapa %> do Time de Licitação.</small></p>
     <% } %>
     <div class="ag-acoes"><% if (ag.codigo === 'gerente') { %><a class="btn" href="/time/gerente/painel">Ver painel do bid</a><% } else if (ag.codigo === 'alana') { %><a class="btn" href="/time/alana/pareceres">Ver pareceres</a><% } else if (ag.codigo === 'vinicius') { %><a class="btn" href="/time/vinicius/documentos">Ver documentos</a><% } else if (ag.codigo === 'machado') { %><a class="btn" href="/time/machado/revisoes">Ver revisões</a><% } else if (ag.codigo === 'precificador') { %><a class="btn" href="/time/precificador/propostas">Ver propostas</a><% } else if (ag.codigo === 'juridico') { %><a class="btn" href="/time/juridico/minutas">Ver minutas</a><% } %><a class="btn sec" href="/time/<%= ag.codigo %>">📝 Job description</a><% if (ag.personalizado) { %> <span class="tag">versão <%= ag.versao %></span><% } %></div>
-  </section>
+    </div>
+  </details>
 <% } %>
 </div>
+<script src="/static/time.js?v=<%= typeof versaoEstaticos !== 'undefined' ? versaoEstaticos : '' %>" defer></script>
 <p class="muted" style="margin-top:1rem"><small>O assistente do perfil continua disponível em <a href="/empresa/perfil">Perfil</a> → <a href="/empresa/assistente">Abrir o assistente</a>.</small></p>
 <%- include('partials/footer') %>
