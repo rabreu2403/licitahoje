@@ -176,6 +176,51 @@ test('banco: Agente Alana escolhe editais, respeita pausa e limite, e a parceira
   } finally { Object.assign(parecer, orig); }
 });
 
+test('banco: Alana sem Edital/TR pede os arquivos à parceira e não chama a IA', { skip: !BANCO && 'defina TEST_DATABASE_URL para rodar' }, async () => {
+  const db = require('../src/db');
+  await db.migrate();
+  const parecer = require('../src/parecer');
+  const AL = require('../src/arquivos-licitacao');
+  const EA = require('../src/edital-arquivos');
+  const Alana = require('../src/agente-alana');
+  const email = require('../src/email');
+  const s = Date.now();
+  const { rows: [c] } = await db.query("INSERT INTO companies (name) VALUES ('Docs Alana SA') RETURNING id");
+  const { rows: [adm] } = await db.query("INSERT INTO users (company_id, name, email, password_hash, role) VALUES ($1, 'Adm', $2, 'x', 'admin') RETURNING id, name, email", [c.id, `aadm${s}@x.com`]);
+  const { rows: [l] } = await db.query(`INSERT INTO licitacoes (chave, fontes, objeto, orgao_nome, data_publicacao, data_encerramento)
+    VALUES ($1, '{pncp}', 'Suporte de TI', 'INSS', now(), now() + interval '5 days') RETURNING id`, [`aldoc-${s}`]);
+  await db.query("INSERT INTO pareceres_ia (company_id, licitacao_id, status, origem, revisao) VALUES ($1, $2, 'gerando', 'alana', 'aguardando')", [c.id, l.id]);
+  const origGuardar = AL.guardar;
+  AL.guardar = async () => ({ baixados: [], ignorados: [] });
+  const enviados = [];
+  const origEnviar = email.enviar;
+  email.enviar = async (m) => { enviados.push(m); };
+  try {
+    assert.strictEqual(await parecer._internos.gerar(c.id, l.id, { leve: true, exigirDocs: true }), null);
+    const p = await parecer.obter(c.id, l.id);
+    assert.deepStrictEqual(p.faltando, ['Edital', 'Termo de Referência']);
+    assert.strictEqual(p.status, 'erro');
+    assert.strictEqual((await Alana.listar(c.id, 'documentos')).length, 1);
+    assert.strictEqual((await Alana.listar(c.id, 'andamento')).length, 0);
+    assert.strictEqual((await Alana.numeros(c.id)).documentos, 1);
+    // Pede ajuda uma vez só (ao administrador, sem parceira definida).
+    assert.strictEqual(await Alana.avisarDocumentos(c.id), true);
+    assert.strictEqual(await Alana.avisarDocumentos(c.id), false);
+    assert.strictEqual(enviados.length, 1);
+    assert.strictEqual(enviados[0].para, adm.email);
+    assert.match(enviados[0].html, /Falta: Edital e Termo de Referência/);
+    // O arquivo enviado entra com o tipo escolhido, mesmo com nome qualquer.
+    const pdf = Buffer.from('%PDF-1.4 teste');
+    await Alana.guardarDocumento(c.id, l.id, { tipo: 'tr', arquivo: { nome: 'anexo1.pdf', mime: 'application/pdf', buffer: pdf } }, adm);
+    await assert.rejects(Alana.guardarDocumento(c.id, l.id, { tipo: 'tr', arquivo: { nome: 'x.docx', mime: 'x', buffer: Buffer.from('nao e pdf') } }, adm), /PDF/);
+    const tipos = EA.extrairPdfs(await parecer._internos.arquivosEmpresa(c.id, l.id)).pdfs.map((x) => x.tipo);
+    assert.deepStrictEqual(tipos, ['tr']);
+    // Com o TR, ainda falta o Edital: continua esperando.
+    assert.strictEqual(await parecer._internos.gerar(c.id, l.id, { leve: true, exigirDocs: true }), null);
+    assert.deepStrictEqual((await parecer.obter(c.id, l.id)).faltando, ['Edital']);
+  } finally { AL.guardar = origGuardar; email.enviar = origEnviar; }
+});
+
 test('Vinicius: exigências do parecer viram tipos do cofre', () => {
   const V = require('../src/agente-vinicius');
   const r = V.tiposExigidos([

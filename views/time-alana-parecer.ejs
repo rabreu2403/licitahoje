@@ -2,6 +2,20 @@
 <p class="muted"><a href="/time">Time de Licitação</a> › <a href="/time/alana/pareceres">Agente Alana</a> › parecer</p>
 <h1 style="font-size:2rem"><%= resumo(l.objeto, 160) %></h1>
 <p class="muted"><%= l.orgao_nome %><%= l.numero ? ' · ' + l.numero : '' %><%= l.uf ? ' · ' + l.uf : '' %><% if (l.data_encerramento) { %> · propostas até <%= dataHora(l.data_encerramento) %><% } %> · <a href="/licitacoes/<%= l.id %>">ver o edital no LicitaOK</a><% if (acompanhado) { %> · <a href="/processos/<%= l.id %>">abrir o fluxo</a><% } %></p>
+<% if (parecer.origem === 'alana' && parecer.faltando && parecer.faltando.length) { %>
+<section class="card alana-docs" id="documentos">
+  <h2 style="margin-top:0">A Alana precisa da sua ajuda</h2>
+  <p>Não consegui baixar <strong><%= parecer.faltando.join(' e ') %></strong> deste edital. Envie o arquivo (PDF ou ZIP) e eu escrevo o parecer em seguida.<% if (parecer.arquivos && parecer.arquivos.length) { %><br><small class="muted">Já tenho: <%= parecer.arquivos.join('; ') %></small><% } %></p>
+  <% if (podeRevisar) { %>
+  <form method="post" action="/time/alana/parecer/<%= l.id %>/documentos?_csrf=<%= encodeURIComponent(csrf) %>" enctype="multipart/form-data" class="form inline">
+    <select name="tipo"><% if (parecer.faltando.includes('Edital')) { %><option value="edital">Edital</option><% } %><% if (parecer.faltando.includes('Termo de Referência')) { %><option value="tr">Termo de Referência</option><% } %></select>
+    <input type="file" name="arquivo" accept=".pdf,.zip,application/pdf,application/zip" required>
+    <button class="btn">Enviar</button>
+  </form>
+  <form method="post" action="/time/alana/parecer/<%= l.id %>/seguir" style="margin-top:.6rem"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn sec">Seguir sem esse arquivo</button> <small class="muted">use quando o TR já está dentro do edital</small></form>
+  <% } else { %><p class="muted"><small>Quem envia é a pessoa parceira da Alana ou o administrador.</small></p><% } %>
+</section>
+<% } %>
 <% if (parecer.origem === 'alana' && parecer.status === 'pronto') { %>
 <section class="card linha">
   <div>

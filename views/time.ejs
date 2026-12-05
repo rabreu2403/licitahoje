@@ -27,7 +27,7 @@
     <ul><% for (const r of ag.resumo) { %><li><%= r %></li><% } %></ul>
     <%- include('partials/time-parceiro', { ag, usuarios, podeEditar, voltar: '/time#' + ag.codigo }) %>
     <% if (ag.codigo === 'alana') { const n = numeros.alana; %>
-    <div class="ag-numeros"><span><b><%= n.hoje %></b>pareceres hoje</span><span><b><%= n.aguardando %></b>aguardando revisão</span><span><b><%= n.sem_tr %></b>sem Termo de Referência</span></div>
+    <div class="ag-numeros"><span><b><%= n.hoje %></b>pareceres hoje</span><span><b><%= n.aguardando %></b>aguardando revisão</span><span><b><%= n.sem_tr %></b>sem Termo de Referência</span><% if (n.documentos) { %><span><a href="/time/alana/pareceres?f=documentos"><b><%= n.documentos %></b>precisam de documentos</a></span><% } %></div>
     <% if (!iaLigada) { %><p class="muted ag-breve"><small>IA desligada: falta a chave ANTHROPIC_API_KEY nos Secrets.</small></p><% } else { %><p class="muted ag-breve"><small><%= ag.config.nota_minima <= 3 ? 'Analisa todos os editais abertos selecionados pelo Perfil e pelo Catálogo' : 'Analisa os editais abertos com nota ' + ag.config.nota_minima + ' ou mais e os do Catálogo' %>, lendo no mínimo o Edital e o TR, até <%= ag.config.limite_dia %> por dia.</small></p><% } %>
     <% } else if (ag.codigo === 'machado') { const n = numeros.machado; %>
     <div class="ag-numeros"><span><b><%= n.aguardando %></b>aguardando aprovação</span><span><b><%= n.aprovadas %></b>aprovadas</span><span><b><%= n.risco_alto %></b>com risco alto</span></div>

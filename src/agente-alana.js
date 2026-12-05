@@ -42,7 +42,7 @@ async function candidatos(companyId, notaMinima, limite) {
 /** Quantos pareceres a Alana já começou hoje (horário de Brasília) para a empresa. */
 async function feitosHoje(companyId) {
   const { rows: [r] } = await db.query(
-    `SELECT count(*)::int AS n FROM pareceres_ia WHERE company_id = $1 AND origem = 'alana'
+    `SELECT count(*)::int AS n FROM pareceres_ia WHERE company_id = $1 AND origem = 'alana' AND cardinality(faltando) = 0
         AND criado_em >= (date_trunc('day', now() AT TIME ZONE 'America/Sao_Paulo') AT TIME ZONE 'America/Sao_Paulo')`, [companyId]);
   return r.n;
 }
@@ -53,6 +53,7 @@ async function numeros(companyId) {
     `SELECT count(*) FILTER (WHERE criado_em >= (date_trunc('day', now() AT TIME ZONE 'America/Sao_Paulo') AT TIME ZONE 'America/Sao_Paulo'))::int AS hoje,
             count(*) FILTER (WHERE status = 'pronto' AND revisao = 'aguardando')::int AS aguardando,
             count(*) FILTER (WHERE status = 'gerando')::int AS gerando,
+            count(*) FILTER (WHERE cardinality(faltando) > 0)::int AS documentos,
             count(*) FILTER (WHERE status = 'pronto' AND conteudo->'termo_referencia'->>'situacao' = 'nao_encontrado')::int AS sem_tr
        FROM pareceres_ia WHERE company_id = $1 AND origem = 'alana'`, [companyId]);
   return r;
@@ -74,6 +75,7 @@ async function rodarEmpresa(companyId, { maximo = Infinity, log = () => {} } = {
     if (await r.pronto) feitos += 1;
     log(`[alana] empresa ${companyId}: parecer do edital ${id}`);
   }
+  await avisarDocumentos(companyId).catch((e) => console.error('[alana] e-mail documentos:', e.message));
   return { feitos, analisados: ids.length };
 }
 
@@ -145,6 +147,56 @@ async function avisarParceira(companyId, { agora = new Date() } = {}) {
   return true;
 }
 
+/** Pede à pessoa parceira (ou ao administrador) que envie o Edital/TR que a Alana não conseguiu baixar. Um e-mail por lote novo. */
+async function avisarDocumentos(companyId) {
+  const { rows: lista } = await db.query(
+    `SELECT p.licitacao_id, p.faltando, l.objeto, l.orgao_nome, l.data_encerramento FROM pareceres_ia p JOIN licitacoes l ON l.id = p.licitacao_id
+      WHERE p.company_id = $1 AND p.origem = 'alana' AND cardinality(p.faltando) > 0 AND p.docs_avisado_em IS NULL
+      ORDER BY l.data_encerramento ASC NULLS LAST LIMIT 20`, [companyId]);
+  if (!lista.length) return false;
+  const { agente } = await T.obter(companyId, 'alana');
+  let para = agente && agente.parceiro;
+  if (!para) {
+    const { rows: [adm] } = await db.query("SELECT id, name, email FROM users WHERE company_id = $1 AND role = 'admin' AND active ORDER BY id LIMIT 1", [companyId]);
+    para = adm;
+  }
+  await db.query(`UPDATE pareceres_ia SET docs_avisado_em = now() WHERE company_id = $1 AND licitacao_id = ANY($2::bigint[])`,
+    [companyId, lista.map((p) => p.licitacao_id)]);
+  if (!para) return false;
+  const email = require('./email');
+  const { appUrl } = require('./compartilhar');
+  const { esc } = email;
+  await email.enviar({
+    para: para.email,
+    assunto: `LicitaOK: a Agente Alana precisa de ${lista.length === 1 ? 'um documento' : 'documentos'} para escrever o parecer`,
+    tipo: 'alana_documentos',
+    html: email.html({
+      titulo: 'A Alana precisa da sua ajuda',
+      paragrafos: [
+        `Olá, ${esc(para.name)}!`,
+        `Não consegui baixar o Edital ou o Termo de Referência ${lista.length === 1 ? 'deste edital' : 'destes editais'}. Envie os arquivos e eu escrevo o parecer em seguida:`,
+        `<ul style="padding-left:18px;margin:0">${lista.map((p) => `<li style="margin-bottom:6px"><b>Falta: ${esc(p.faltando.join(' e '))}</b> · <a href="${appUrl()}/time/alana/parecer/${p.licitacao_id}">${esc(String(p.objeto || '').slice(0, 160))}</a> <span style="color:#66706a">(${esc(p.orgao_nome || '')})</span></li>`).join('')}</ul>`,
+        'Se o TR já está dentro do edital, abra o edital e clique em "Seguir sem esse arquivo".',
+      ],
+      botao: { texto: 'Enviar documentos', href: `${appUrl()}/time/alana/pareceres?f=documentos` },
+    }),
+  });
+  return true;
+}
+
+/** Guarda o Edital ou o TR enviado pela pessoa (etapa 1 do fluxo, onde o parecer já procura arquivos da empresa). */
+async function guardarDocumento(companyId, licitacaoId, { tipo, arquivo }, user) {
+  const descricao = { edital: 'Edital', tr: 'Termo de Referência' }[tipo];
+  if (!descricao) throw Object.assign(new Error('Escolha se o arquivo é o Edital ou o Termo de Referência.'), { publico: true });
+  const ehPdfOuZip = /^%PDF-/.test(arquivo.buffer.subarray(0, 5).toString('latin1')) || arquivo.buffer.readUInt32LE(0) === 0x04034b50;
+  if (arquivo.buffer.length < 5 || !ehPdfOuZip) throw Object.assign(new Error('Envie o arquivo em PDF (ou ZIP com PDFs).'), { publico: true });
+  await db.query(
+    `INSERT INTO documentos (company_id, licitacao_id, etapa, nome_arquivo, mime, tamanho, conteudo, descricao, enviado_por)
+     VALUES ($1,$2,1,$3,$4,$5,$6,$7,$8)`,
+    [companyId, licitacaoId, String(arquivo.nome).slice(0, 250), arquivo.mime, arquivo.buffer.length, arquivo.buffer, descricao, user.id]);
+  return descricao;
+}
+
 function iniciar() {
   if (!INTERVALO_MIN) return;
   // Começa alguns minutos depois de subir o app, para não disputar com a coleta inicial.
@@ -167,10 +219,11 @@ async function listar(companyId, filtro = 'aguardando', limite = 200) {
     aguardando: "p.status = 'pronto' AND p.revisao = 'aguardando'",
     aprovado: "p.revisao = 'aprovado'",
     descartado: "p.revisao = 'descartado'",
-    andamento: "p.status IN ('gerando', 'erro')",
+    documentos: 'cardinality(p.faltando) > 0',
+    andamento: "p.status IN ('gerando', 'erro') AND cardinality(p.faltando) = 0",
   }[filtro] || "p.status = 'pronto' AND p.revisao = 'aguardando'";
   const { rows } = await db.query(
-    `SELECT p.licitacao_id, p.status, p.veredito, p.conteudo->>'motivo_veredito' AS motivo, p.conteudo->'termo_referencia'->>'situacao' AS tr,
+    `SELECT p.licitacao_id, p.status, p.faltando, p.veredito, p.conteudo->>'motivo_veredito' AS motivo, p.conteudo->'termo_referencia'->>'situacao' AS tr,
             p.erro, p.revisao, p.revisao_nota, p.revisado_em, p.atualizado_em, u.name AS revisor,
             l.objeto, l.orgao_nome, l.uf, l.data_encerramento, l.numero,
             (SELECT max(a.nota) FROM aderencias a WHERE a.licitacao_id = l.id AND a.company_id = p.company_id) AS nota,
@@ -182,4 +235,4 @@ async function listar(companyId, filtro = 'aguardando', limite = 200) {
   return rows;
 }
 
-module.exports = { iniciar, rodada, rodarEmpresa, candidatos, numeros, avisarParceira, revisar, listar, INTERVALO_MIN };
+module.exports = { iniciar, rodada, rodarEmpresa, avisarDocumentos, guardarDocumento, candidatos, numeros, avisarParceira, revisar, listar, INTERVALO_MIN };

@@ -46,7 +46,7 @@ async function podeRevisar(req) {
   const { agente } = await T.obter(req.user.company_id, 'alana');
   return !!(agente && agente.parceiro && agente.parceiro.id === req.user.id);
 }
-const FILTROS = { aguardando: 'Aguardando revisão', aprovado: 'Aprovados', descartado: 'Descartados', andamento: 'Lendo ou com erro' };
+const FILTROS = { aguardando: 'Aguardando revisão', documentos: 'Precisam de documentos', aprovado: 'Aprovados', descartado: 'Descartados', andamento: 'Lendo ou com erro' };
 
 router.get('/time/alana/pareceres', async (req, res, next) => {
   try {
@@ -55,7 +55,8 @@ router.get('/time/alana/pareceres', async (req, res, next) => {
       T.obter(req.user.company_id, 'alana'), Alana.listar(req.user.company_id, filtro), Alana.numeros(req.user.company_id), podeRevisar(req)]);
     const { rows: [cont] } = await db.query(
       `SELECT count(*) FILTER (WHERE revisao = 'aprovado')::int AS aprovado, count(*) FILTER (WHERE revisao = 'descartado')::int AS descartado,
-              count(*) FILTER (WHERE status IN ('gerando', 'erro'))::int AS andamento
+              count(*) FILTER (WHERE status IN ('gerando', 'erro') AND cardinality(faltando) = 0)::int AS andamento,
+              count(*) FILTER (WHERE cardinality(faltando) > 0)::int AS documentos
          FROM pareceres_ia WHERE company_id = $1 AND origem = 'alana'`, [req.user.company_id]);
     res.render('time-alana', { agente, lista, filtro, FILTROS, contagem: { aguardando: numeros.aguardando, ...cont }, podeRevisar: pode, podeEditar: ehAdmin(req), VEREDITOS: parecerIA.VEREDITOS, iaLigada: parecerIA.configurado() });
   } catch (e) { next(e); }
@@ -80,6 +81,48 @@ router.post('/time/alana/parecer/:lid/parecer', async (req, res, next) => {
     const r = await parecerIA.iniciar(req.user.company_id, lid, req.user.id, { origem: 'alana' });
     flash(req, r.ok ? 'ok' : 'erro', r.ok ? 'A Alana está lendo o edital de novo. Fica pronto em 1 a 3 minutos; atualize a página.' : r.erro);
     res.redirect(`/time/alana/parecer/${lid}#parecer`);
+  } catch (e) { next(e); }
+});
+
+// Envio do Edital/TR que a Alana não conseguiu baixar. Com o arquivo, ela escreve o parecer na hora.
+router.post('/time/alana/parecer/:lid/documentos', (req, res, next) => {
+  uploadDoc.single('arquivo')(req, res, async (err) => {
+    const lid = Number(req.params.lid) || 0;
+    const volta = `/time/alana/parecer/${lid}`;
+    if (err) { flash(req, 'erro', err.code === 'LIMIT_FILE_SIZE' ? `Arquivo maior que ${MAX_DOC_MB} MB.` : `Falha no envio: ${err.message}`); return res.redirect(volta); }
+    try {
+      if (!(await podeRevisar(req))) { flash(req, 'erro', 'Somente a pessoa parceira da Alana ou o administrador.'); return res.redirect(volta); }
+      const p = await parecerIA.obter(req.user.company_id, lid);
+      if (!p || p.origem !== 'alana') return res.status(404).render('erro', { titulo: 'Parecer não encontrado', mensagem: 'A Agente Alana ainda não analisou este edital.' });
+      if (!req.file) { flash(req, 'erro', 'Selecione o arquivo.'); return res.redirect(volta); }
+      const nome = await Alana.guardarDocumento(req.user.company_id, lid, {
+        tipo: req.body.tipo, arquivo: { nome: Buffer.from(req.file.originalname, 'latin1').toString('utf8'), mime: req.file.mimetype, buffer: req.file.buffer },
+      }, req.user);
+      const falta = (p.faltando || []).filter((f) => f !== nome);
+      if (falta.length && req.body.seguir !== '1') {
+        await db.query("UPDATE pareceres_ia SET faltando = $3, erro = $4 WHERE company_id = $1 AND licitacao_id = $2",
+          [req.user.company_id, lid, falta, `Recebi o ${nome}. Ainda falta: ${falta.join(' e ')}.`]);
+        flash(req, 'ok', `${nome} guardado. Falta ${falta.join(' e ')}: envie ou clique em "Seguir sem esse arquivo".`);
+        return res.redirect(volta);
+      }
+      const r = await parecerIA.iniciar(req.user.company_id, lid, req.user.id, { origem: 'alana', seguirSemDocs: true });
+      flash(req, r.ok ? 'ok' : 'erro', r.ok ? `${nome} guardado. A Alana está lendo o edital; o parecer fica pronto em 1 a 3 minutos.` : r.erro);
+      res.redirect(volta);
+    } catch (e) {
+      if (e.publico) { flash(req, 'erro', e.message); return res.redirect(volta); }
+      next(e);
+    }
+  });
+});
+
+// A pessoa decide seguir sem o arquivo que faltou (ex.: o TR está dentro do edital).
+router.post('/time/alana/parecer/:lid/seguir', async (req, res, next) => {
+  try {
+    const lid = Number(req.params.lid) || 0;
+    if (!(await podeRevisar(req))) { flash(req, 'erro', 'Somente a pessoa parceira da Alana ou o administrador.'); return res.redirect(`/time/alana/parecer/${lid}`); }
+    const r = await parecerIA.iniciar(req.user.company_id, lid, req.user.id, { origem: 'alana', seguirSemDocs: true });
+    flash(req, r.ok ? 'ok' : 'erro', r.ok ? 'A Alana está lendo o que tem; o parecer fica pronto em 1 a 3 minutos.' : r.erro);
+    res.redirect(`/time/alana/parecer/${lid}`);
   } catch (e) { next(e); }
 });
 
