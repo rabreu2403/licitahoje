@@ -1235,3 +1235,15 @@ ALTER TABLE agentes_time ALTER COLUMN ativo SET DEFAULT false;
 -- Avatar de pessoa escolhido para cada agente (src/avatares.js; vazio = só o ícone). Aprovado pelo Roberto em 2026-12-04.
 ALTER TABLE agentes_time ADD COLUMN IF NOT EXISTS avatar TEXT;
 
+
+-- Chat com cada agente do Time de Licitação (cartão em /time). Uma conversa por pessoa e agente.
+CREATE TABLE IF NOT EXISTS agentes_chat (
+  id          SERIAL PRIMARY KEY,
+  company_id  INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  codigo      TEXT NOT NULL,
+  user_id     INTEGER REFERENCES users(id) ON DELETE SET NULL, -- NULL = conversa limpa pela pessoa
+  papel       TEXT NOT NULL CHECK (papel IN ('pessoa', 'agente')),
+  texto       TEXT NOT NULL,
+  criado_em   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS agentes_chat_idx ON agentes_chat (company_id, codigo, user_id, id);

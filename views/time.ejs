@@ -47,6 +47,14 @@
     <p class="muted ag-breve"><small>O trabalho automático deste agente começa na etapa <%= ag.etapa %> do Time de Licitação.</small></p>
     <% } %>
     <div class="ag-acoes"><% if (ag.codigo === 'gerente') { %><a class="btn" href="/time/gerente/painel">Ver painel do bid</a><% } else if (ag.codigo === 'alana') { %><a class="btn" href="/time/alana/pareceres">Ver pareceres</a><% } else if (ag.codigo === 'vinicius') { %><a class="btn" href="/time/vinicius/documentos">Ver documentos</a><% } else if (ag.codigo === 'machado') { %><a class="btn" href="/time/machado/revisoes">Ver revisões</a><% } else if (ag.codigo === 'precificador') { %><a class="btn" href="/time/precificador/propostas">Ver propostas</a><% } else if (ag.codigo === 'juridico') { %><a class="btn" href="/time/juridico/minutas">Ver minutas</a><% } %><a class="btn sec" href="/time/<%= ag.codigo %>">📝 Job description</a><% if (ag.personalizado) { %> <span class="tag">versão <%= ag.versao %></span><% } %></div>
+    <div class="ag-chat" data-url="/time/<%= ag.codigo %>/chat" data-csrf="<%= csrf %>" data-nome="<%= ag.nome.replace(/^Agente /, '') %>">
+      <div class="ag-chat-topo"><strong>Conversar com <%= ag.nome.replace(/^Agente /, '') %></strong><button type="button" class="link ag-chat-limpar" hidden>limpar conversa</button></div>
+      <div class="ag-chat-msgs" aria-live="polite"></div>
+      <% if (iaLigada) { %>
+      <form class="ag-chat-form"><textarea name="texto" rows="2" maxlength="2000" placeholder="Pergunte sobre o trabalho <%= ag.codigo === 'alana' || ag.codigo === 'gerente' ? 'dela' : 'dele' %>…" required></textarea><button class="btn">Enviar</button></form>
+      <small class="muted">Só conversa e sugere: nada é aprovado ou enviado por aqui.</small>
+      <% } else { %><p class="muted"><small>Chat desligado: falta a chave ANTHROPIC_API_KEY nos Secrets.</small></p><% } %>
+    </div>
     </div>
   </details>
 <% } %>

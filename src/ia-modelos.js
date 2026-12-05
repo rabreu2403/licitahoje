@@ -18,8 +18,9 @@ const PADRAO = {
   machado: OPUS,        // riscos, estratégia de preço e fragilidades: poucas por dia, alto impacto
   juridico: OPUS,       // minutas com base legal: precisão importa mais que custo
   apelido: HAIKU,       // apelidos e siglas de órgãos
+  chat_time: SONNET,    // chat com cada agente no cartão: respostas curtas sobre o trabalho do agente (esforço baixo)
 };
-const VARIAVEL = { assistente: 'ASSISTENTE_MODELO', parecer: 'PARECER_MODELO', precificador: 'PRECIFICADOR_MODELO', machado: 'MACHADO_MODELO', juridico: 'JURIDICO_MODELO', apelido: 'APELIDO_MODELO' };
+const VARIAVEL = { assistente: 'ASSISTENTE_MODELO', parecer: 'PARECER_MODELO', precificador: 'PRECIFICADOR_MODELO', machado: 'MACHADO_MODELO', juridico: 'JURIDICO_MODELO', apelido: 'APELIDO_MODELO', chat_time: 'TIME_CHAT_MODELO' };
 
 const modelo = (tarefa) => process.env[VARIAVEL[tarefa]] || PADRAO[tarefa];
 

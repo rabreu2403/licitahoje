@@ -221,6 +221,53 @@ test('banco: Alana sem Edital/TR pede os arquivos à parceira e não chama a IA'
   } finally { AL.guardar = origGuardar; email.enviar = origEnviar; }
 });
 
+test('chat do agente: só as últimas mensagens vão para a IA, cortadas, começando pela pessoa', () => {
+  const Chat = require('../src/agente-chat');
+  const hist = [];
+  for (let i = 0; i < 10; i++) hist.push({ papel: i % 2 ? 'agente' : 'pessoa', texto: `m${i} ` + 'x'.repeat(3000) });
+  const msgs = Chat.mensagensEnxutas(hist.slice(1), 'nova pergunta');
+  assert.ok(msgs.length <= Chat.MANTER + 1);
+  assert.strictEqual(msgs[0].role, 'user');
+  assert.strictEqual(msgs[msgs.length - 1].role, 'user');
+  assert.match(msgs[msgs.length - 1].content, /nova pergunta$/);
+  assert.ok(msgs.every((m) => m.content.length <= 2000 + 20));
+  for (let i = 1; i < msgs.length; i++) assert.notStrictEqual(msgs[i].role, msgs[i - 1].role);
+  assert.deepStrictEqual(Chat.mensagensEnxutas([], 'oi'), [{ role: 'user', content: 'oi' }]);
+  assert.strictEqual(require('../src/ia-modelos').modelo('chat_time'), 'claude-sonnet-5-5');
+});
+
+test('banco: chat com o agente guarda a conversa por pessoa e usa o job description', { skip: !BANCO && 'defina TEST_DATABASE_URL para rodar' }, async () => {
+  const db = require('../src/db');
+  await db.migrate();
+  const Chat = require('../src/agente-chat');
+  const A = require('../src/assistente');
+  const s = Date.now();
+  const { rows: [c] } = await db.query("INSERT INTO companies (name) VALUES ('Chat SA') RETURNING id");
+  const { rows: [u] } = await db.query("INSERT INTO users (company_id, name, email, password_hash, role) VALUES ($1, 'Bia', $2, 'x', 'admin') RETURNING id, name", [c.id, `chat${s}@x.com`]);
+  const { rows: [u2] } = await db.query("INSERT INTO users (company_id, name, email, password_hash) VALUES ($1, 'Caio', $2, 'x') RETURNING id, name", [c.id, `chat2${s}@x.com`]);
+  const chave = process.env.ANTHROPIC_API_KEY;
+  process.env.ANTHROPIC_API_KEY = 'teste';
+  const pedidos = [];
+  A._definirCliente({ beta: { messages: { create: async (p) => { pedidos.push(p); return { stop_reason: 'end_turn', content: [{ type: 'text', text: `Resposta ${pedidos.length}` }] }; } } } });
+  try {
+    assert.strictEqual(await Chat.conversar(c.id, 'machado', u, 'Quais riscos você vê hoje?'), 'Resposta 1');
+    assert.strictEqual(await Chat.conversar(c.id, 'machado', u, 'E o prazo?'), 'Resposta 2');
+    assert.match(pedidos[0].system, /Você é o Agente Machado/);
+    assert.match(pedidos[0].system, /não aprova, não envia/);
+    assert.strictEqual(pedidos[0].model, 'claude-sonnet-5-5');
+    assert.deepStrictEqual(pedidos[1].messages.map((m) => m.role), ['user', 'assistant', 'user']);
+    assert.strictEqual((await Chat.historico(c.id, 'machado', u.id)).length, 4);
+    assert.strictEqual((await Chat.historico(c.id, 'machado', u2.id)).length, 0); // conversa é de cada pessoa
+    assert.strictEqual((await Chat.historico(c.id, 'alana', u.id)).length, 0);
+    await Chat.limpar(c.id, 'machado', u.id);
+    assert.strictEqual((await Chat.historico(c.id, 'machado', u.id)).length, 0);
+    await assert.rejects(Chat.conversar(c.id, 'machado', u, '   '), /Escreva/);
+  } finally {
+    A._definirCliente(null);
+    if (chave === undefined) delete process.env.ANTHROPIC_API_KEY; else process.env.ANTHROPIC_API_KEY = chave;
+  }
+});
+
 test('Vinicius: exigências do parecer viram tipos do cofre', () => {
   const V = require('../src/agente-vinicius');
   const r = V.tiposExigidos([
