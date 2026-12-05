@@ -1228,8 +1228,8 @@ CREATE TABLE IF NOT EXISTS minutas_juridico (
 
 -- Agentes começam PAUSADOS (Roberto, 2026-12-04). Quem nunca foi ativado de propósito fica pausado.
 ALTER TABLE agentes_time ALTER COLUMN ativo SET DEFAULT false;
-UPDATE agentes_time a SET ativo = false WHERE ativo
-   AND NOT EXISTS (SELECT 1 FROM agentes_time_historico h WHERE h.company_id = a.company_id AND h.codigo = a.codigo AND h.acao = 'ativado');
+-- (Os agentes que já existiam foram pausados uma vez pela migração 2026-12-04-agentes-pausados, em src/migracoes.js.)
 
 -- Avatar de pessoa escolhido para cada agente (src/avatares.js; vazio = só o ícone). Aprovado pelo Roberto em 2026-12-04.
 ALTER TABLE agentes_time ADD COLUMN IF NOT EXISTS avatar TEXT;
+

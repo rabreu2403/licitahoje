@@ -40,7 +40,7 @@ const AGENTES = [
     gatilhos: ['filtro_perfil', 'acompanhamento'], parceiroEmail: 'alana.oliveira@kron.digital',
     le: 'Documentos do edital publicados na fonte (PNCP, portais, Diários), arquivos anexados na Análise Inicial e o Perfil da empresa.',
     entrega: 'Parecer do edital com veredito, resumo, exigências, prazos, riscos e perguntas.',
-    etapa: 2, config: { nota_minima: 4, limite_dia: 20 },
+    etapa: 2, config: { nota_minima: 3, limite_dia: 30 },
   },
   {
     codigo: 'machado', icone: 'machado', nome: 'Agente Machado', cargo: 'Especialista de Licitação',

@@ -16,7 +16,7 @@ test('schema.sql só cria o que falta (nada de DROP/DELETE/TRUNCATE/UPDATE, tudo
 test('a checagem pega comandos perigosos', () => {
   const ruins = [
     'DROP TABLE users', 'DROP TABLE IF EXISTS documentos', 'ALTER TABLE users DROP COLUMN nome',
-    'TRUNCATE licitacoes', 'DELETE FROM favoritos', 'UPDATE users SET nome = null',
+    'TRUNCATE licitacoes', 'DELETE FROM favoritos', 'UPDATE users SET nome = null', 'UPDATE agentes_time a SET ativo = false WHERE ativo',
     'ALTER TABLE users ALTER COLUMN nome TYPE int', 'ALTER TABLE users RENAME TO pessoas',
     'CREATE TABLE x (id int)', 'ALTER TABLE users ADD COLUMN y int', 'CREATE INDEX i ON users (id)',
     "INSERT INTO fontes (slug) VALUES ('a')", "INSERT INTO fontes (slug) VALUES ('a') ON CONFLICT (slug) DO UPDATE SET slug = 'b'",
