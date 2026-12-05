@@ -1,0 +1,129 @@
+'use strict';
+/**
+ * Chat com cada agente do Time de Licitação (pedido do Roberto, 2026-12-05), dentro do cartão do agente em /time.
+ * - Cada pessoa tem a sua conversa com cada agente (agentes_chat).
+ * - O agente responde com o Job description dele + um retrato do trabalho atual (números e itens recentes).
+ * - Só conversa e sugere: não aprova, não envia e não muda nada no sistema.
+ * - Economia de tokens: só as últimas mensagens vão para a IA (MANTER), cada uma cortada; modelo em ia-modelos ('chat_time').
+ */
+const db = require('./db');
+const T = require('./time-licitacao');
+const { modelo } = require('./ia-modelos');
+
+const MANTER = 6;          // últimas mensagens (3 perguntas e 3 respostas) enviadas à IA
+const CORTE = 2000;        // caracteres por mensagem antiga
+const MAX_PERGUNTA = 2000; // tamanho máximo da pergunta
+const LIMITE_DIA = 60;     // perguntas por pessoa por dia (todos os agentes)
+
+function configurado() { return require('./assistente').configurado(); }
+
+async function historico(companyId, codigo, userId, limite = 40) {
+  const { rows } = await db.query(
+    `SELECT papel, texto, criado_em FROM (
+       SELECT id, papel, texto, criado_em FROM agentes_chat WHERE company_id = $1 AND codigo = $2 AND user_id = $3 ORDER BY id DESC LIMIT $4
+     ) x ORDER BY id`, [companyId, codigo, userId, limite]);
+  return rows;
+}
+
+async function limpar(companyId, codigo, userId) {
+  await db.query("UPDATE agentes_chat SET user_id = NULL WHERE company_id = $1 AND codigo = $2 AND user_id = $3", [companyId, codigo, userId]);
+}
+
+// Campos que interessam ao agente em cada item das listas (o resto fica de fora para gastar menos).
+const CAMPOS = ['licitacao_id', 'objeto', 'orgao_nome', 'uf', 'data_encerramento', 'status', 'veredito', 'motivo', 'revisao', 'tipo', 'titulo', 'risco', 'faltando', 'proximo', 'etapa', 'situacao', 'nome', 'validade'];
+function enxuto(item) {
+  const o = {};
+  for (const k of CAMPOS) {
+    let v = item[k];
+    if (v === null || v === undefined || v === '') continue;
+    if (v instanceof Date) v = v.toISOString().slice(0, 10);
+    if (typeof v === 'string') v = v.slice(0, 200);
+    if (typeof v === 'object' && !Array.isArray(v)) continue;
+    o[k] = v;
+  }
+  return o;
+}
+
+/** Retrato do trabalho atual do agente, para ele responder sobre fatos e não inventar. */
+async function retrato(companyId, codigo) {
+  const mod = {
+    alana: './agente-alana', machado: './agente-machado', precificador: './agente-precificador',
+    juridico: './agente-juridico', vinicius: './agente-vinicius', gerente: './agente-gerente',
+  }[codigo];
+  if (!mod) return '';
+  const M = require(mod);
+  const partes = [];
+  try { partes.push(`Números de hoje: ${JSON.stringify(await M.numeros(companyId))}`); } catch { /* sem números */ }
+  try {
+    let itens = [];
+    if (codigo === 'gerente') itens = await M.painel(companyId);
+    else if (codigo === 'vinicius') itens = await M.editaisAcompanhados(companyId);
+    else if (typeof M.listar === 'function') itens = await M.listar(companyId, 'aguardando');
+    itens = (itens || []).slice(0, 12).map(enxuto).filter((x) => Object.keys(x).length);
+    if (itens.length) partes.push(`Itens em andamento (até 12): ${JSON.stringify(itens)}`);
+  } catch { /* sem itens */ }
+  return partes.join('\n');
+}
+
+function sistema(ag, ctx, user) {
+  const hoje = new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+  return [
+    T.instrucao(ag),
+    `Você está conversando com ${user.name} pelo chat do seu cartão no LicitaOK. Hoje é ${hoje}.`,
+    'Responda em português do Brasil, curto e direto (no máximo uns 8 parágrafos curtos ou uma lista). Use só os dados abaixo e o que a pessoa disser; se não souber, diga que não sabe e onde a pessoa pode ver no LicitaOK.',
+    'Neste chat você não aprova, não envia e não altera nada: para agir, indique a tela do LicitaOK (ex.: /time/alana/pareceres) ou a pessoa parceira.',
+    ag.parceiro ? `Sua pessoa parceira: ${ag.parceiro.name}.` : 'Você está sem pessoa parceira definida.',
+    `Você está ${ag.ativo ? 'ATIVO' : 'PAUSADO'} agora.`,
+    ctx ? `DADOS ATUAIS DO SEU TRABALHO\n${ctx}` : 'Ainda não há dados do seu trabalho nesta empresa.',
+  ].join('\n\n');
+}
+
+/** Monta as mensagens para a IA: só as últimas MANTER, as antigas cortadas. */
+function mensagensEnxutas(hist, pergunta) {
+  const ult = hist.slice(-MANTER).map((m) => ({ role: m.papel === 'agente' ? 'assistant' : 'user', content: String(m.texto).slice(0, CORTE) }));
+  while (ult.length && ult[0].role !== 'user') ult.shift(); // a conversa enviada começa sempre pela pessoa
+  const msgs = [];
+  for (const m of ult) {
+    if (msgs.length && msgs[msgs.length - 1].role === m.role) msgs[msgs.length - 1].content += `\n\n${m.content}`;
+    else msgs.push({ ...m });
+  }
+  if (msgs.length && msgs[msgs.length - 1].role === 'user') msgs[msgs.length - 1].content += `\n\n${pergunta}`;
+  else msgs.push({ role: 'user', content: pergunta });
+  return msgs;
+}
+
+async function conversar(companyId, codigo, user, texto) {
+  const pergunta = String(texto || '').trim().slice(0, MAX_PERGUNTA);
+  if (!pergunta) throw Object.assign(new Error('Escreva a sua pergunta.'), { publico: true });
+  if (!configurado()) throw Object.assign(new Error('A IA está desligada: falta a chave ANTHROPIC_API_KEY nos Secrets.'), { publico: true });
+  const { agente } = await T.obter(companyId, codigo);
+  if (!agente) throw Object.assign(new Error('Agente não encontrado.'), { publico: true });
+  const { rows: [uso] } = await db.query(
+    "SELECT count(*)::int AS n FROM agentes_chat WHERE company_id = $1 AND user_id = $2 AND papel = 'pessoa' AND criado_em > now() - interval '1 day'", [companyId, user.id]);
+  if (uso.n >= LIMITE_DIA) throw Object.assign(new Error(`Limite de ${LIMITE_DIA} perguntas por dia aos agentes. Tente amanhã.`), { publico: true });
+
+  const hist = await historico(companyId, codigo, user.id, MANTER);
+  const ctx = await retrato(companyId, codigo);
+  const A = require('./assistente');
+  const pedido = {
+    model: modelo('chat_time'),
+    max_tokens: 2000,
+    system: sistema(agente, ctx, user),
+    messages: mensagensEnxutas(hist, pergunta),
+    output_config: { effort: 'low' },
+  };
+  let r;
+  try {
+    r = await A.criarMensagem(pedido, { origem: `chat_${codigo}` });
+  } catch (e) {
+    throw Object.assign(new Error(A.mensagemDeErro(e) || 'Não consegui responder agora. Tente de novo em instantes.'), { publico: true });
+  }
+  const resposta = (r.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('').trim()
+    || 'Não consegui responder agora. Tente perguntar de outro jeito.';
+  await db.query(
+    "INSERT INTO agentes_chat (company_id, codigo, user_id, papel, texto) VALUES ($1, $2, $3, 'pessoa', $4), ($1, $2, $3, 'agente', $5)",
+    [companyId, codigo, user.id, pergunta, resposta]);
+  return resposta;
+}
+
+module.exports = { configurado, historico, limpar, conversar, retrato, mensagensEnxutas, sistema, MANTER, LIMITE_DIA };

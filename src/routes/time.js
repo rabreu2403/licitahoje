@@ -11,6 +11,7 @@ const Ger = require('../agente-gerente');
 const MAX_DOC_MB = 20;
 const uploadDoc = require('multer')({ storage: require('multer').memoryStorage(), limits: { fileSize: MAX_DOC_MB * 1024 * 1024, files: 1 } });
 const parecerIA = require('../parecer');
+const Chat = require('../agente-chat');
 const db = require('../db');
 const { requireLogin, flash } = require('../middleware');
 
@@ -430,6 +431,31 @@ router.post('/time/:codigo/ajustes', agenteValido, soAdmin, async (req, res, nex
     const mudou = await T.salvarConfig(req.user.company_id, req.params.codigo, req.body, req.user);
     flash(req, 'ok', mudou ? 'Ajustes salvos.' : 'Nada mudou.');
     res.redirect(`/time/${req.params.codigo}#ajustes`);
+  } catch (e) { next(e); }
+});
+
+// ---------- Chat com cada agente (no cartão do /time) ----------
+router.get('/time/:codigo/chat', agenteValido, async (req, res, next) => {
+  try {
+    const msgs = await Chat.historico(req.user.company_id, req.params.codigo, req.user.id);
+    res.json({ ok: true, ligado: Chat.configurado(), mensagens: msgs.map((m) => ({ papel: m.papel, texto: m.texto })) });
+  } catch (e) { next(e); }
+});
+
+router.post('/time/:codigo/chat', agenteValido, async (req, res) => {
+  try {
+    const resposta = await Chat.conversar(req.user.company_id, req.params.codigo, req.user, req.body.texto);
+    res.json({ ok: true, resposta });
+  } catch (e) {
+    if (!e.publico) console.error('[chat agente]', e.message);
+    res.status(e.publico ? 400 : 500).json({ ok: false, erro: e.publico ? e.message : 'Não consegui responder agora. Tente de novo em instantes.' });
+  }
+});
+
+router.post('/time/:codigo/chat/limpar', agenteValido, async (req, res, next) => {
+  try {
+    await Chat.limpar(req.user.company_id, req.params.codigo, req.user.id);
+    res.json({ ok: true });
   } catch (e) { next(e); }
 });
 
