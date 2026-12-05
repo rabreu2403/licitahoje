@@ -44,8 +44,9 @@ test('telas: página do Time e job description renderizam', async () => {
   const usuarios = [{ id: 1, name: 'Roberto', email: 'r@x.com' }];
   const agentes = T.AGENTES.map((a) => T.montar(a, a.codigo === 'vinicius' ? { ativo: false } : (a.codigo === 'alana' ? { ativo: true } : null), usuarios));
   const html = await ejs.renderFile(path.join(VIEWS, 'time.ejs'), { ...base, path: '/time', agentes, usuarios, podeEditar: true, iaLigada: true, numeros: { alana: { hoje: 2, aguardando: 1, sem_tr: 0 }, vinicius: { vencendo: 1, vencidos: 0, faltando: 2 }, machado: { aguardando: 1, aprovadas: 0, risco_alto: 0 }, precificador: { aguardando: 0, aprovadas: 0 }, juridico: { aguardando: 1, aprovadas: 0, perdidos: 2 }, gerente: { andamento: 3, urgentes: 1, sem_gerente: 0 } } });
-  assert.strictEqual((html.match(/<section class="ag/g) || []).length, 6);
+  assert.strictEqual((html.match(/<details class="ag[" ]/g) || []).length, 6);
   assert.match(html, /class="ag" id="alana"/);
+  assert.match(html, /<span class="ag-kpi"><b>1<\/b>aguardando revisão/);
   assert.match(html, /href="\/time\/gerente\/painel"/);
   assert.match(html, /class="ag pausado" id="vinicius"/);
   assert.match(html, /action="\/time\/juridico\/parceiro"/);
